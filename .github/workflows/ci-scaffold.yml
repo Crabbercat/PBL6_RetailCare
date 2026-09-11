@@ -18,10 +18,11 @@ jobs:
       - name: Validate required directories
         run: |
           required_dirs=(
-            backend/gateway
+            backend/api-gateway
             backend/identity-service
-            backend/retail-service
-            backend/repair-service
+            backend/sales-service
+            backend/inventory-service
+            backend/service-repair
             frontend/web
             mobile/flutter
             infrastructure/docker

@@ -1,8 +1,9 @@
 # Backend Services
 
-This folder contains independent Spring Boot services organized by business domain boundaries.
+This folder contains independent Spring Boot services organized by business domain boundaries. Each service targets Java 21.
 
-- `gateway`: API gateway and edge concerns.
+- `api-gateway`: API gateway and edge concerns.
 - `identity-service`: Identity, authentication, authorization, and customer domain.
-- `retail-service`: Product, inventory, and sales domain.
-- `repair-service`: Repair, warranty, and repair payment domain.
+- `sales-service`: Sales and order domain.
+- `inventory-service`: Product and inventory domain.
+- `service-repair`: Repair, warranty, and repair payment domain.

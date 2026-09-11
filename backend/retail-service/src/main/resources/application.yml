@@ -1,6 +1,0 @@
-spring:
-  application:
-    name: retail-service
-
-server:
-  port: 0

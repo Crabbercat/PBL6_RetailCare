@@ -15,10 +15,11 @@ The system follows a domain-oriented SOA architecture. Each domain service is de
 ```text
 .
 ├── backend/
-│   ├── gateway/
+│   ├── api-gateway/
 │   ├── identity-service/
-│   ├── retail-service/
-│   └── repair-service/
+│   ├── sales-service/
+│   ├── inventory-service/
+│   └── service-repair/
 ├── frontend/
 │   └── web/
 ├── mobile/
@@ -82,7 +83,7 @@ docker compose up -d
 
 ### Backend services (scaffold)
 
-Each backend domain is an independent Spring Boot project under `backend/*-service` and `backend/gateway`.
+Each backend domain is an independent Spring Boot project under `backend/`.
 
 Example:
 

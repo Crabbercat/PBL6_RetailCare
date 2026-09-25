@@ -1,12 +1,11 @@
+# Decision
 
-## Decision
+## Problem
 
-### Problem
+## Options
 
-### Options
+## Decisions
 
-### Decision
+## Reason
 
-### Reason
-
-### Consequences
+## Consequences

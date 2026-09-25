@@ -2,7 +2,7 @@
 name: Triển khai cơ sở dữ liệu
 about: Triển khai cơ sở dữ liệu cho miền nghiệp vụ, dữ liệu khởi tạo và cập nhật tài liệu liên quan
 title: "[DB] "
-labels: ["type:database"]
+labels: ["side:database"]
 assignees: []
 ---
 ## Miền nghiệp vụ
@@ -20,7 +20,7 @@ assignees: []
 
 ### Bảng
 
-* [ ] Table 1
+- [ ] Table 1
 
 ### Mối quan hệ
 

@@ -1,15 +1,39 @@
 ---
-name: Bug report
-about: Report a defect
-labels: bug
+name: Bug Report
+about: Report a reproducible problem or unexpected behavior
+title: "[BUG] "
+labels: ["type:bug"]
+assignees: []
 ---
+## 1. Bug Summary
 
-## Summary
+<!-- Mô tả ngắn gọn lỗi -->
 
-## Steps to reproduce
+## 2. Domain / Component
 
-## Expected behavior
+- [ ] Identity
+- [ ] Customer
+- [ ] Product
+- [ ] Inventory
+- [ ] Sales
+- [ ] Repair
+- [ ] Warranty
+- [ ] Payment
+- [ ] Notification
+- [ ] Gateway
+- [ ] Frontend
+- [ ] Mobile
+- [ ] Deployment
+- [ ] Other
 
-## Actual behavior
+## 3. Environment
 
-## Domain impact
+```text
+OS:
+Java:
+Spring Boot:
+Database:
+Browser:
+App version:
+Commit / Branch:
+```

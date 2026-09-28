@@ -1,0 +1,135 @@
+name: Triển khai cơ sở dữ liệu
+description: Triển khai cơ sở dữ liệu cho miền nghiệp vụ, dữ liệu khởi tạo và cập nhật tài liệu liên quan
+title: "[DB] "
+labels:
+  - "side:database"
+assignees: []
+
+body:
+  - type: dropdown
+    id: domain
+    attributes:
+      label: Miền nghiệp vụ
+      description: Chọn miền nghiệp vụ cần triển khai cơ sở dữ liệu
+      options:
+        - Identity / Notification
+        - Sales & Warranty / Customer
+        - Inventory / Catalog / Procurement
+        - Repair (Service)
+    validations:
+      required: true
+
+  - type: textarea
+    id: objective
+    attributes:
+      label: 1. Mục tiêu
+      description: Mô tả cơ sở dữ liệu cần triển khai
+      placeholder: Mô tả mục tiêu và phạm vi của cơ sở dữ liệu...
+    validations:
+      required: true
+
+  - type: textarea
+    id: tables
+    attributes:
+      label: 2. Lược đồ - Bảng
+      description: Liệt kê các bảng cần triển khai
+      placeholder: |
+        - users
+        - roles
+        - permissions
+        - notifications
+    validations:
+      required: true
+
+  - type: textarea
+    id: relationships
+    attributes:
+      label: 2. Lược đồ - Mối quan hệ
+      description: Mô tả các mối quan hệ chính giữa các bảng
+      placeholder: |
+        Ví dụ:
+        users.role_id → roles.role_id
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: 2. Lược đồ - Ràng buộc / Chỉ mục
+      options:
+        - label: Khóa chính
+        - label: Khóa ngoại
+        - label: Ràng buộc duy nhất / kiểm tra
+        - label: Các chỉ mục cần thiết
+
+  - type: checkboxes
+    id: implementation
+    attributes:
+      label: 3. Triển khai
+      options:
+        - label: Tạo cơ sở dữ liệu PostgreSQL
+          required: true
+        - label: Triển khai lược đồ
+          required: true
+        - label: Cấu hình kết nối Spring Boot
+          required: true
+        - label: Xác minh kết nối cơ sở dữ liệu
+          required: true
+
+  - type: checkboxes
+    id: seed_data
+    attributes:
+      label: 4. Dữ liệu khởi tạo
+      options:
+        - label: Tạo tập lệnh dữ liệu khởi tạo
+        - label: Thêm dữ liệu mẫu cần thiết
+        - label: Xác minh các mối quan hệ và ràng buộc
+        - label: Kiểm thử việc nạp dữ liệu khởi tạo từ cơ sở dữ liệu mới
+
+  - type: checkboxes
+    id: rebuild
+    attributes:
+      label: 5. Đặt lại / Xây dựng lại
+      options:
+        - label: Tạo tập lệnh đặt lại / xây dựng lại cơ sở dữ liệu
+        - label: "Xác minh quy trình: Đặt lại → Lược đồ → Dữ liệu khởi tạo hoạt động thành công"
+
+  - type: checkboxes
+    id: documentation
+    attributes:
+      label: 6. Tài liệu
+      options:
+        - label: Tạo thư mục cơ sở dữ liệu của bản thân trong docs/database
+        - label: Lưu ảnh sơ đồ ERD của cơ sở dữ liệu trong thư mục
+        - label: Lưu lược đồ cơ sở dữ liệu bằng script SQL trong thư mục
+        - label: Lưu tập lệnh dữ liệu khởi tạo (nếu có)
+
+  - type: checkboxes
+    id: acceptance
+    attributes:
+      label: 7. Tiêu chí nghiệm thu
+      description: Tất cả các tiêu chí sau phải được đáp ứng trước khi hoàn thành Issue
+      options:
+        - label: Có thể tạo cơ sở dữ liệu từ đầu
+          required: true
+        - label: Lược đồ khớp với thiết kế đã được phê duyệt
+          required: true
+        - label: Dữ liệu khởi tạo được nạp thành công
+          required: true
+        - label: Việc đặt lại / xây dựng lại hoạt động thành công
+          required: true
+        - label: Spring Boot kết nối thành công
+          required: true
+        - label: Tài liệu cơ sở dữ liệu khớp với phần triển khai
+          required: true
+        - label: Không có khóa ngoại giữa các miền nghiệp vụ
+          required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Ghi chú
+      description: Thông tin bổ sung, quyết định thiết kế hoặc vấn đề cần Maintainer lưu ý
+      placeholder: Ghi chú thêm nếu có...
+    validations:
+      required: false

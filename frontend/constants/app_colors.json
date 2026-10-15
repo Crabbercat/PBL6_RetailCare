@@ -1,0 +1,50 @@
+{
+    "themeMode": {
+        "default": "light",
+        "available": [
+        "light",
+        "dark"
+        ],
+        "storageKey": "theme-mode"
+    },
+    "themes": {
+        "light": {
+        "name": "Light",
+        "colors": {
+            "background": "##FCFCFC",
+            "surface": "##FCFCFC",
+            "surfaceSecondary": "#DBEAFE",
+            "primary": "#1D4ED8",
+            "primaryHover": "#1E40AF",
+            "primaryActive": "#1E3A8A",
+            "text": "#1F2937",
+            "textSecondary": "#4B5563",
+            "border": "#E5E7EB",
+            "success": "#15803D",
+            "warning": "#D97706",
+            "danger": "#DC2626",
+            "onPrimary": "#FFFFFF",
+            "onBackground": "#1F2937"
+        }
+        },
+        "dark": {
+        "name": "Dark",
+        "colors": {
+            "background": "#111827",
+            "surface": "#1F2937",
+            "surfaceSecondary": "#273449",
+            "primary": "#60A5FA",
+            "primaryHover": "#93C5FD",
+            "primaryActive": "#3B82F6",
+            "text": "#F9FAFB",
+            "textSecondary": "#D1D5DB",
+            "border": "#374151",
+            "success": "#4ADE80",
+            "warning": "#FBBF24",
+            "danger": "#F87171",
+            "onPrimary": "#111827",
+            "onBackground": "#F9FAFB"
+        }
+        }
+    }
+}

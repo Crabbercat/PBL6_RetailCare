@@ -1,0 +1,134 @@
+name: Domain API Implementation
+description: Define, implement, and verify APIs for a project domain using OpenAPI and Spring Boot.
+title: "[API] "
+labels:
+  - type:api
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Define the API contract first, then implement and verify it
+        using Java Spring Boot. Keep OpenAPI and implementation consistent.
+
+  - type: dropdown
+    id: domain
+    attributes:
+      label: Domain
+      description: Select the domain owning these APIs.
+      options:
+        - Identity / Customer
+        - Product / Inventory / Sales
+        - Repair / Warranty
+        - Payment / Notification
+        - API Gateway / Integration
+    validations:
+      required: true
+
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective and Scope
+      description: Describe the domain responsibilities and APIs to implement.
+      placeholder: |
+        - Business purpose:
+        - APIs in scope:
+        - Out of scope:
+    validations:
+      required: true
+
+  - type: textarea
+    id: endpoints
+    attributes:
+      label: API Endpoints
+      description: List the planned endpoints and their purposes.
+      placeholder: |
+        GET    /api/v1/resources
+        GET    /api/v1/resources/{id}
+        POST   /api/v1/resources
+        PUT    /api/v1/resources/{id}
+        DELETE /api/v1/resources/{id}
+    validations:
+      required: true
+
+  - type: textarea
+    id: contract
+    attributes:
+      label: OpenAPI Contract
+      description: Specify the OpenAPI file location and contract requirements.
+      placeholder: |
+        OpenAPI file: docs/api/<domain>.yaml
+        Define:
+        - Request parameters and schemas
+        - Response schemas and HTTP status codes
+        - Validation rules and error responses
+        - Authentication and authorization
+    validations:
+      required: true
+
+  - type: textarea
+    id: implementation
+    attributes:
+      label: Spring Boot Implementation
+      description: Describe the implementation scope.
+      value: |
+        - [ ] Define DTOs and validation
+        - [ ] Implement Controller
+        - [ ] Implement Service and business logic
+        - [ ] Implement Repository and database access
+        - [ ] Handle exceptions consistently
+        - [ ] Configure authentication and authorization
+        - [ ] Integrate OpenAPI / Swagger UI
+    validations:
+      required: true
+
+  - type: textarea
+    id: testing
+    attributes:
+      label: Testing and Verification
+      value: |
+        - [ ] Validate OpenAPI specification
+        - [ ] Verify implementation matches the contract
+        - [ ] Test success and error responses
+        - [ ] Test request validation and authorization
+        - [ ] Add unit tests
+        - [ ] Add API / integration tests
+        - [ ] Verify Swagger UI
+        - [ ] Run ./mvnw clean verify successfully
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      value: |
+        - [ ] OpenAPI contract reviewed and approved
+        - [ ] All in-scope endpoints implemented
+        - [ ] Request and response schemas match OpenAPI
+        - [ ] HTTP status codes and error format are consistent
+        - [ ] Tests pass
+        - [ ] API documentation is updated
+        - [ ] No secrets or generated target/ files committed
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and Related Issues
+      description: Link requirements, database, and integration issues.
+      placeholder: |
+        - Requirement: #
+        - Database: #
+        - Related domain API: #
+        - Integration: #
+
+  - type: input
+    id: owner
+    attributes:
+      label: Domain Owner
+      description: GitHub username of the responsible member.
+      placeholder: "@username"
+    validations:
+      required: true
+

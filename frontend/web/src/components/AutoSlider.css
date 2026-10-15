@@ -1,0 +1,26 @@
+.slider { position: relative; }
+
+/* Luôn 1 dòng: không xuống hàng, thừa thì cuộn ngang */
+.slider__track {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding-bottom: 4px;
+}
+.slider__track::-webkit-scrollbar { display: none; }
+
+.slider__item {
+  flex: 0 0 var(--slide-w);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.slider__item > * { height: 100%; }
+
+.slider__track:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 4px;
+  border-radius: 12px;
+}

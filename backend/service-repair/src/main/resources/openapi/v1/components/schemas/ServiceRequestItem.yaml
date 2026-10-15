@@ -1,0 +1,16 @@
+type: object
+properties:
+  item_id:
+    type: integer
+    format: int64
+    readOnly: true
+  request_id:
+    type: integer
+    format: int64
+  variant_id:
+    type: integer
+    format: int64
+  condition:
+    type: string
+required:
+  - variant_id

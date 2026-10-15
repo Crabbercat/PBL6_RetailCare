@@ -1,0 +1,20 @@
+type: object
+properties:
+  history_id:
+    type: integer
+    format: int64
+    readOnly: true
+  repair_id:
+    type: integer
+    format: int64
+  updated_by:
+    type: integer
+    format: int64
+  status:
+    $ref: './RepairStatus.yaml'
+  note:
+    type: string
+  created_at:
+    type: string
+    format: date-time
+    readOnly: true

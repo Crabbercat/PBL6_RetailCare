@@ -1,0 +1,30 @@
+type: object
+properties:
+  repair_id:
+    type: integer
+    format: int64
+    readOnly: true
+  item_id:
+    type: integer
+    format: int64
+  technician_id:
+    type: integer
+    format: int64
+  diagnosis:
+    type: string
+  type:
+    type: string
+    enum:
+      - WARRANTY
+      - REPAIR
+  repair_result:
+    type: string
+  cost:
+    type: number
+    format: double
+  status:
+    $ref: './RepairStatus.yaml'
+  completed_at:
+    type: string
+    format: date-time
+    nullable: true

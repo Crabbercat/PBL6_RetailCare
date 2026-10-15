@@ -1,0 +1,321 @@
+openapi: 3.0.3
+info:
+  title: Repair Service API
+  description: API managing repair workflows, state transitions, diagnoses, customer decisions, and repair history[cite: 1].
+  version: 1.0.0
+
+servers:
+  - url: /api/v1
+    description: Orchestrator Base Path
+
+paths:
+  # ==========================================
+  # USE CASE: Tạo & Xem yêu cầu sửa chữa (Technician / Customer)
+  # STATE TRANSITION: [*] -> RECEIVED
+  # ==========================================
+  /create-request:
+    post:
+      summary: Tạo yêu cầu sửa chữa (Technician)[cite: 1]
+      description: Technician receives device, logs description and item conditions. Initial status set to RECEIVED[cite: 1].
+      operationId: createServiceRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components/schemas/ServiceRequest.yaml'
+      responses:
+        '201':
+          description: Service request created successfully in RECEIVED state[cite: 1]
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/ServiceRequest.yaml'
+
+  /service-requests:
+    get:
+      summary: Xem danh sách yêu cầu sửa chữa[cite: 1]
+      operationId: getServiceRequests
+      responses:
+        '200':
+          description: List of service requests[cite: 1]
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: './components/schemas/ServiceRequest.yaml'
+
+  /service-requests/{requestId}:
+    get:
+      summary: Xem chi tiết yêu cầu sửa chữa[cite: 1]
+      operationId: getServiceRequestById
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Service request details[cite: 1]
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/ServiceRequest.yaml'
+
+  # ==========================================
+  # USE CASE: Ghi chẩn đoán & Bắt đầu kiểm tra (Technician)
+  # STATE TRANSITIONS: 
+  #   - RECEIVED -> DIAGNOSING
+  #   - DIAGNOSING -> WAITING_FOR_CUSTOMER_APPROVAL
+  #   - DIAGNOSING -> UNREPAIRABLE
+  # ==========================================
+  /start-diagnose:
+    post:
+      summary: Bắt đầu chẩn đoán (Technician)[cite: 1]
+      description: Creates a repair record for a service request item and transitions status to DIAGNOSING[cite: 1].
+      operationId: startDiagnosis
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - item_id
+                - technician_id
+              properties:
+                item_id:
+                  type: integer
+                  format: int64
+                technician_id:
+                  type: integer
+                  format: int64
+      responses:
+        '201':
+          description: Repair record initialized in DIAGNOSING state[cite: 1]
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/RepairRecord.yaml'
+
+  /repair-records/{repairId}/diagnosis:
+    put:
+      summary: Ghi chẩn đoán & chi phí sửa chữa (Technician)[cite: 1]
+      description: Technician submits diagnosis results and cost estimates[cite: 1].
+      operationId: submitDiagnosis
+      parameters:
+        - name: repairId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - technician_id
+                - diagnosis
+                - type
+                - is_repairable
+              properties:
+                technician_id:
+                  type: integer
+                  format: int64
+                diagnosis:
+                  type: string
+                cost:
+                  type: number
+                  format: double
+                type:
+                  type: string
+                  enum: [WARRANTY, REPAIR]
+                is_repairable:
+                  type: boolean
+                  description: If false, moves state to UNREPAIRABLE. If true, moves to WAITING_FOR_CUSTOMER_APPROVAL[cite: 1].
+      responses:
+        '200':
+          description: Diagnosis recorded. State updated to WAITING_FOR_CUSTOMER_APPROVAL or UNREPAIRABLE[cite: 1].
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/RepairRecord.yaml'
+
+  # ==========================================
+  # USE CASE: Xác nhận / Hủy yêu cầu sửa chữa (Customer)
+  # STATE TRANSITIONS:
+  #   - WAITING_FOR_CUSTOMER_APPROVAL -> REPAIRING (Approved)
+  #   - WAITING_FOR_CUSTOMER_APPROVAL -> CANCELLED (Rejected)
+  # ==========================================
+  /repair-records/{repairId}/customer-decision:
+    post:
+      summary: Xác nhận hoặc Hủy yêu cầu sửa chữa (Customer)[cite: 1]
+      description: Customer approves or rejects the repair proposal[cite: 1].
+      operationId: customerDecision
+      parameters:
+        - name: repairId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - approved
+                - customer_id
+              properties:
+                customer_id:
+                  type: integer
+                  format: int64
+                approved:
+                  type: boolean
+                  description: True transitions state to REPAIRING; False transitions state to CANCELLED[cite: 1].
+                note:
+                  type: string
+      responses:
+        '200':
+          description: State updated to REPAIRING or CANCELLED[cite: 1]
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/RepairRecord.yaml'
+
+  # ==========================================
+  # USE CASE: Cập nhật trạng thái sửa chữa & Hoàn tất (Technician)[cite: 1]
+  # STATE TRANSITIONS:
+  #   - REPAIRING -> COMPLETED[cite: 1]
+  #   - REPAIRING -> UNREPAIRABLE[cite: 1]
+  # ==========================================
+  /repair-records/{repairId}/complete:
+    post:
+      summary: Hoàn tất sửa chữa & ghi kết quả (Technician)[cite: 1]
+      description: Technician finishes repair work or marks device as unrepairable during repair[cite: 1].
+      operationId: completeRepair
+      parameters:
+        - name: repairId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - technician_id
+                - is_successful
+              properties:
+                technician_id:
+                  type: integer
+                  format: int64
+                is_successful:
+                  type: boolean
+                  description: True transitions state to COMPLETED; False transitions to UNREPAIRABLE[cite: 1].
+                repair_result:
+                  type: string
+      responses:
+        '200':
+          description: State updated to COMPLETED or UNREPAIRABLE[cite: 1]
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/RepairRecord.yaml'
+
+  # ==========================================
+  # USE CASE: Trao trả thiết bị (Technician / Customer)[cite: 1]
+  # STATE TRANSITIONS:
+  #   - COMPLETED -> RETURNED[cite: 1]
+  #   - CANCELLED -> RETURNED[cite: 1]
+  #   - UNREPAIRABLE -> RETURNED[cite: 1]
+  # ==========================================
+  /repair-records/{repairId}/return:
+    post:
+      summary: Trao trả thiết bị cho khách hàng[cite: 1]
+      description: Marks device as returned to customer. Final step in workflow[cite: 1].
+      operationId: returnDevice
+      parameters:
+        - name: repairId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - updated_by
+              properties:
+                updated_by:
+                  type: integer
+                  format: int64
+                note:
+                  type: string
+      responses:
+        '200':
+          description: State updated to RETURNED[cite: 1]
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/RepairRecord.yaml'
+
+  # ==========================================
+  # USE CASE: Xem chẩn đoán, chi phí, kết quả & Lịch sử sửa chữa[cite: 1]
+  # ==========================================
+  /repair-records/{repairId}:
+    get:
+      summary: Xem chẩn đoán, chi phí & kết quả sửa chữa[cite: 1]
+      operationId: getRepairRecordById
+      parameters:
+        - name: repairId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Repair record details[cite: 1]
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/RepairRecord.yaml'
+
+  /repair-records/{repairId}/history:
+    get:
+      summary: Xem lịch sử chuyển trạng thái sửa chữa[cite: 1]
+      description: Returns all recorded status changes in repair_history table[cite: 1].
+      operationId: getRepairHistory
+      parameters:
+        - name: repairId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: List of historical status entries[cite: 1]
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: './components/schemas/RepairHistory.yaml'

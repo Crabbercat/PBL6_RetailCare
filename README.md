@@ -4,7 +4,7 @@
 
 RetailCare is a university PBL6 project to build a unified platform for electronics retail operations and repair/warranty services.
 
-This repository currently provides only the initial scaffolding, development workflow, and documentation structure.
+The repository contains the domain services, development workflow, and documentation structure. The identity service is implemented contract-first and serves as the reference backend integration pattern.
 
 ## Architecture overview
 
@@ -81,9 +81,9 @@ cd infrastructure
 docker compose up -d
 ```
 
-### Backend services (scaffold)
+### Backend services
 
-Each backend domain is an independent Spring Boot project under `backend/`.
+Each backend domain is an independent Spring Boot project under `backend/`. The identity service generates its REST interfaces and models from [`backend/identity-service/src/main/resources/openapi/api.yaml`](./backend/identity-service/src/main/resources/openapi/api.yaml).
 
 Example:
 

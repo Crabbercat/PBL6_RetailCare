@@ -16,9 +16,10 @@ body:
       label: Domain
       description: Select the domain owning these APIs.
       options:
-        - Identity / Customer
-        - Product / Inventory / Sales
-        - Repair / Warranty
+        - Identity
+        - Sales / Warranty / Customer
+        - Product / Inventory / Procurement
+        - Repair Service
         - Payment / Notification
         - API Gateway / Integration
     validations:

@@ -1,0 +1,528 @@
+﻿openapi: 3.0.3
+
+info:
+  title: RetailCare Identity and Notification API
+  description: Contract-first identity, authorization, and notification API
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8081
+
+tags:
+  - name: users
+    description: User management operations
+  - name: roles
+    description: Role management operations
+  - name: permissions
+    description: Permission management operations
+  - name: role-permissions
+    description: Role and permission assignments
+  - name: notifications
+    description: User notification operations
+
+paths:
+  /api/v1/users:
+    get:
+      operationId: listUsers
+      summary: List all users
+      tags: [users]
+      responses:
+        '200':
+          description: Users retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+
+    post:
+      operationId: createUser
+      summary: Create a new user
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid request
+        '409':
+          description: Username or email already exists
+
+  /api/v1/users/{userId}:
+    get:
+      operationId: getUserById
+      summary: Get user by ID
+      tags: [users]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: User found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          description: User not found
+
+  /api/v1/roles:
+    get:
+      operationId: listRoles
+      summary: List all roles
+      tags: [roles]
+      responses:
+        '200':
+          description: Roles retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Role'
+    post:
+      operationId: createRole
+      summary: Create a role
+      tags: [roles]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoleRequest'
+      responses:
+        '201':
+          description: Role created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '409':
+          description: Role name already exists
+
+  /api/v1/roles/{roleId}:
+    get:
+      operationId: getRoleById
+      summary: Get a role
+      tags: [roles]
+      parameters:
+        - $ref: '#/components/parameters/RoleId'
+      responses:
+        '200':
+          description: Role found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '404':
+          description: Role not found
+    put:
+      operationId: updateRole
+      summary: Update a role
+      tags: [roles]
+      parameters:
+        - $ref: '#/components/parameters/RoleId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoleRequest'
+      responses:
+        '200':
+          description: Role updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '404':
+          description: Role not found
+    delete:
+      operationId: deleteRole
+      summary: Delete a role
+      tags: [roles]
+      parameters:
+        - $ref: '#/components/parameters/RoleId'
+      responses:
+        '204':
+          description: Role deleted successfully
+        '409':
+          description: Role is still used by users or permissions
+
+  /api/v1/permissions:
+    get:
+      operationId: listPermissions
+      summary: List all permissions
+      tags: [permissions]
+      responses:
+        '200':
+          description: Permissions retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Permission'
+    post:
+      operationId: createPermission
+      summary: Create a permission
+      tags: [permissions]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePermissionRequest'
+      responses:
+        '201':
+          description: Permission created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Permission'
+        '409':
+          description: Permission name already exists
+
+  /api/v1/permissions/{permissionId}:
+    get:
+      operationId: getPermissionById
+      summary: Get a permission
+      tags: [permissions]
+      parameters:
+        - $ref: '#/components/parameters/PermissionId'
+      responses:
+        '200':
+          description: Permission found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Permission'
+        '404':
+          description: Permission not found
+    put:
+      operationId: updatePermission
+      summary: Update a permission
+      tags: [permissions]
+      parameters:
+        - $ref: '#/components/parameters/PermissionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePermissionRequest'
+      responses:
+        '200':
+          description: Permission updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Permission'
+        '404':
+          description: Permission not found
+    delete:
+      operationId: deletePermission
+      summary: Delete a permission
+      tags: [permissions]
+      parameters:
+        - $ref: '#/components/parameters/PermissionId'
+      responses:
+        '204':
+          description: Permission deleted successfully
+        '409':
+          description: Permission is assigned to a role
+
+  /api/v1/roles/{roleId}/permissions:
+    get:
+      operationId: listRolePermissions
+      summary: List permissions assigned to a role
+      tags: [role-permissions]
+      parameters:
+        - $ref: '#/components/parameters/RoleId'
+      responses:
+        '200':
+          description: Assigned permissions retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Permission'
+        '404':
+          description: Role not found
+
+  /api/v1/roles/{roleId}/permissions/{permissionId}:
+    put:
+      operationId: assignPermissionToRole
+      summary: Assign a permission to a role
+      tags: [role-permissions]
+      parameters:
+        - $ref: '#/components/parameters/RoleId'
+        - $ref: '#/components/parameters/PermissionId'
+      responses:
+        '204':
+          description: Permission assigned successfully
+        '404':
+          description: Role or permission not found
+    delete:
+      operationId: removePermissionFromRole
+      summary: Remove a permission from a role
+      tags: [role-permissions]
+      parameters:
+        - $ref: '#/components/parameters/RoleId'
+        - $ref: '#/components/parameters/PermissionId'
+      responses:
+        '204':
+          description: Permission removed successfully
+
+  /api/v1/users/{userId}/notifications:
+    get:
+      operationId: listUserNotifications
+      summary: List notifications for a user
+      tags: [notifications]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Notifications retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+        '404':
+          description: User not found
+    post:
+      operationId: createUserNotification
+      summary: Create a notification for a user
+      tags: [notifications]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNotificationRequest'
+      responses:
+        '201':
+          description: Notification created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '404':
+          description: User not found
+
+  /api/v1/notifications/{notificationId}/read:
+    patch:
+      operationId: markNotificationAsRead
+      summary: Mark a notification as read
+      tags: [notifications]
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+      responses:
+        '200':
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '404':
+          description: Notification not found
+
+  /api/v1/notifications/{notificationId}:
+    delete:
+      operationId: deleteNotification
+      summary: Delete a notification
+      tags: [notifications]
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+      responses:
+        '204':
+          description: Notification deleted successfully
+        '404':
+          description: Notification not found
+
+components:
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int32
+    RoleId:
+      name: roleId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int32
+    PermissionId:
+      name: permissionId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int32
+    NotificationId:
+      name: notificationId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int32
+
+  schemas:
+    User:
+      type: object
+      required:
+        - userId
+        - roleId
+        - username
+        - email
+        - status
+        - createdAt
+      properties:
+        userId:
+          type: integer
+          format: int32
+          readOnly: true
+        roleId:
+          type: integer
+          format: int32
+        username:
+          type: string
+          maxLength: 50
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        status:
+          type: string
+          maxLength: 20
+          example: ACTIVE
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+
+    CreateUserRequest:
+      type: object
+      required:
+        - roleId
+        - username
+        - email
+        - password
+      properties:
+        roleId:
+          type: integer
+          format: int32
+          minimum: 1
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 100
+          writeOnly: true
+
+    Role:
+      type: object
+      required: [roleId, roleName]
+      properties:
+        roleId:
+          type: integer
+          format: int32
+          readOnly: true
+        roleName:
+          type: string
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 255
+
+    CreateRoleRequest:
+      type: object
+      required: [roleName]
+      properties:
+        roleName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 255
+
+    Permission:
+      type: object
+      required: [permissionId, permissionName]
+      properties:
+        permissionId:
+          type: integer
+          format: int32
+          readOnly: true
+        permissionName:
+          type: string
+          maxLength: 100
+
+    CreatePermissionRequest:
+      type: object
+      required: [permissionName]
+      properties:
+        permissionName:
+          type: string
+          minLength: 1
+          maxLength: 100
+
+    Notification:
+      type: object
+      required: [notificationId, userId, message, isRead, createdAt]
+      properties:
+        notificationId:
+          type: integer
+          format: int32
+          readOnly: true
+        userId:
+          type: integer
+          format: int32
+        message:
+          type: string
+        isRead:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+
+    CreateNotificationRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1

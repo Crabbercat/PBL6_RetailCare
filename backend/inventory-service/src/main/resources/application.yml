@@ -1,6 +1,17 @@
+server:
+  port: 8082 # Ép Spring Boot chạy cố định ở cổng 8082
+
 spring:
   application:
     name: inventory-service
-
-server:
-  port: 0
+  datasource:
+    # Đường dẫn tới DB, 'Inventory' là tên database bạn vừa tạo trên pgAdmin
+    url: jdbc:postgresql://localhost:5432/Inventory
+    username: postgres # Đổi nếu bạn dùng tên khác
+    password: 123456 # ĐIỀN MẬT KHẨU PGADMIN CỦA BẠN VÀO ĐÂY
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      # Lệnh này giúp Spring Boot không tự ý xóa hay tạo lại bảng của bạn (vì bạn đã tự tạo bảng trên pgAdmin rồi)
+      ddl-auto: none
+    show-sql: true # Bật tính năng in ra câu lệnh SQL trên Terminal để dễ tìm lỗi

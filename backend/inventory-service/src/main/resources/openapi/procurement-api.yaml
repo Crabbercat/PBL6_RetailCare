@@ -1,0 +1,49 @@
+openapi: 3.0.3
+info:
+  title: Procurement Service API
+  version: 1.0.0
+  description: API quản lý nhà cung cấp và đơn nhập hàng.
+paths:
+  /purchase-orders:
+    post:
+      summary: Tạo đơn đặt hàng với nhà cung cấp
+      operationId: createPurchaseOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseOrderRequest'
+      responses:
+        '201':
+          description: Tạo đơn hàng thành công
+    get:
+      summary: Lấy danh sách đơn nhập hàng
+      operationId: getPurchaseOrders
+      responses:
+        '200':
+          description: Thành công
+components:
+  schemas:
+    PurchaseOrderRequest:
+      type: object
+      required:
+        - supplier_id
+        - items
+      properties:
+        supplier_id:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseOrderItemRequest'
+    PurchaseOrderItemRequest:
+      type: object
+      properties:
+        variant_id:
+          type: integer
+        quantity:
+          type: integer
+        unit_price:
+          type: number
+          format: double

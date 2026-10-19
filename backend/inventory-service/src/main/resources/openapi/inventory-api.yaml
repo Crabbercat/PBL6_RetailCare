@@ -1,0 +1,67 @@
+openapi: 3.0.3
+info:
+  title: Inventory Service API
+  version: 1.0.0
+  description: API quản lý kho hàng và giao dịch xuất/nhập kho.
+paths:
+  /inventory:
+    get:
+      summary: Tra cứu tồn kho hiện tại
+      operationId: getInventory
+      parameters:
+        - name: warehouse_id
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryResponse'
+  /inventory/transactions:
+    post:
+      summary: Tạo giao dịch xuất/nhập kho mới
+      operationId: createTransaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionRequest'
+      responses:
+        '201':
+          description: Ghi nhận giao dịch thành công
+components:
+  schemas:
+    InventoryResponse:
+      type: object
+      properties:
+        inventory_id:
+          type: integer
+        warehouse_id:
+          type: integer
+        variant_id:
+          type: integer
+        quantity:
+          type: integer
+    TransactionRequest:
+      type: object
+      required:
+        - warehouse_id
+        - variant_id
+        - quantity
+        - type
+      properties:
+        warehouse_id:
+          type: integer
+        variant_id:
+          type: integer
+        quantity:
+          type: integer
+        type:
+          type: string
+          enum: [IN, OUT]

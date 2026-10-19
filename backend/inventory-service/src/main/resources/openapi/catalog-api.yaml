@@ -1,0 +1,65 @@
+openapi: 3.0.3
+info:
+  title: Catalog Service API
+  version: 1.0.0
+  description: API quản lý danh mục, sản phẩm, biến thể và giá bán.
+paths:
+  /products:
+    get:
+      summary: Lấy danh sách sản phẩm
+      operationId: getProducts
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductResponse'
+    post:
+      summary: Tạo sản phẩm mới kèm theo biến thể và giá
+      operationId: createProduct
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductRequest'
+      responses:
+        '201':
+          description: Đã tạo thành công
+components:
+  schemas:
+    ProductRequest:
+      type: object
+      properties:
+        category_id:
+          type: integer
+        name:
+          type: string
+        brand:
+          type: string
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/VariantRequest'
+    VariantRequest:
+      type: object
+      properties:
+        sku:
+          type: string
+        name:
+          type: string
+        price:
+          type: number
+          format: double
+    ProductResponse:
+      type: object
+      properties:
+        product_id:
+          type: integer
+        name:
+          type: string
+        status:
+          type: string

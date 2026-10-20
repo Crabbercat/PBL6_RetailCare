@@ -1,0 +1,33 @@
+# Repair Service local settings, read by scripts/run-service.* and scripts/run-tests.* and passed to compose.yaml.
+#
+# Format: flat "KEY: value", one per line. No nesting, no quotes, no inline comments
+# (the bash/zsh/PowerShell/cmd loaders are line-based).
+# A variable already set in the shell environment overrides the value here.
+# scripts/run-tests.* ignores REPAIR_SERVICE_PORT and the shared DB settings: it publishes a random host port and
+# uses its own temporary PostgreSQL (REPAIR_TEST_DB_*), so it can run next to scripts/run-service.*.
+
+# Host port of Repair Service (the container always listens on 8080).
+# 8080 is used by infrastructure/docker-compose.yml (nginx).
+REPAIR_SERVICE_PORT: 20052
+
+# Shared PostgreSQL = service "postgres" of infrastructure/docker-compose.yml, reached through that stack's network.
+# Start it first: docker compose -f infrastructure/docker-compose.yml up -d postgres
+REPAIR_SHARED_DB_NETWORK: infrastructure_default
+REPAIR_DB_HOST: postgres
+REPAIR_DB_PORT: 5432
+REPAIR_DB_NAME: retailcare
+REPAIR_DB_USER: retailcare
+REPAIR_DB_PASSWORD: retailcare
+
+# Temporary PostgreSQL used by scripts/run-tests.* (compose service repair-test-db, reached as repair-test-db:5432
+# inside the test stack). Data lives on tmpfs and is removed after every run.
+REPAIR_TEST_DB_IMAGE: postgres:16-alpine
+REPAIR_TEST_DB_NAME: repair_test
+REPAIR_TEST_DB_USER: repair_test
+REPAIR_TEST_DB_PASSWORD: repair_test
+
+# Spring profiles of service-repair, comma-separated.
+REPAIR_SPRING_PROFILES: default
+
+# JVM options of service-repair (passed as JAVA_TOOL_OPTIONS).
+REPAIR_JAVA_OPTS: -XX:MaxRAMPercentage=75

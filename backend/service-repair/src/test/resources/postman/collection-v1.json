@@ -1,0 +1,3022 @@
+{
+  "info": {
+    "name": "Repair Service API v1",
+    "description": "Kiểm thử API Repair Service theo docs/services/repair-service/DetailedSpecification.docx và openapi/v1/openapi-v1.yaml.\n\nChạy tuần tự toàn bộ collection (Collection Runner hoặc newman) trên CSDL bất kỳ: mỗi lần chạy tạo yêu cầu mới và sinh Idempotency-Key mới, các request sau dùng lại request_id / repair_id lưu ở collection variables.\n\nbaseUrl mặc định http://localhost:8080/api/repair-service/v1 (application.yml đang để server.port = 0, cần chỉnh theo cổng thực tế).\n\nMọi response được kiểm tra contract ở cấp collection (schema payload/result trong openapi-v1.yaml).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const STATUS = ['RECEIVED', 'DIAGNOSING', 'WAITING_FOR_CUSTOMER_APPROVAL', 'CANCELLED', 'REPAIRING', 'COMPLETED', 'UNREPAIRABLE', 'RETURNED'];",
+          "const int = { type: 'integer' };",
+          "const nInt = { type: ['integer', 'null'] };",
+          "const nStr = { type: ['string', 'null'] };",
+          "const status = { type: 'string', enum: STATUS };",
+          "const obj = (properties, required) => ({ type: 'object', required: required || Object.keys(properties), properties });",
+          "",
+          "const ServiceRequestItemResult = obj({ item_id: int, variant_id: int, condition: { type: 'string' }, repair_id: int, status });",
+          "const ServiceRequestResult = obj({ request_id: int, customer_id: int, created_by: int, description: { type: 'string' }, created_at: { type: 'string' }, items: { type: 'array', items: ServiceRequestItemResult } });",
+          "const recordProps = { repair_id: int, item_id: int, technician_id: nInt, status, diagnosis: nStr, type: { type: ['string', 'null'], enum: ['WARRANTY', 'REPAIR', null] }, cost: { type: ['number', 'null'], minimum: 0 }, repair_result: nStr, completed_at: nStr };",
+          "const RepairRecordDetailResult = obj(recordProps);",
+          "const RepairRecordResult = obj(Object.assign({}, recordProps, { history_id: int, changed_at: { type: 'string' } }));",
+          "const RepairHistoryResult = obj({ history_id: int, repair_id: int, updated_by: int, status, note: nStr, created_at: { type: 'string' } });",
+          "const ErrorResult = obj({ code: { type: 'string', enum: ['FORBIDDEN', 'NOT_FOUND', 'INVALID_TRANSITION', 'VALIDATION_ERROR', 'IDEMPOTENCY_KEY_MISMATCH', 'INTERNAL_ERROR'] }, message: { type: 'string' }, details: { type: 'array', items: { type: 'string' } } }, ['code', 'message']);",
+          "const arrayOf = (s) => ({ type: 'array', items: s });",
+          "",
+          "const path = pm.request.url.getPath();",
+          "const method = pm.request.method;",
+          "const code = pm.response.code;",
+          "let contract = null;",
+          "if (code >= 400) contract = ['ErrorResult', ErrorResult];",
+          "else if (/\\/service-requests$/.test(path)) contract = method === 'POST' ? ['ServiceRequestResult', ServiceRequestResult] : ['ServiceRequestResult[]', arrayOf(ServiceRequestResult)];",
+          "else if (/\\/service-requests\\/[^/]+$/.test(path)) contract = ['ServiceRequestResult', ServiceRequestResult];",
+          "else if (/\\/repair-records\\/[^/]+\\/history$/.test(path)) contract = ['RepairHistoryResult[]', arrayOf(RepairHistoryResult)];",
+          "else if (/\\/repair-records\\/[^/]+\\/(status|diagnosis|completion|decision)$/.test(path)) contract = ['RepairRecordResult', RepairRecordResult];",
+          "else if (/\\/repair-records\\/[^/]+$/.test(path)) contract = ['RepairRecordDetailResult', RepairRecordDetailResult];",
+          "",
+          "if (contract) {",
+          "  pm.test('[contract] Content-Type application/json', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+          "  pm.test('[contract] Body khớp ' + contract[0], () => pm.response.to.have.jsonSchema(contract[1]));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/repair-service/v1"
+    },
+    {
+      "key": "technician_id",
+      "value": "7"
+    },
+    {
+      "key": "other_technician_id",
+      "value": "8"
+    },
+    {
+      "key": "customer_id",
+      "value": "42"
+    },
+    {
+      "key": "other_customer_id",
+      "value": "43"
+    },
+    {
+      "key": "variant_id",
+      "value": "1503"
+    },
+    {
+      "key": "variant_id_2",
+      "value": "1504"
+    },
+    {
+      "key": "missing_id",
+      "value": "999999999"
+    },
+    {
+      "key": "request_id_1",
+      "value": ""
+    },
+    {
+      "key": "item_id_1",
+      "value": ""
+    },
+    {
+      "key": "repair_id_1",
+      "value": ""
+    },
+    {
+      "key": "repair_id_2",
+      "value": ""
+    },
+    {
+      "key": "request_id_3",
+      "value": ""
+    },
+    {
+      "key": "repair_id_3",
+      "value": ""
+    },
+    {
+      "key": "repair_id_4",
+      "value": ""
+    },
+    {
+      "key": "idem_create_1",
+      "value": ""
+    },
+    {
+      "key": "idem_start_1",
+      "value": ""
+    },
+    {
+      "key": "idem_decision_1",
+      "value": ""
+    },
+    {
+      "key": "create_1_response",
+      "value": ""
+    },
+    {
+      "key": "start_1_response",
+      "value": ""
+    },
+    {
+      "key": "decision_1_response",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01. Tạo & xem yêu cầu sửa chữa",
+      "description": "UC-01, UC-02 (mục 5.6). Tạo yêu cầu dùng cho luồng 02.",
+      "item": [
+        {
+          "name": "Tạo yêu cầu sửa chữa (1 thiết bị) → 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{idem_create_1}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idem_create_1', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.test('Header Location trỏ tới yêu cầu vừa tạo', () => pm.expect(pm.response.headers.get('Location')).to.match(new RegExp('/service-requests/' + r.request_id + '$')));",
+                  "pm.test('Lấy nguyên customer_id, created_by, description', () => { pm.expect(r.customer_id).to.eql(Number(pm.collectionVariables.get('customer_id'))); pm.expect(r.created_by).to.eql(Number(pm.collectionVariables.get('technician_id'))); pm.expect(r.description).to.eql('Máy không lên nguồn sau khi rơi nước'); });",
+                  "pm.test('1 thiết bị, phiếu sửa chữa ở trạng thái RECEIVED', () => { pm.expect(r.items).to.have.lengthOf(1); pm.expect(r.items[0].status).to.eql('RECEIVED'); pm.expect(r.items[0].variant_id).to.eql(Number(pm.collectionVariables.get('variant_id'))); pm.expect(r.items[0].condition).to.eql('Màn hình nứt góc trái, vỏ trầy'); });",
+                  "pm.collectionVariables.set('request_id_1', r.request_id);",
+                  "pm.collectionVariables.set('item_id_1', r.items[0].item_id);",
+                  "pm.collectionVariables.set('repair_id_1', r.items[0].repair_id);",
+                  "pm.collectionVariables.set('create_1_response', JSON.stringify(pm.response.json()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gửi lặp cùng Idempotency-Key → 201, trả lại kết quả lần đầu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{idem_create_1}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Trả lại đúng kết quả lần xử lý đầu tiên', () => pm.expect(pm.response.json()).to.eql(JSON.parse(pm.collectionVariables.get('create_1_response'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cùng Idempotency-Key, khác nội dung → 422 IDEMPOTENCY_KEY_MISMATCH",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{idem_create_1}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Mô tả khác lần đầu\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = IDEMPOTENCY_KEY_MISMATCH', () => pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_KEY_MISMATCH'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "items rỗng → 422 VALIDATION_ERROR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": []\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thiếu description → 422 VALIDATION_ERROR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thiết bị thiếu variant_id → 422 VALIDATION_ERROR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": [\n    {\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thiếu idempotency_key → 422 VALIDATION_ERROR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem danh sách yêu cầu → 200, có yêu cầu vừa tạo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Chứa request_id vừa tạo', () => pm.expect(pm.response.json().map(x => x.request_id)).to.include(Number(pm.collectionVariables.get('request_id_1'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lọc theo customer_id chủ sở hữu → 200, chỉ yêu cầu của khách đó",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests?customer_id={{customer_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ],
+              "query": [
+                {
+                  "key": "customer_id",
+                  "value": "{{customer_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test('Mọi yêu cầu thuộc customer_id', () => list.forEach(x => pm.expect(x.customer_id).to.eql(Number(pm.collectionVariables.get('customer_id')))));",
+                  "pm.test('Chứa request_id vừa tạo', () => pm.expect(list.map(x => x.request_id)).to.include(Number(pm.collectionVariables.get('request_id_1'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lọc theo khách hàng khác → 200, không thấy yêu cầu vừa tạo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests?customer_id={{other_customer_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ],
+              "query": [
+                {
+                  "key": "customer_id",
+                  "value": "{{other_customer_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Không chứa yêu cầu của khách khác', () => pm.expect(pm.response.json().map(x => x.request_id)).to.not.include(Number(pm.collectionVariables.get('request_id_1'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem chi tiết yêu cầu → 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests/{{request_id_1}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests",
+                "{{request_id_1}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Đúng yêu cầu, đúng phiếu sửa chữa', () => { pm.expect(r.request_id).to.eql(Number(pm.collectionVariables.get('request_id_1'))); pm.expect(r.items[0].repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_1'))); pm.expect(r.items[0].status).to.eql('RECEIVED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem chi tiết với customer_id chủ sở hữu → 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests/{{request_id_1}}?customer_id={{customer_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests",
+                "{{request_id_1}}"
+              ],
+              "query": [
+                {
+                  "key": "customer_id",
+                  "value": "{{customer_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem chi tiết với khách hàng khác → 403 FORBIDDEN",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests/{{request_id_1}}?customer_id={{other_customer_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests",
+                "{{request_id_1}}"
+              ],
+              "query": [
+                {
+                  "key": "customer_id",
+                  "value": "{{other_customer_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem chi tiết yêu cầu không tồn tại → 404 NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests/{{missing_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests",
+                "{{missing_id}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('code = NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02. Luồng sửa thành công",
+      "description": "RECEIVED → DIAGNOSING → WAITING_FOR_CUSTOMER_APPROVAL → REPAIRING → COMPLETED → RETURNED trên phiếu repair_id_1, xen kẽ các ca lỗi theo thứ tự kiểm tra 422 → 404 → 403 → 409.",
+      "item": [
+        {
+          "name": "status ngoài {DIAGNOSING, UNREPAIRABLE, RETURNED} → 422",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"REPAIRING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNREPAIRABLE thiếu note → 422",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cập nhật trạng thái phiếu không tồn tại → 404",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{missing_id}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{missing_id}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('code = NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nhận việc RECEIVED → DIAGNOSING → 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{idem_start_1}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idem_start_1', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_1'))));",
+                  "pm.test('status = DIAGNOSING', () => pm.expect(r.status).to.eql('DIAGNOSING'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });",
+                  "pm.test('technician_id được gán = người nhận việc', () => pm.expect(r.technician_id).to.eql(Number(pm.collectionVariables.get('technician_id'))));",
+                  "pm.test('item_id khớp thiết bị', () => pm.expect(r.item_id).to.eql(Number(pm.collectionVariables.get('item_id_1'))));",
+                  "pm.test('Chưa có chẩn đoán, chi phí, kết quả', () => { pm.expect(r.diagnosis).to.be.null; pm.expect(r.type).to.be.null; pm.expect(r.cost).to.be.null; pm.expect(r.repair_result).to.be.null; pm.expect(r.completed_at).to.be.null; });",
+                  "pm.collectionVariables.set('start_1_response', JSON.stringify(pm.response.json()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gửi lặp nhận việc cùng Idempotency-Key → 200, trả lại kết quả lần đầu",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{idem_start_1}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả lại đúng kết quả lần xử lý đầu tiên', () => pm.expect(pm.response.json()).to.eql(JSON.parse(pm.collectionVariables.get('start_1_response'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Kỹ thuật viên khác cập nhật → 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Bo mạch chủ chập cháy, không còn linh kiện thay thế\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DIAGNOSING → RETURNED → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hoàn tất khi đang DIAGNOSING → 409",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/completion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "completion"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chẩn đoán: cost < 0 → 422",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/diagnosis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "diagnosis"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": -1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chẩn đoán: type không hợp lệ → 422",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/diagnosis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "diagnosis"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"FREE\",\n  \"cost\": 1500000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chẩn đoán: diagnosis rỗng → 422",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/diagnosis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "diagnosis"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chẩn đoán phiếu không tồn tại → 404",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{missing_id}}/diagnosis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{missing_id}}",
+                "diagnosis"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('code = NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chẩn đoán bởi kỹ thuật viên khác → 403",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/diagnosis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "diagnosis"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách quyết định khi chưa có báo giá → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ghi chẩn đoán & báo giá → 200 WAITING_FOR_CUSTOMER_APPROVAL",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/diagnosis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "diagnosis"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_1'))));",
+                  "pm.test('status = WAITING_FOR_CUSTOMER_APPROVAL', () => pm.expect(r.status).to.eql('WAITING_FOR_CUSTOMER_APPROVAL'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });",
+                  "pm.test('diagnosis, type, cost đã được ghi', () => { pm.expect(r.diagnosis).to.eql('Hỏng IC nguồn do vào nước'); pm.expect(r.type).to.eql('REPAIR'); pm.expect(Number(r.cost)).to.eql(1500000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ghi chẩn đoán lần nữa → 409",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/diagnosis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "diagnosis"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hoàn tất khi đang chờ khách xác nhận → 409",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/completion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "completion"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "decision không thuộc {APPROVE, REJECT} → 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"MAYBE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quyết định trên phiếu không tồn tại → 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{missing_id}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{missing_id}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{missing_id}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('code = NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách hàng không sở hữu yêu cầu → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{other_customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách hàng đồng ý (APPROVE) → 200 REPAIRING",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{idem_decision_1}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idem_decision_1', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_1'))));",
+                  "pm.test('status = REPAIRING', () => pm.expect(r.status).to.eql('REPAIRING'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });",
+                  "pm.test('Giữ nguyên chẩn đoán & chi phí', () => { pm.expect(r.diagnosis).to.eql('Hỏng IC nguồn do vào nước'); pm.expect(Number(r.cost)).to.eql(1500000); });",
+                  "pm.collectionVariables.set('decision_1_response', JSON.stringify(pm.response.json()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gửi lặp APPROVE cùng Idempotency-Key → 200, trả lại kết quả lần đầu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{idem_decision_1}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả lại đúng kết quả lần xử lý đầu tiên', () => pm.expect(pm.response.json()).to.eql(JSON.parse(pm.collectionVariables.get('decision_1_response'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cùng Idempotency-Key, đổi sang REJECT → 422 IDEMPOTENCY_KEY_MISMATCH",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{idem_decision_1}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = IDEMPOTENCY_KEY_MISMATCH', () => pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_KEY_MISMATCH'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quyết định lần nữa → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hoàn tất: repair_result rỗng → 422",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/completion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "completion"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hoàn tất phiếu không tồn tại → 404",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{missing_id}}/completion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{missing_id}}",
+                "completion"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã sửa\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('code = NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hoàn tất bởi kỹ thuật viên khác → 403",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/completion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "completion"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hoàn tất sửa chữa → 200 COMPLETED",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/completion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "completion"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_1'))));",
+                  "pm.test('status = COMPLETED', () => pm.expect(r.status).to.eql('COMPLETED'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });",
+                  "pm.test('repair_result và completed_at đã có giá trị', () => { pm.expect(r.repair_result).to.eql('Đã thay IC nguồn, máy hoạt động bình thường'); pm.expect(r.completed_at).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hoàn tất lần nữa → 409",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/completion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "completion"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COMPLETED → DIAGNOSING → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trao trả thiết bị → 200 RETURNED",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_1'))));",
+                  "pm.test('status = RETURNED', () => pm.expect(r.status).to.eql('RETURNED'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RETURNED là trạng thái kết thúc: RETURNED → RETURNED → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách xem phiếu sửa chữa → 200 RETURNED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}?customer_id={{customer_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}"
+              ],
+              "query": [
+                {
+                  "key": "customer_id",
+                  "value": "{{customer_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Trạng thái hiện tại RETURNED, đủ chẩn đoán/chi phí/kết quả', () => { pm.expect(r.status).to.eql('RETURNED'); pm.expect(r.diagnosis).to.eql('Hỏng IC nguồn do vào nước'); pm.expect(r.type).to.eql('REPAIR'); pm.expect(Number(r.cost)).to.eql(1500000); pm.expect(r.repair_result).to.be.a('string'); pm.expect(r.completed_at).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem lịch sử sửa chữa → 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "history"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const h = pm.response.json();",
+                  "pm.test('Chuỗi trạng thái đúng (gửi lặp không ghi thêm lịch sử)', () => pm.expect(h.map(x => x.status)).to.eql([\"RECEIVED\",\"DIAGNOSING\",\"WAITING_FOR_CUSTOMER_APPROVAL\",\"REPAIRING\",\"COMPLETED\",\"RETURNED\"]));",
+                  "pm.test('Mọi dòng thuộc đúng phiếu', () => h.forEach(x => pm.expect(x.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_1')))));",
+                  "pm.test('Sắp xếp theo created_at tăng dần', () => { for (let i = 1; i < h.length; i++) pm.expect(Date.parse(h[i].created_at)).to.be.at.least(Date.parse(h[i - 1].created_at)); });",
+                  "pm.test('updated_by: khách hàng ở bước xác nhận, kỹ thuật viên ở các bước còn lại', () => h.forEach(x => pm.expect(x.updated_by).to.eql(Number(pm.collectionVariables.get(x.status === 'REPAIRING' ? 'customer_id' : 'technician_id')))));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03. Luồng khách hàng từ chối",
+      "description": "WAITING_FOR_CUSTOMER_APPROVAL → CANCELLED → RETURNED (mục 5.10).",
+      "item": [
+        {
+          "name": "Tạo yêu cầu sửa chữa → 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy sạc không vào pin\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Cổng sạc lỏng\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('repair_id_2', pm.response.json().items[0].repair_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nhận việc RECEIVED → DIAGNOSING → 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_2}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_2}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_2'))));",
+                  "pm.test('status = DIAGNOSING', () => pm.expect(r.status).to.eql('DIAGNOSING'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });",
+                  "pm.test('technician_id được gán = người nhận việc', () => pm.expect(r.technician_id).to.eql(Number(pm.collectionVariables.get('technician_id'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ghi chẩn đoán & báo giá → 200 WAITING_FOR_CUSTOMER_APPROVAL",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_2}}/diagnosis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_2}}",
+                "diagnosis"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"WARRANTY\",\n  \"cost\": 0\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_2'))));",
+                  "pm.test('status = WAITING_FOR_CUSTOMER_APPROVAL', () => pm.expect(r.status).to.eql('WAITING_FOR_CUSTOMER_APPROVAL'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });",
+                  "pm.test('diagnosis, type, cost đã được ghi', () => { pm.expect(r.diagnosis).to.eql('Hỏng IC nguồn do vào nước'); pm.expect(r.type).to.eql('WARRANTY'); pm.expect(Number(r.cost)).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách hàng từ chối (REJECT) → 200 CANCELLED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_2}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_2}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\",\n  \"note\": \"Chi phí cao hơn dự kiến\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_2'))));",
+                  "pm.test('status = CANCELLED', () => pm.expect(r.status).to.eql('CANCELLED'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hoàn tất khi đã hủy → 409",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_2}}/completion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_2}}",
+                "completion"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CANCELLED → DIAGNOSING → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_2}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_2}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trao trả thiết bị → 200 RETURNED",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_2}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_2}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_2'))));",
+                  "pm.test('status = RETURNED', () => pm.expect(r.status).to.eql('RETURNED'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem lịch sử sửa chữa → 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_2}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_2}}",
+                "history"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const h = pm.response.json();",
+                  "pm.test('Chuỗi trạng thái đúng (gửi lặp không ghi thêm lịch sử)', () => pm.expect(h.map(x => x.status)).to.eql([\"RECEIVED\",\"DIAGNOSING\",\"WAITING_FOR_CUSTOMER_APPROVAL\",\"CANCELLED\",\"RETURNED\"]));",
+                  "pm.test('Mọi dòng thuộc đúng phiếu', () => h.forEach(x => pm.expect(x.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_2')))));",
+                  "pm.test('Sắp xếp theo created_at tăng dần', () => { for (let i = 1; i < h.length; i++) pm.expect(Date.parse(h[i].created_at)).to.be.at.least(Date.parse(h[i - 1].created_at)); });",
+                  "pm.test('Dòng CANCELLED lưu ghi chú của khách', () => pm.expect(h.find(x => x.status === 'CANCELLED').note).to.eql('Chi phí cao hơn dự kiến'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04. Luồng không sửa được",
+      "description": "Một yêu cầu gồm 2 thiết bị: thiết bị A DIAGNOSING → UNREPAIRABLE, thiết bị B REPAIRING → UNREPAIRABLE; cả hai → RETURNED.",
+      "item": [
+        {
+          "name": "Tạo yêu cầu 2 thiết bị → 201, mỗi thiết bị một phiếu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Hai máy hỏng sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Không lên nguồn\"\n    },\n    {\n      \"variant_id\": {{variant_id_2}},\n      \"condition\": \"Màn hình sọc\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.test('2 thiết bị, 2 phiếu khác nhau, đều RECEIVED', () => { pm.expect(r.items).to.have.lengthOf(2); pm.expect(r.items[0].repair_id).to.not.eql(r.items[1].repair_id); r.items.forEach(i => pm.expect(i.status).to.eql('RECEIVED')); });",
+                  "pm.collectionVariables.set('request_id_3', r.request_id);",
+                  "pm.collectionVariables.set('repair_id_3', r.items[0].repair_id);",
+                  "pm.collectionVariables.set('repair_id_4', r.items[1].repair_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A: Nhận việc RECEIVED → DIAGNOSING → 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_3}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_3}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_3'))));",
+                  "pm.test('status = DIAGNOSING', () => pm.expect(r.status).to.eql('DIAGNOSING'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });",
+                  "pm.test('technician_id được gán = người nhận việc', () => pm.expect(r.technician_id).to.eql(Number(pm.collectionVariables.get('technician_id'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A: DIAGNOSING → UNREPAIRABLE (có note) → 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_3}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_3}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Bo mạch chủ chập cháy, không còn linh kiện thay thế\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_3'))));",
+                  "pm.test('status = UNREPAIRABLE', () => pm.expect(r.status).to.eql('UNREPAIRABLE'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A: UNREPAIRABLE → DIAGNOSING → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_3}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_3}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A: Trao trả thiết bị → 200 RETURNED",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_3}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_3}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_3'))));",
+                  "pm.test('status = RETURNED', () => pm.expect(r.status).to.eql('RETURNED'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A: Xem lịch sử → 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_3}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_3}}",
+                "history"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const h = pm.response.json();",
+                  "pm.test('Chuỗi trạng thái đúng (gửi lặp không ghi thêm lịch sử)', () => pm.expect(h.map(x => x.status)).to.eql([\"RECEIVED\",\"DIAGNOSING\",\"UNREPAIRABLE\",\"RETURNED\"]));",
+                  "pm.test('Mọi dòng thuộc đúng phiếu', () => h.forEach(x => pm.expect(x.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_3')))));",
+                  "pm.test('Sắp xếp theo created_at tăng dần', () => { for (let i = 1; i < h.length; i++) pm.expect(Date.parse(h[i].created_at)).to.be.at.least(Date.parse(h[i - 1].created_at)); });",
+                  "pm.test('Dòng UNREPAIRABLE có note ghi lý do', () => pm.expect(h.find(x => x.status === 'UNREPAIRABLE').note).to.eql('Bo mạch chủ chập cháy, không còn linh kiện thay thế'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B: Nhận việc RECEIVED → DIAGNOSING → 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_4}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_4}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_4'))));",
+                  "pm.test('status = DIAGNOSING', () => pm.expect(r.status).to.eql('DIAGNOSING'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });",
+                  "pm.test('technician_id được gán = người nhận việc', () => pm.expect(r.technician_id).to.eql(Number(pm.collectionVariables.get('technician_id'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B: Ghi chẩn đoán → 200 WAITING_FOR_CUSTOMER_APPROVAL",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_4}}/diagnosis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_4}}",
+                "diagnosis"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_4'))));",
+                  "pm.test('status = WAITING_FOR_CUSTOMER_APPROVAL', () => pm.expect(r.status).to.eql('WAITING_FOR_CUSTOMER_APPROVAL'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });",
+                  "pm.test('diagnosis, type, cost đã được ghi', () => { pm.expect(r.diagnosis).to.eql('Hỏng IC nguồn do vào nước'); pm.expect(r.type).to.eql('REPAIR'); pm.expect(Number(r.cost)).to.eql(1500000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B: Khách hàng đồng ý → 200 REPAIRING",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_4}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_4}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_4'))));",
+                  "pm.test('status = REPAIRING', () => pm.expect(r.status).to.eql('REPAIRING'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B: REPAIRING → UNREPAIRABLE thiếu note → 422",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_4}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_4}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B: REPAIRING → UNREPAIRABLE (có note) → 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_4}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_4}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Phát sinh lỗi IC màn hình, không có linh kiện thay thế\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_4'))));",
+                  "pm.test('status = UNREPAIRABLE', () => pm.expect(r.status).to.eql('UNREPAIRABLE'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });",
+                  "pm.test('completed_at vẫn rỗng', () => pm.expect(r.completed_at).to.be.null);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B: Trao trả thiết bị → 200 RETURNED",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_4}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_4}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('repair_id khớp', () => pm.expect(r.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_4'))));",
+                  "pm.test('status = RETURNED', () => pm.expect(r.status).to.eql('RETURNED'));",
+                  "pm.test('history_id và changed_at có giá trị', () => { pm.expect(r.history_id).to.be.a('number'); pm.expect(r.changed_at).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B: Xem lịch sử → 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_4}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_4}}",
+                "history"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const h = pm.response.json();",
+                  "pm.test('Chuỗi trạng thái đúng (gửi lặp không ghi thêm lịch sử)', () => pm.expect(h.map(x => x.status)).to.eql([\"RECEIVED\",\"DIAGNOSING\",\"WAITING_FOR_CUSTOMER_APPROVAL\",\"REPAIRING\",\"UNREPAIRABLE\",\"RETURNED\"]));",
+                  "pm.test('Mọi dòng thuộc đúng phiếu', () => h.forEach(x => pm.expect(x.repair_id).to.eql(Number(pm.collectionVariables.get('repair_id_4')))));",
+                  "pm.test('Sắp xếp theo created_at tăng dần', () => { for (let i = 1; i < h.length; i++) pm.expect(Date.parse(h[i].created_at)).to.be.at.least(Date.parse(h[i - 1].created_at)); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem chi tiết yêu cầu → 200, cả 2 phiếu RETURNED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests/{{request_id_3}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests",
+                "{{request_id_3}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Trạng thái phiếu được cập nhật trong yêu cầu', () => pm.response.json().items.forEach(i => pm.expect(i.status).to.eql('RETURNED')));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05. Xem phiếu & lịch sử: ca lỗi",
+      "description": "UC-06, UC-07, UC-08.",
+      "item": [
+        {
+          "name": "Xem phiếu sửa chữa (Technician) → 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem phiếu với khách hàng khác → 403 FORBIDDEN",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}?customer_id={{other_customer_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}"
+              ],
+              "query": [
+                {
+                  "key": "customer_id",
+                  "value": "{{other_customer_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem phiếu không tồn tại → 404 NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{missing_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{missing_id}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('code = NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem lịch sử phiếu không tồn tại → 404 NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{missing_id}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{missing_id}}",
+                "history"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('code = NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

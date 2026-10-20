@@ -1,0 +1,12 @@
+# Overlay for scripts/run-service.*: joins service-repair to the network of infrastructure/docker-compose.yml so
+# it reaches the shared PostgreSQL by service name (REPAIR_DB_HOST), independent of which host ports are free.
+services:
+  service-repair:
+    networks:
+      - default
+      - shared-db
+
+networks:
+  shared-db:
+    external: true
+    name: ${REPAIR_SHARED_DB_NETWORK:?set in config.yml}

@@ -1,0 +1,62 @@
+# Overlay for scripts/run-tests.*: adds a temporary PostgreSQL and the test runners.
+# The script points REPAIR_DB_* at repair-test-db (values from REPAIR_TEST_DB_* in config.yml), so service-repair
+# and repair-verify never touch the shared database.
+services:
+  service-repair:
+    depends_on:
+      repair-test-db:
+        condition: service_healthy
+
+  # Throwaway PostgreSQL (data on tmpfs), removed with the test stack.
+  repair-test-db:
+    image: ${REPAIR_TEST_DB_IMAGE:?set in config.yml}
+    environment:
+      POSTGRES_DB: ${REPAIR_TEST_DB_NAME:?set in config.yml}
+      POSTGRES_USER: ${REPAIR_TEST_DB_USER:?set in config.yml}
+      POSTGRES_PASSWORD: ${REPAIR_TEST_DB_PASSWORD:?set in config.yml}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # mvn verify against the mounted source. The source is copied first so target/ on the host is untouched.
+  repair-verify:
+    image: maven:3.9.9-eclipse-temurin-21
+    depends_on:
+      repair-test-db:
+        condition: service_healthy
+    working_dir: /workspace
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${REPAIR_DB_HOST:?set in config.yml}:${REPAIR_DB_PORT:?set in config.yml}/${REPAIR_DB_NAME:?set in config.yml}
+      SPRING_DATASOURCE_USERNAME: ${REPAIR_DB_USER:?set in config.yml}
+      SPRING_DATASOURCE_PASSWORD: ${REPAIR_DB_PASSWORD:?set in config.yml}
+    volumes:
+      - ./pom.xml:/src/pom.xml:ro
+      - ./src:/src/src:ro
+      - maven-repo:/root/.m2
+    command: ['sh', '-c', 'cp -r /src/. /workspace && mvn -B verify']
+
+  # Postman collection against the running service, inside the compose network.
+  repair-api-test:
+    image: postman/newman:6.1.3-alpine
+    depends_on:
+      service-repair:
+        condition: service_healthy
+    volumes:
+      - ./src/test/resources/postman:/etc/newman:ro
+    command:
+      - run
+      - collection-v1.json
+      - --env-var
+      - baseUrl=http://service-repair:8080/api/repair-service/v1
+      - --color
+      - 'on'
+
+volumes:
+  # Shared Maven cache across runs; external so `docker compose down -v` keeps it. Created by scripts/run-tests.*.
+  maven-repo:
+    external: true
+    name: service-repair-maven-repo

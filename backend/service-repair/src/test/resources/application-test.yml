@@ -1,0 +1,11 @@
+# Active in tests annotated with @ActiveProfiles("test"); merged on top of src/main/resources/application.yml.
+#
+# Points the datasource at repair-test-db (REPAIR_TEST_DB_* in config.yml) so tests never fall back to the
+# shared database configured in application.yml. Outside the test stack the host repair-test-db does not resolve
+# and the test fails fast instead of writing to the shared database. Inside it (scripts/run-tests.*), the
+# SPRING_DATASOURCE_* variables from compose.yaml / compose.test.yaml take precedence over these values.
+spring:
+  datasource:
+    url: jdbc:postgresql://repair-test-db:5432/repair_test
+    username: repair_test
+    password: repair_test

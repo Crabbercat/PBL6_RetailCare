@@ -1,0 +1,27 @@
+title: ServiceRequestResult
+description: Yêu cầu sửa chữa kèm các thiết bị và phiếu sửa chữa tương ứng (mục 5.6.2 c)
+type: object
+properties:
+  request_id:
+    type: integer
+    format: int64
+    description: Mã yêu cầu
+  customer_id:
+    type: integer
+    format: int64
+    description: Mã khách hàng
+  created_by:
+    type: integer
+    format: int64
+    description: Mã nhân viên tiếp nhận
+  description:
+    type: string
+    description: Mô tả vấn đề
+  created_at:
+    type: string
+    format: date-time
+    description: Thời điểm tiếp nhận
+  items:
+    type: array
+    items:
+      $ref: './ServiceRequestItemResult.yaml'

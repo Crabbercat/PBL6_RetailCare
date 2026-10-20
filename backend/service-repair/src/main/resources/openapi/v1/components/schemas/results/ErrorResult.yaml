@@ -1,0 +1,21 @@
+title: ErrorResult
+description: Cấu trúc lỗi dùng chung (mục 5.4)
+type: object
+required:
+  - code
+  - message
+properties:
+  code:
+    type: string
+    enum: [FORBIDDEN, NOT_FOUND, INVALID_TRANSITION, VALIDATION_ERROR, IDEMPOTENCY_KEY_MISMATCH, INTERNAL_ERROR]
+    description: |
+      403 FORBIDDEN, 404 NOT_FOUND, 409 INVALID_TRANSITION,
+      422 VALIDATION_ERROR / IDEMPOTENCY_KEY_MISMATCH, 500 INTERNAL_ERROR
+  message:
+    type: string
+    description: Mô tả lỗi
+  details:
+    type: array
+    description: Chi tiết, ví dụ danh sách các trường sai
+    items:
+      type: string

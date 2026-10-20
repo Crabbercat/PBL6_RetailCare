@@ -1,0 +1,44 @@
+title: RepairRecordDetailResult
+description: Thông tin hiện tại của phiếu sửa chữa (UC-07, UC-08)
+type: object
+properties:
+  repair_id:
+    type: integer
+    format: int64
+    description: Mã phiếu sửa chữa
+  item_id:
+    type: integer
+    format: int64
+    description: Mã thiết bị trong yêu cầu
+  technician_id:
+    type: integer
+    format: int64
+    nullable: true
+    description: Kỹ thuật viên được giao
+  status:
+    type: string
+    enum: [RECEIVED, DIAGNOSING, WAITING_FOR_CUSTOMER_APPROVAL, CANCELLED, REPAIRING, COMPLETED, UNREPAIRABLE, RETURNED]
+    description: Trạng thái hiện tại
+  diagnosis:
+    type: string
+    nullable: true
+    description: Kết quả chẩn đoán
+  type:
+    type: string
+    enum: [WARRANTY, REPAIR, null]
+    nullable: true
+    description: WARRANTY (bảo hành) hoặc REPAIR (không bảo hành)
+  cost:
+    type: number
+    minimum: 0
+    nullable: true
+    description: Chi phí sửa chữa
+  repair_result:
+    type: string
+    nullable: true
+    description: Kết quả sửa chữa
+  completed_at:
+    type: string
+    format: date-time
+    nullable: true
+    description: Thời điểm hoàn tất

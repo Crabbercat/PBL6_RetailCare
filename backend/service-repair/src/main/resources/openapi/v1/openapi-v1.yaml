@@ -5,8 +5,8 @@ info:
   version: 1.0.0
 
 servers:
-  - url: /api/v1
-    description: Orchestrator Base Path
+  - url: /api/repair-service/v1
+    description: Repair Service Base Path
 
 paths:
   # ==========================================
@@ -23,14 +23,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: './components/schemas/ServiceRequest.yaml'
+              $ref: './components/schemas/inputs/ServiceRequest.yaml'
       responses:
         '201':
           description: Service request created successfully in RECEIVED state[cite: 1]
           content:
             application/json:
               schema:
-                $ref: './components/schemas/ServiceRequest.yaml'
+                $ref: './components/schemas/outputs/ServiceRequest.yaml'
 
   /service-requests:
     get:

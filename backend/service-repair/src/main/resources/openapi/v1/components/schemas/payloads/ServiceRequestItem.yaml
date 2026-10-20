@@ -1,0 +1,9 @@
+type: object
+properties:
+  variant_id:
+    type: integer
+    format: int64
+  condition:
+    type: string
+required:
+  - variant_id

@@ -1,0 +1,58 @@
+# Microcks mock of Repair Service, built from the examples in openapi-v1.yaml. Standalone: not combined with
+# compose.yaml, no database, no Java build. Started by scripts/run-mock.*, which loads config.yml.
+#
+# Which example an operation answers with is set by x-microcks-operation in openapi-v1.yaml.
+name: service-repair-mock
+
+services:
+  # Microcks all-in-one (in-memory, no auth). Logs "Failed to export spans ... o11y_otel": this image always tries
+  # to export traces to Microcks' own observability stack; harmless.
+  repair-mock:
+    image: quay.io/microcks/microcks-uber:1.15.0
+    ports:
+      - '${REPAIR_MOCK_PORT:?set in config.yml}:8080'
+    healthcheck:
+      test: ['CMD', 'curl', '-sf', 'http://localhost:8080/api/health']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # openapi-v1.yaml $refs separate schema files, but Microcks needs a single file on upload.
+  repair-mock-bundle:
+    image: redocly/cli:2.59.0
+    environment:
+      REDOCLY_TELEMETRY: 'off'
+      REDOCLY_SUPPRESS_UPDATE_NOTICE: 'true'
+    volumes:
+      - ./src/main/resources/openapi/v1:/spec:ro
+      - mock-spec:/out
+    command: ['bundle', '/spec/openapi-v1.yaml', '-o', '/out/openapi-v1.yaml']
+
+  # Uploads the bundled spec, replacing the previous import. Prints "<service name>:<version>".
+  repair-mock-import:
+    image: curlimages/curl:8.22.0
+    volumes:
+      - mock-spec:/out:ro
+    command:
+      - -sS
+      - --fail-with-body
+      - -F
+      - file=@/out/openapi-v1.yaml
+      - http://repair-mock:8080/api/artifact/upload?mainArtifact=true
+
+  # Happy paths of the Postman collection against the running mock (scripts/test-mock.*). No depends_on: it must
+  # not start repair-mock itself, a mock without the imported spec would answer nothing.
+  repair-mock-api-test:
+    image: postman/newman:6.1.3-alpine
+    volumes:
+      - ./src/test/resources/postman:/etc/newman:ro
+    command:
+      - run
+      - collection-v1-mock.json
+      - --env-var
+      - baseUrl=http://repair-mock:8080/rest/Repair+Service+API/1.0.0
+      - --color
+      - 'on'
+
+volumes:
+  mock-spec:

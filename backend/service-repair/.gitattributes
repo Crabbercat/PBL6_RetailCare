@@ -1,5 +1,4 @@
 # Keep script line endings correct regardless of the contributor's core.autocrlf.
 *.sh   text eol=lf
 *.zsh  text eol=lf
-*.cmd  text eol=crlf
 *.ps1  text eol=crlf

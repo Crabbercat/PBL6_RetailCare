@@ -36,6 +36,13 @@ servers:
 # Repair Service chỉ nhận request nội bộ từ Orchestrator; xác thực thực hiện tại Orchestrator (mục 5.5, 6.2)
 security: []
 
+# Mock (scripts/run-mock.*, Microcks): every operation answers with one of its named examples, picked by
+# x-microcks-operation. Example names must match across parameters, request body and responses.
+#   - path id: any id -> success; ids ending in the error status -> that error
+#     (repair_id 9403 / 9404 / 9409 / 9422 / 9500, request_id 1403 / 1404 / 1500)
+#   - GET /service-requests: customer_id=500 -> 500, otherwise success
+#   - POST /service-requests: items = [] -> 422, otherwise 201
+
 tags:
   - name: ServiceRequests
     description: Yêu cầu sửa chữa và các thiết bị trong yêu cầu
@@ -57,20 +64,25 @@ paths:
         (status = RECEIVED, technician_id = NULL), kèm một dòng repair_history (status = RECEIVED,
         updated_by = created_by). Orchestrator đã đổi sku_number sang variant_id qua Inventory trước khi gửi command.
       operationId: createServiceRequest
+      x-microcks-operation:
+        dispatcher: JSON_BODY
+        dispatcherRules: '{"exp": "/items", "operator": "size", "cases": {"[0;0]": "validation-error", "default": "success"}}'
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: './components/schemas/payloads/CreateServiceRequestCommand.yaml'
-            example:
-              idempotency_key: 3f6c2a4e-8b1d-4c7e-9a0f-2d5b6e7c8a91
-              created_by: 7
-              customer_id: 42
-              description: Máy không lên nguồn sau khi rơi nước
-              items:
-                - variant_id: 1503
-                  condition: Màn hình nứt góc trái, vỏ trầy
+            examples:
+              success:
+                value:
+                  idempotency_key: 3f6c2a4e-8b1d-4c7e-9a0f-2d5b6e7c8a91
+                  created_by: 7
+                  customer_id: 42
+                  description: Máy không lên nguồn sau khi rơi nước
+                  items:
+                    - variant_id: 1503
+                      condition: Màn hình nứt góc trái, vỏ trầy
       responses:
         '201':
           description: Tạo yêu cầu thành công, mọi phiếu sửa chữa ở trạng thái RECEIVED
@@ -83,37 +95,43 @@ paths:
             application/json:
               schema:
                 $ref: './components/schemas/results/ServiceRequestResult.yaml'
-              example:
-                request_id: 1001
-                customer_id: 42
-                created_by: 7
-                description: Máy không lên nguồn sau khi rơi nước
-                created_at: '2026-10-21T01:00:00+07:00'
-                items:
-                  - item_id: 5001
-                    variant_id: 1503
-                    condition: Màn hình nứt góc trái, vỏ trầy
-                    repair_id: 9001
-                    status: RECEIVED
+              examples:
+                success:
+                  value:
+                    request_id: 1001
+                    customer_id: 42
+                    created_by: 7
+                    description: Máy không lên nguồn sau khi rơi nước
+                    created_at: '2026-10-21T01:00:00+07:00'
+                    items:
+                      - item_id: 5001
+                        variant_id: 1503
+                        condition: Màn hình nứt góc trái, vỏ trầy
+                        repair_id: 9001
+                        status: RECEIVED
         '422':
           description: VALIDATION_ERROR (dữ liệu không hợp lệ) hoặc IDEMPOTENCY_KEY_MISMATCH
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: VALIDATION_ERROR
-                message: items phải có ít nhất một phần tử
-                details: [items]
+              examples:
+                validation-error:
+                  value:
+                    code: VALIDATION_ERROR
+                    message: items phải có ít nhất một phần tử
+                    details: [items]
         '500':
           description: INTERNAL_ERROR (lỗi ghi CSDL, toàn bộ transaction bị ROLLBACK)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INTERNAL_ERROR
-                message: Lỗi hệ thống
+              examples:
+                internal-error:
+                  value:
+                    code: INTERNAL_ERROR
+                    message: Lỗi hệ thống
 
     get:
       tags: [ServiceRequests]
@@ -122,6 +140,9 @@ paths:
         Khi người gọi là Customer, Orchestrator truyền customer_id = user_id để chỉ trả về
         các yêu cầu khách hàng đó sở hữu.
       operationId: getServiceRequests
+      x-microcks-operation:
+        dispatcher: FALLBACK
+        dispatcherRules: '{"dispatcher": "URI_PARAMS", "dispatcherRules": "customer_id", "fallback": "success"}'
       parameters:
         - name: customer_id
           in: query
@@ -130,6 +151,9 @@ paths:
           schema:
             type: integer
             format: int64
+          examples:
+            success: {value: 42}
+            internal-error: {value: 500}
       responses:
         '200':
           description: Danh sách yêu cầu sửa chữa
@@ -139,33 +163,40 @@ paths:
                 type: array
                 items:
                   $ref: './components/schemas/results/ServiceRequestResult.yaml'
-              example:
-                - request_id: 1001
-                  customer_id: 42
-                  created_by: 7
-                  description: Máy không lên nguồn sau khi rơi nước
-                  created_at: '2026-10-21T01:00:00+07:00'
-                  items:
-                    - item_id: 5001
-                      variant_id: 1503
-                      condition: Màn hình nứt góc trái, vỏ trầy
-                      repair_id: 9001
-                      status: DIAGNOSING
+              examples:
+                success:
+                  value:
+                    - request_id: 1001
+                      customer_id: 42
+                      created_by: 7
+                      description: Máy không lên nguồn sau khi rơi nước
+                      created_at: '2026-10-21T01:00:00+07:00'
+                      items:
+                        - item_id: 5001
+                          variant_id: 1503
+                          condition: Màn hình nứt góc trái, vỏ trầy
+                          repair_id: 9001
+                          status: DIAGNOSING
         '500':
           description: INTERNAL_ERROR
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INTERNAL_ERROR
-                message: Lỗi hệ thống
+              examples:
+                internal-error:
+                  value:
+                    code: INTERNAL_ERROR
+                    message: Lỗi hệ thống
 
   /service-requests/{request_id}:
     get:
       tags: [ServiceRequests]
       summary: Xem chi tiết yêu cầu sửa chữa
       operationId: getServiceRequestById
+      x-microcks-operation:
+        dispatcher: FALLBACK
+        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "request_id", "fallback": "success"}'
       parameters:
         - name: request_id
           in: path
@@ -174,6 +205,11 @@ paths:
           schema:
             type: integer
             format: int64
+          examples:
+            success: {value: 1001}
+            forbidden: {value: 1403}
+            not-found: {value: 1404}
+            internal-error: {value: 1500}
         - name: customer_id
           in: query
           required: false
@@ -188,45 +224,53 @@ paths:
             application/json:
               schema:
                 $ref: './components/schemas/results/ServiceRequestResult.yaml'
-              example:
-                request_id: 1001
-                customer_id: 42
-                created_by: 7
-                description: Máy không lên nguồn sau khi rơi nước
-                created_at: '2026-10-21T01:00:00+07:00'
-                items:
-                  - item_id: 5001
-                    variant_id: 1503
-                    condition: Màn hình nứt góc trái, vỏ trầy
-                    repair_id: 9001
-                    status: RECEIVED
+              examples:
+                success:
+                  value:
+                    request_id: 1001
+                    customer_id: 42
+                    created_by: 7
+                    description: Máy không lên nguồn sau khi rơi nước
+                    created_at: '2026-10-21T01:00:00+07:00'
+                    items:
+                      - item_id: 5001
+                        variant_id: 1503
+                        condition: Màn hình nứt góc trái, vỏ trầy
+                        repair_id: 9001
+                        status: RECEIVED
         '403':
           description: FORBIDDEN (khách hàng không sở hữu yêu cầu này)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: FORBIDDEN
-                message: Không có quyền truy cập yêu cầu này
+              examples:
+                forbidden:
+                  value:
+                    code: FORBIDDEN
+                    message: Không có quyền truy cập yêu cầu này
         '404':
           description: NOT_FOUND (không tìm thấy yêu cầu sửa chữa)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: NOT_FOUND
-                message: Không tìm thấy yêu cầu sửa chữa
+              examples:
+                not-found:
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy yêu cầu sửa chữa
         '500':
           description: INTERNAL_ERROR
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INTERNAL_ERROR
-                message: Lỗi hệ thống
+              examples:
+                internal-error:
+                  value:
+                    code: INTERNAL_ERROR
+                    message: Lỗi hệ thống
 
   # ==========================================
   # UC-04 Cập nhật trạng thái sửa chữa (mục 5.7)
@@ -249,6 +293,9 @@ paths:
         3. updated_by khác technician_id của phiếu (không áp dụng cho RECEIVED -> DIAGNOSING) -> 403
         4. Cặp (trạng thái hiện tại -> trạng thái mới) không hợp lệ -> 409
       operationId: updateRepairStatus
+      x-microcks-operation:
+        dispatcher: FALLBACK
+        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -257,18 +304,27 @@ paths:
           schema:
             type: integer
             format: int64
+          examples:
+            success: {value: 9001}
+            forbidden: {value: 9403}
+            not-found: {value: 9404}
+            invalid-transition: {value: 9409}
+            validation-error: {value: 9422}
+            internal-error: {value: 9500}
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: './components/schemas/payloads/UpdateRepairStatusCommand.yaml'
-            example:
-              idempotency_key: 7b1e9d20-4c3a-4f8e-b6d2-1a9c0e5f7d33
-              repair_id: 9001
-              updated_by: 7
-              status: UNREPAIRABLE
-              note: Bo mạch chủ chập cháy, không còn linh kiện thay thế
+            examples:
+              success:
+                value:
+                  idempotency_key: 7b1e9d20-4c3a-4f8e-b6d2-1a9c0e5f7d33
+                  repair_id: 9001
+                  updated_by: 7
+                  status: UNREPAIRABLE
+                  note: Bo mạch chủ chập cháy, không còn linh kiện thay thế
       responses:
         '200':
           description: Trạng thái phiếu sửa chữa sau khi cập nhật
@@ -276,64 +332,76 @@ paths:
             application/json:
               schema:
                 $ref: './components/schemas/results/RepairRecordResult.yaml'
-              example:
-                repair_id: 9001
-                item_id: 5001
-                technician_id: 7
-                status: UNREPAIRABLE
-                diagnosis: null
-                type: null
-                cost: null
-                repair_result: null
-                completed_at: null
-                history_id: 30012
-                changed_at: '2026-10-21T09:15:00+07:00'
+              examples:
+                success:
+                  value:
+                    repair_id: 9001
+                    item_id: 5001
+                    technician_id: 7
+                    status: UNREPAIRABLE
+                    diagnosis: null
+                    type: null
+                    cost: null
+                    repair_result: null
+                    completed_at: null
+                    history_id: 30012
+                    changed_at: '2026-10-21T09:15:00+07:00'
         '403':
           description: FORBIDDEN (không phải kỹ thuật viên được giao phiếu này)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: FORBIDDEN
-                message: Không phải kỹ thuật viên được giao phiếu sửa chữa này
+              examples:
+                forbidden:
+                  value:
+                    code: FORBIDDEN
+                    message: Không phải kỹ thuật viên được giao phiếu sửa chữa này
         '404':
           description: NOT_FOUND (không tìm thấy phiếu sửa chữa)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: NOT_FOUND
-                message: Không tìm thấy phiếu sửa chữa
+              examples:
+                not-found:
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy phiếu sửa chữa
         '409':
           description: INVALID_TRANSITION (trạng thái hiện tại không cho phép bước chuyển này)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INVALID_TRANSITION
-                message: Không thể chuyển từ RECEIVED sang RETURNED
+              examples:
+                invalid-transition:
+                  value:
+                    code: INVALID_TRANSITION
+                    message: Không thể chuyển từ RECEIVED sang RETURNED
         '422':
           description: VALIDATION_ERROR (status không hợp lệ hoặc thiếu note khi chuyển sang UNREPAIRABLE) hoặc IDEMPOTENCY_KEY_MISMATCH
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: VALIDATION_ERROR
-                message: note là bắt buộc khi chuyển sang UNREPAIRABLE
-                details: [note]
+              examples:
+                validation-error:
+                  value:
+                    code: VALIDATION_ERROR
+                    message: note là bắt buộc khi chuyển sang UNREPAIRABLE
+                    details: [note]
         '500':
           description: INTERNAL_ERROR (lỗi ghi CSDL, transaction bị ROLLBACK)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INTERNAL_ERROR
-                message: Lỗi hệ thống
+              examples:
+                internal-error:
+                  value:
+                    code: INTERNAL_ERROR
+                    message: Lỗi hệ thống
 
   # ==========================================
   # UC-03 Ghi chẩn đoán, ghi chi phí sửa chữa (mục 5.8)
@@ -352,6 +420,9 @@ paths:
         3. updated_by khác technician_id của phiếu -> 403
         4. Trạng thái hiện tại khác DIAGNOSING -> 409
       operationId: recordDiagnosis
+      x-microcks-operation:
+        dispatcher: FALLBACK
+        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -360,19 +431,28 @@ paths:
           schema:
             type: integer
             format: int64
+          examples:
+            success: {value: 9001}
+            forbidden: {value: 9403}
+            not-found: {value: 9404}
+            invalid-transition: {value: 9409}
+            validation-error: {value: 9422}
+            internal-error: {value: 9500}
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: './components/schemas/payloads/RecordDiagnosisCommand.yaml'
-            example:
-              idempotency_key: 0c4d8e1f-2a7b-4e93-8f60-5b2d9c1a3e74
-              repair_id: 9001
-              updated_by: 7
-              diagnosis: Hỏng IC nguồn do vào nước
-              type: REPAIR
-              cost: 1500000
+            examples:
+              success:
+                value:
+                  idempotency_key: 0c4d8e1f-2a7b-4e93-8f60-5b2d9c1a3e74
+                  repair_id: 9001
+                  updated_by: 7
+                  diagnosis: Hỏng IC nguồn do vào nước
+                  type: REPAIR
+                  cost: 1500000
       responses:
         '200':
           description: Đã ghi chẩn đoán, phiếu ở trạng thái WAITING_FOR_CUSTOMER_APPROVAL
@@ -380,64 +460,76 @@ paths:
             application/json:
               schema:
                 $ref: './components/schemas/results/RepairRecordResult.yaml'
-              example:
-                repair_id: 9001
-                item_id: 5001
-                technician_id: 7
-                status: WAITING_FOR_CUSTOMER_APPROVAL
-                diagnosis: Hỏng IC nguồn do vào nước
-                type: REPAIR
-                cost: 1500000
-                repair_result: null
-                completed_at: null
-                history_id: 30010
-                changed_at: '2026-10-21T08:30:00+07:00'
+              examples:
+                success:
+                  value:
+                    repair_id: 9001
+                    item_id: 5001
+                    technician_id: 7
+                    status: WAITING_FOR_CUSTOMER_APPROVAL
+                    diagnosis: Hỏng IC nguồn do vào nước
+                    type: REPAIR
+                    cost: 1500000
+                    repair_result: null
+                    completed_at: null
+                    history_id: 30010
+                    changed_at: '2026-10-21T08:30:00+07:00'
         '403':
           description: FORBIDDEN (không phải kỹ thuật viên được giao phiếu này)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: FORBIDDEN
-                message: Không phải kỹ thuật viên được giao phiếu sửa chữa này
+              examples:
+                forbidden:
+                  value:
+                    code: FORBIDDEN
+                    message: Không phải kỹ thuật viên được giao phiếu sửa chữa này
         '404':
           description: NOT_FOUND (không tìm thấy phiếu sửa chữa)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: NOT_FOUND
-                message: Không tìm thấy phiếu sửa chữa
+              examples:
+                not-found:
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy phiếu sửa chữa
         '409':
           description: INVALID_TRANSITION (trạng thái hiện tại khác DIAGNOSING)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INVALID_TRANSITION
-                message: Phiếu sửa chữa không ở trạng thái DIAGNOSING
+              examples:
+                invalid-transition:
+                  value:
+                    code: INVALID_TRANSITION
+                    message: Phiếu sửa chữa không ở trạng thái DIAGNOSING
         '422':
           description: VALIDATION_ERROR (diagnosis rỗng, type không hợp lệ hoặc cost < 0) hoặc IDEMPOTENCY_KEY_MISMATCH
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: VALIDATION_ERROR
-                message: Dữ liệu không hợp lệ
-                details: [cost]
+              examples:
+                validation-error:
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Dữ liệu không hợp lệ
+                    details: [cost]
         '500':
           description: INTERNAL_ERROR (lỗi ghi CSDL, transaction bị ROLLBACK)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INTERNAL_ERROR
-                message: Lỗi hệ thống
+              examples:
+                internal-error:
+                  value:
+                    code: INTERNAL_ERROR
+                    message: Lỗi hệ thống
 
   # ==========================================
   # UC-05 Hoàn tất sửa chữa, ghi kết quả sửa chữa (mục 5.9)
@@ -457,6 +549,9 @@ paths:
         3. updated_by khác technician_id của phiếu -> 403
         4. Trạng thái hiện tại khác REPAIRING -> 409
       operationId: completeRepair
+      x-microcks-operation:
+        dispatcher: FALLBACK
+        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -465,17 +560,26 @@ paths:
           schema:
             type: integer
             format: int64
+          examples:
+            success: {value: 9001}
+            forbidden: {value: 9403}
+            not-found: {value: 9404}
+            invalid-transition: {value: 9409}
+            validation-error: {value: 9422}
+            internal-error: {value: 9500}
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: './components/schemas/payloads/CompleteRepairCommand.yaml'
-            example:
-              idempotency_key: 9a2f6b3c-1d8e-4a57-b0c4-6e3f2a9d8b15
-              repair_id: 9001
-              updated_by: 7
-              repair_result: Đã thay IC nguồn, máy hoạt động bình thường
+            examples:
+              success:
+                value:
+                  idempotency_key: 9a2f6b3c-1d8e-4a57-b0c4-6e3f2a9d8b15
+                  repair_id: 9001
+                  updated_by: 7
+                  repair_result: Đã thay IC nguồn, máy hoạt động bình thường
       responses:
         '200':
           description: Đã hoàn tất, phiếu ở trạng thái COMPLETED
@@ -483,64 +587,76 @@ paths:
             application/json:
               schema:
                 $ref: './components/schemas/results/RepairRecordResult.yaml'
-              example:
-                repair_id: 9001
-                item_id: 5001
-                technician_id: 7
-                status: COMPLETED
-                diagnosis: Hỏng IC nguồn do vào nước
-                type: REPAIR
-                cost: 1500000
-                repair_result: Đã thay IC nguồn, máy hoạt động bình thường
-                completed_at: '2026-10-22T16:00:00+07:00'
-                history_id: 30015
-                changed_at: '2026-10-22T16:00:00+07:00'
+              examples:
+                success:
+                  value:
+                    repair_id: 9001
+                    item_id: 5001
+                    technician_id: 7
+                    status: COMPLETED
+                    diagnosis: Hỏng IC nguồn do vào nước
+                    type: REPAIR
+                    cost: 1500000
+                    repair_result: Đã thay IC nguồn, máy hoạt động bình thường
+                    completed_at: '2026-10-22T16:00:00+07:00'
+                    history_id: 30015
+                    changed_at: '2026-10-22T16:00:00+07:00'
         '403':
           description: FORBIDDEN (không phải kỹ thuật viên được giao phiếu này)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: FORBIDDEN
-                message: Không phải kỹ thuật viên được giao phiếu sửa chữa này
+              examples:
+                forbidden:
+                  value:
+                    code: FORBIDDEN
+                    message: Không phải kỹ thuật viên được giao phiếu sửa chữa này
         '404':
           description: NOT_FOUND (không tìm thấy phiếu sửa chữa)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: NOT_FOUND
-                message: Không tìm thấy phiếu sửa chữa
+              examples:
+                not-found:
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy phiếu sửa chữa
         '409':
           description: INVALID_TRANSITION (trạng thái hiện tại khác REPAIRING)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INVALID_TRANSITION
-                message: Phiếu sửa chữa không ở trạng thái REPAIRING
+              examples:
+                invalid-transition:
+                  value:
+                    code: INVALID_TRANSITION
+                    message: Phiếu sửa chữa không ở trạng thái REPAIRING
         '422':
           description: VALIDATION_ERROR (repair_result rỗng) hoặc IDEMPOTENCY_KEY_MISMATCH
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: VALIDATION_ERROR
-                message: repair_result không được rỗng
-                details: [repair_result]
+              examples:
+                validation-error:
+                  value:
+                    code: VALIDATION_ERROR
+                    message: repair_result không được rỗng
+                    details: [repair_result]
         '500':
           description: INTERNAL_ERROR (lỗi ghi CSDL, transaction bị ROLLBACK)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INTERNAL_ERROR
-                message: Lỗi hệ thống
+              examples:
+                internal-error:
+                  value:
+                    code: INTERNAL_ERROR
+                    message: Lỗi hệ thống
 
   # ==========================================
   # UC-09 Xác nhận / hủy yêu cầu sửa chữa (Customer, mục 5.10)
@@ -562,6 +678,9 @@ paths:
         3. service_requests.customer_id của yêu cầu khác customer_id trong command -> 403
         4. Trạng thái hiện tại khác WAITING_FOR_CUSTOMER_APPROVAL -> 409
       operationId: submitCustomerDecision
+      x-microcks-operation:
+        dispatcher: FALLBACK
+        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -570,18 +689,27 @@ paths:
           schema:
             type: integer
             format: int64
+          examples:
+            success: {value: 9001}
+            forbidden: {value: 9403}
+            not-found: {value: 9404}
+            invalid-transition: {value: 9409}
+            validation-error: {value: 9422}
+            internal-error: {value: 9500}
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: './components/schemas/payloads/CustomerDecisionCommand.yaml'
-            example:
-              idempotency_key: 5e8d3a1b-7f2c-4b96-a1e0-8c4f6d2b9a57
-              repair_id: 9001
-              customer_id: 42
-              decision: REJECT
-              note: Chi phí cao hơn dự kiến
+            examples:
+              success:
+                value:
+                  idempotency_key: 5e8d3a1b-7f2c-4b96-a1e0-8c4f6d2b9a57
+                  repair_id: 9001
+                  customer_id: 42
+                  decision: REJECT
+                  note: Chi phí cao hơn dự kiến
       responses:
         '200':
           description: Đã ghi quyết định, phiếu ở trạng thái REPAIRING hoặc CANCELLED
@@ -589,64 +717,76 @@ paths:
             application/json:
               schema:
                 $ref: './components/schemas/results/RepairRecordResult.yaml'
-              example:
-                repair_id: 9001
-                item_id: 5001
-                technician_id: 7
-                status: CANCELLED
-                diagnosis: Hỏng IC nguồn do vào nước
-                type: REPAIR
-                cost: 1500000
-                repair_result: null
-                completed_at: null
-                history_id: 30011
-                changed_at: '2026-10-21T10:00:00+07:00'
+              examples:
+                success:
+                  value:
+                    repair_id: 9001
+                    item_id: 5001
+                    technician_id: 7
+                    status: CANCELLED
+                    diagnosis: Hỏng IC nguồn do vào nước
+                    type: REPAIR
+                    cost: 1500000
+                    repair_result: null
+                    completed_at: null
+                    history_id: 30011
+                    changed_at: '2026-10-21T10:00:00+07:00'
         '403':
           description: FORBIDDEN (khách hàng không sở hữu yêu cầu này)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: FORBIDDEN
-                message: Khách hàng không sở hữu yêu cầu sửa chữa này
+              examples:
+                forbidden:
+                  value:
+                    code: FORBIDDEN
+                    message: Khách hàng không sở hữu yêu cầu sửa chữa này
         '404':
           description: NOT_FOUND (không tìm thấy phiếu sửa chữa)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: NOT_FOUND
-                message: Không tìm thấy phiếu sửa chữa
+              examples:
+                not-found:
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy phiếu sửa chữa
         '409':
           description: INVALID_TRANSITION (trạng thái hiện tại khác WAITING_FOR_CUSTOMER_APPROVAL)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INVALID_TRANSITION
-                message: Phiếu sửa chữa không ở trạng thái WAITING_FOR_CUSTOMER_APPROVAL
+              examples:
+                invalid-transition:
+                  value:
+                    code: INVALID_TRANSITION
+                    message: Phiếu sửa chữa không ở trạng thái WAITING_FOR_CUSTOMER_APPROVAL
         '422':
           description: VALIDATION_ERROR (decision không hợp lệ) hoặc IDEMPOTENCY_KEY_MISMATCH
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: VALIDATION_ERROR
-                message: decision phải là APPROVE hoặc REJECT
-                details: [decision]
+              examples:
+                validation-error:
+                  value:
+                    code: VALIDATION_ERROR
+                    message: decision phải là APPROVE hoặc REJECT
+                    details: [decision]
         '500':
           description: INTERNAL_ERROR (lỗi ghi CSDL, transaction bị ROLLBACK)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INTERNAL_ERROR
-                message: Lỗi hệ thống
+              examples:
+                internal-error:
+                  value:
+                    code: INTERNAL_ERROR
+                    message: Lỗi hệ thống
 
   # ==========================================
   # UC-07 Theo dõi trạng thái yêu cầu (Customer)
@@ -657,6 +797,9 @@ paths:
       tags: [RepairRecords]
       summary: Xem trạng thái, chẩn đoán, chi phí & kết quả sửa chữa
       operationId: getRepairRecordById
+      x-microcks-operation:
+        dispatcher: FALLBACK
+        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -665,6 +808,11 @@ paths:
           schema:
             type: integer
             format: int64
+          examples:
+            success: {value: 9001}
+            forbidden: {value: 9403}
+            not-found: {value: 9404}
+            internal-error: {value: 9500}
         - name: customer_id
           in: query
           required: false
@@ -679,43 +827,51 @@ paths:
             application/json:
               schema:
                 $ref: './components/schemas/results/RepairRecordDetailResult.yaml'
-              example:
-                repair_id: 9001
-                item_id: 5001
-                technician_id: 7
-                status: WAITING_FOR_CUSTOMER_APPROVAL
-                diagnosis: Hỏng IC nguồn do vào nước
-                type: REPAIR
-                cost: 1500000
-                repair_result: null
-                completed_at: null
+              examples:
+                success:
+                  value:
+                    repair_id: 9001
+                    item_id: 5001
+                    technician_id: 7
+                    status: WAITING_FOR_CUSTOMER_APPROVAL
+                    diagnosis: Hỏng IC nguồn do vào nước
+                    type: REPAIR
+                    cost: 1500000
+                    repair_result: null
+                    completed_at: null
         '403':
           description: FORBIDDEN (khách hàng không sở hữu yêu cầu này)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: FORBIDDEN
-                message: Khách hàng không sở hữu yêu cầu sửa chữa này
+              examples:
+                forbidden:
+                  value:
+                    code: FORBIDDEN
+                    message: Khách hàng không sở hữu yêu cầu sửa chữa này
         '404':
           description: NOT_FOUND (không tìm thấy phiếu sửa chữa)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: NOT_FOUND
-                message: Không tìm thấy phiếu sửa chữa
+              examples:
+                not-found:
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy phiếu sửa chữa
         '500':
           description: INTERNAL_ERROR
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INTERNAL_ERROR
-                message: Lỗi hệ thống
+              examples:
+                internal-error:
+                  value:
+                    code: INTERNAL_ERROR
+                    message: Lỗi hệ thống
 
   # ==========================================
   # UC-06 Xem lịch sử sửa chữa (Technician)
@@ -726,6 +882,9 @@ paths:
       summary: Xem lịch sử chuyển trạng thái của phiếu sửa chữa
       description: Trả về các dòng repair_history của phiếu, sắp xếp theo created_at tăng dần.
       operationId: getRepairHistory
+      x-microcks-operation:
+        dispatcher: FALLBACK
+        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -734,6 +893,10 @@ paths:
           schema:
             type: integer
             format: int64
+          examples:
+            success: {value: 9001}
+            not-found: {value: 9404}
+            internal-error: {value: 9500}
       responses:
         '200':
           description: Danh sách các lần thay đổi trạng thái
@@ -743,40 +906,46 @@ paths:
                 type: array
                 items:
                   $ref: './components/schemas/results/RepairHistoryResult.yaml'
-              example:
-                - history_id: 30001
-                  repair_id: 9001
-                  updated_by: 7
-                  status: RECEIVED
-                  note: null
-                  created_at: '2026-10-21T01:00:00+07:00'
-                - history_id: 30005
-                  repair_id: 9001
-                  updated_by: 7
-                  status: DIAGNOSING
-                  note: null
-                  created_at: '2026-10-21T07:45:00+07:00'
-                - history_id: 30010
-                  repair_id: 9001
-                  updated_by: 7
-                  status: WAITING_FOR_CUSTOMER_APPROVAL
-                  note: null
-                  created_at: '2026-10-21T08:30:00+07:00'
+              examples:
+                success:
+                  value:
+                    - history_id: 30001
+                      repair_id: 9001
+                      updated_by: 7
+                      status: RECEIVED
+                      note: null
+                      created_at: '2026-10-21T01:00:00+07:00'
+                    - history_id: 30005
+                      repair_id: 9001
+                      updated_by: 7
+                      status: DIAGNOSING
+                      note: null
+                      created_at: '2026-10-21T07:45:00+07:00'
+                    - history_id: 30010
+                      repair_id: 9001
+                      updated_by: 7
+                      status: WAITING_FOR_CUSTOMER_APPROVAL
+                      note: null
+                      created_at: '2026-10-21T08:30:00+07:00'
         '404':
           description: NOT_FOUND (không tìm thấy phiếu sửa chữa)
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: NOT_FOUND
-                message: Không tìm thấy phiếu sửa chữa
+              examples:
+                not-found:
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy phiếu sửa chữa
         '500':
           description: INTERNAL_ERROR
           content:
             application/json:
               schema:
                 $ref: './components/schemas/results/ErrorResult.yaml'
-              example:
-                code: INTERNAL_ERROR
-                message: Lỗi hệ thống
+              examples:
+                internal-error:
+                  value:
+                    code: INTERNAL_ERROR
+                    message: Lỗi hệ thống

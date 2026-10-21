@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # Build and start Repair Service in the background on the shared PostgreSQL of infrastructure/docker-compose.yml,
 # using the settings in config.yml.
-# Usage: scripts/run-service.zsh       Stop: docker compose -p service-repair down
+# Usage: scripts/run-service.zsh       Stop: scripts/stop-service.zsh
 emulate -L zsh
 setopt err_exit pipe_fail
 
@@ -35,4 +35,4 @@ print "Repair Service is up: http://localhost:${port##*:}/api/repair-service/v1"
 print "  Health : http://localhost:${port##*:}/actuator/health"
 print "  DB     : ${REPAIR_DB_HOST}:${REPAIR_DB_PORT}/${REPAIR_DB_NAME} on network ${REPAIR_SHARED_DB_NETWORK} (shared)"
 print "  Logs   : docker compose -p service-repair logs -f service-repair"
-print "  Stop   : docker compose -p service-repair down"
+print "  Stop   : scripts/stop-service.zsh"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build and start Repair Service in the background on the shared PostgreSQL of infrastructure/docker-compose.yml,
 # using the settings in config.yml.
-# Usage: scripts/run-service.sh        Stop: docker compose -p service-repair down
+# Usage: scripts/run-service.sh        Stop: scripts/stop-service.sh
 set -euo pipefail
 
 SERVICE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,4 +34,4 @@ echo "Repair Service is up: http://localhost:${port##*:}/api/repair-service/v1"
 echo "  Health : http://localhost:${port##*:}/actuator/health"
 echo "  DB     : ${REPAIR_DB_HOST}:${REPAIR_DB_PORT}/${REPAIR_DB_NAME} on network ${REPAIR_SHARED_DB_NETWORK} (shared)"
 echo "  Logs   : docker compose -p service-repair logs -f service-repair"
-echo "  Stop   : docker compose -p service-repair down"
+echo "  Stop   : scripts/stop-service.sh"

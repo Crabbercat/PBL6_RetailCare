@@ -1,6 +1,6 @@
 # Build and start Repair Service in the background on the shared PostgreSQL of infrastructure/docker-compose.yml,
 # using the settings in config.yml.
-# Usage: .\scripts\run-service.ps1     Stop: docker compose -p service-repair down
+# Usage: .\scripts\run-service.ps1     Stop: .\scripts\stop-service.ps1
 
 # Not 'Stop': Windows PowerShell 5.1 turns redirected native stderr (docker progress output) into terminating errors.
 $ErrorActionPreference = 'Continue'
@@ -37,7 +37,7 @@ function Start-RepairService {
     Write-Host "  Health : http://localhost:$port/actuator/health"
     Write-Host "  DB     : $($env:REPAIR_DB_HOST):$($env:REPAIR_DB_PORT)/$($env:REPAIR_DB_NAME) on network $($env:REPAIR_SHARED_DB_NETWORK) (shared)"
     Write-Host '  Logs   : docker compose -p service-repair logs -f service-repair'
-    Write-Host '  Stop   : docker compose -p service-repair down'
+    Write-Host '  Stop   : .\scripts\stop-service.ps1'
     return 0
 }
 

@@ -47,8 +47,12 @@
   ],
   "variable": [
     {
+      "key": "repair_service_port",
+      "value": "20052"
+    },
+    {
       "key": "baseUrl",
-      "value": "http://localhost:8080/api/repair-service/v1"
+      "value": "http://localhost:{{repair_service_port}}/api/repair-service/v1"
     },
     {
       "key": "technician_id",

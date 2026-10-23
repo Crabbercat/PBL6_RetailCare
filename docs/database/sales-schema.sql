@@ -1,0 +1,75 @@
+-- Sales & Warranty service-owned schema.
+-- Identity user IDs and Catalog variant IDs are cross-service references only;
+-- this database intentionally does not create foreign keys to those services.
+
+CREATE TABLE customers (
+    customer_id SERIAL PRIMARY KEY,
+    user_id INT,
+    fullname VARCHAR(150),
+    phone VARCHAR(20),
+    address TEXT,
+    email VARCHAR(150)
+);
+
+CREATE TABLE orders (
+    order_id SERIAL PRIMARY KEY,
+    customer_id INT,
+    created_by INT,
+    total_amount NUMERIC(12,2),
+    status VARCHAR(50),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_order_customer
+        FOREIGN KEY(customer_id)
+        REFERENCES customers(customer_id)
+);
+
+CREATE TABLE order_items (
+    order_item_id SERIAL PRIMARY KEY,
+    order_id INT NOT NULL,
+    variant_id INT NOT NULL,
+    quantity INT,
+    unit_price NUMERIC(12,2),
+    subtotal NUMERIC(12,2),
+    CONSTRAINT fk_order_item_order
+        FOREIGN KEY(order_id)
+        REFERENCES orders(order_id)
+);
+
+CREATE TABLE payments (
+    payment_id SERIAL PRIMARY KEY,
+    order_id INT NOT NULL,
+    amount NUMERIC(12,2),
+    method VARCHAR(50),
+    status VARCHAR(50),
+    paid_at TIMESTAMP,
+    CONSTRAINT fk_payment_order
+        FOREIGN KEY(order_id)
+        REFERENCES orders(order_id)
+);
+
+CREATE TABLE product_units (
+    unit_id SERIAL PRIMARY KEY,
+    order_item_id INT NOT NULL,
+    customer_id INT,
+    serial_number VARCHAR(100) UNIQUE NOT NULL,
+    sold_at TIMESTAMP,
+    status VARCHAR(50),
+    CONSTRAINT fk_unit_order_item
+        FOREIGN KEY(order_item_id)
+        REFERENCES order_items(order_item_id),
+    CONSTRAINT fk_unit_customer
+        FOREIGN KEY(customer_id)
+        REFERENCES customers(customer_id)
+);
+
+CREATE TABLE warranties (
+    warranty_id SERIAL PRIMARY KEY,
+    unit_id INT NOT NULL,
+    type VARCHAR(50),
+    start_date TIMESTAMP,
+    end_date TIMESTAMP,
+    status VARCHAR(50),
+    CONSTRAINT fk_warranty_unit
+        FOREIGN KEY(unit_id)
+        REFERENCES product_units(unit_id)
+);

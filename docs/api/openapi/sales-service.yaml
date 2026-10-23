@@ -1,0 +1,946 @@
+openapi: 3.0.3
+info:
+  title: Sales & Warranty Service API
+  description: |
+    API quản lý bán hàng và bảo hành thiết bị điện tử.
+
+    Chức năng:
+    - Quản lý khách hàng
+    - Quản lý đơn hàng
+    - Quản lý thiết bị thực tế theo Serial/IMEI
+    - Quản lý thanh toán
+    - Quản lý bảo hành
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local server
+
+tags:
+  - name: Customers
+    description: Customer management
+  - name: Orders
+    description: Sales order management
+  - name: Order Items
+    description: Order detail management
+  - name: Product Units
+    description: Physical device management
+  - name: Payments
+    description: Payment management
+  - name: Warranties
+    description: Warranty management
+
+paths:
+
+# =========================
+# CUSTOMER
+# =========================
+
+  /api/customers:
+    get:
+      tags:
+        - Customers
+      summary: Get all customers
+      operationId: getCustomers
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: keyword
+          in: query
+          description: Search by name, phone, or email
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Customer'
+    post:
+      tags:
+        - Customers
+      summary: Create customer
+      operationId: createCustomer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerRequest'
+      responses:
+        '201':
+          description: Customer created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+
+  /api/customers/{customerId}:
+    get:
+      tags:
+        - Customers
+      summary: Get customer by id
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Customer information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+    put:
+      tags:
+        - Customers
+      summary: Update customer
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerRequest'
+      responses:
+        '200':
+          description: Updated customer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+    delete:
+      tags:
+        - Customers
+      summary: Delete customer
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Deleted
+
+  /api/customers/{customerId}/product-units:
+    get:
+      tags:
+        - Customers
+      summary: Get all product units owned by a customer
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: List of product units
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductUnit'
+
+# =========================
+# ORDERS
+# =========================
+
+  /api/orders:
+    get:
+      tags:
+        - Orders
+      summary: Get all orders
+      parameters:
+        - name: customerId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Orders list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+    post:
+      tags:
+        - Orders
+      summary: Create order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderRequest'
+      responses:
+        '201':
+          description: Created order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+
+  /api/orders/{orderId}:
+    get:
+      tags:
+        - Orders
+      summary: Get order detail
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Order detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+
+  /api/orders/{orderId}/status:
+    patch:
+      tags:
+        - Orders
+      summary: Update order status
+      description: >-
+        Allowed transitions are PENDING to CONFIRMED or CANCELLED,
+        CONFIRMED to PROCESSING or CANCELLED, and PROCESSING to COMPLETED.
+        Cancellation is blocked while a payment is PENDING or SUCCESS.
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum: [PENDING, CONFIRMED, PROCESSING, COMPLETED, CANCELLED]
+                  example: CONFIRMED
+      responses:
+        '200':
+          description: Order status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: Unsupported status
+        '404':
+          description: Order not found
+        '409':
+          description: Invalid transition or outstanding payment prevents cancellation
+
+  /api/orders/{orderId}/payments:
+    get:
+      tags:
+        - Payments
+      summary: Get payment history for an order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Payment details
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Payment'
+
+# =========================
+# PAYMENTS
+# =========================
+
+  /api/payments:
+    post:
+      tags:
+        - Payments
+      summary: Create payment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+      responses:
+        '201':
+          description: Payment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+
+  /api/payments/{paymentId}:
+    get:
+      tags:
+        - Payments
+      summary: Get payment by id
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Payment information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '404':
+          description: Payment not found
+
+  /api/payments/{paymentId}/status:
+    patch:
+      tags:
+        - Payments
+      summary: Update payment status
+      description: SUCCESS to REFUNDED requires refundConfirmed=true only after the payment provider confirms the refund.
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentStatusRequest'
+      responses:
+        '200':
+          description: Payment status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '400':
+          description: Unsupported status or refund confirmation is missing
+        '404':
+          description: Payment not found
+        '409':
+          description: Invalid payment status transition
+
+# =========================
+# PRODUCT UNITS
+# =========================
+
+  /api/product-units:
+    get:
+      tags:
+        - Product Units
+      summary: List and filter product units
+      parameters:
+        - name: customerId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [REGISTERED, SOLD, RETURNED, DEFECTIVE, RETIRED]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: Product units
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductUnit'
+        '400':
+          description: Unsupported status filter or invalid pagination values
+        '404':
+          description: Customer not found
+    post:
+      tags:
+        - Product Units
+      summary: Register a new product unit (Mapping Serial with Order Item)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUnitRequest'
+      responses:
+        '201':
+          description: Product unit registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductUnit'
+
+  /api/product-units/{serialNumber}/status:
+    patch:
+      tags:
+        - Product Units
+      summary: Update product unit status
+      description: >-
+        Allowed transitions are REGISTERED to SOLD, SOLD to RETURNED or DEFECTIVE,
+        RETURNED to REGISTERED after inspection, and REGISTERED, RETURNED, or DEFECTIVE
+        to RETIRED after approval.
+      parameters:
+        - name: serialNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUnitStatusRequest'
+      responses:
+        '200':
+          description: Product unit status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductUnit'
+        '400':
+          description: Unsupported status
+        '404':
+          description: Product unit not found
+        '409':
+          description: Invalid product unit status transition
+
+  /api/order-items/{orderItemId}:
+    get:
+      tags:
+        - Order Items
+      summary: Get order item detail
+      parameters:
+        - name: orderItemId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Order item information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderItem'
+        '404':
+          description: Order item not found
+
+  /api/product-units/{serialNumber}:
+    get:
+      tags:
+        - Product Units
+      summary: Get device details by Serial Number
+      parameters:
+        - name: serialNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Product unit details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductUnit'
+
+  /api/product-units/{serialNumber}/warranty:
+    get:
+      tags:
+        - Product Units
+      summary: Check warranty by serial number
+      parameters:
+        - name: serialNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Warranty information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Warranty'
+
+# =========================
+# WARRANTIES
+# =========================
+
+  /api/warranties:
+    get:
+      tags:
+        - Warranties
+      summary: List and filter warranties
+      parameters:
+        - name: unitId
+          in: query
+          schema:
+            type: integer
+        - name: customerId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, ACTIVE, SUSPENDED, EXPIRED, VOIDED]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: Warranties
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Warranty'
+        '400':
+          description: Unsupported status filter or invalid pagination values
+        '404':
+          description: Customer or product unit not found
+    post:
+      tags:
+        - Warranties
+      summary: Create warranty
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarrantyRequest'
+      responses:
+        '201':
+          description: Warranty created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Warranty'
+
+  /api/warranties/{warrantyId}:
+    get:
+      tags:
+        - Warranties
+      summary: Get warranty by id
+      parameters:
+        - name: warrantyId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Warranty information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Warranty'
+        '404':
+          description: Warranty not found
+    put:
+      tags:
+        - Warranties
+      summary: Update warranty status or dates
+      parameters:
+        - name: warrantyId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarrantyRequest'
+      responses:
+        '200':
+          description: Warranty updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Warranty'
+
+  /api/warranties/{warrantyId}/status:
+    patch:
+      tags:
+        - Warranties
+      summary: Update warranty status
+      description: >-
+        Allowed transitions are PENDING to ACTIVE or VOIDED, ACTIVE to SUSPENDED or VOIDED,
+        and SUSPENDED to ACTIVE. EXPIRED is derived from endDate and set automatically.
+      parameters:
+        - name: warrantyId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarrantyStatusRequest'
+      responses:
+        '200':
+          description: Warranty status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Warranty'
+        '400':
+          description: Unsupported status
+        '404':
+          description: Warranty not found
+        '409':
+          description: Invalid warranty status transition
+
+components:
+  schemas:
+
+# =========================
+# CUSTOMER MODEL
+# =========================
+
+    Customer:
+      type: object
+      properties:
+        customerId:
+          type: integer
+          example: 1
+        userId:
+          type: integer
+          example: 10
+        fullname:
+          type: string
+          example: Nguyen Van A
+        phone:
+          type: string
+          example: "0901234567"
+        address:
+          type: string
+        email:
+          type: string
+          example: example@gmail.com
+
+    CustomerRequest:
+      type: object
+      required:
+        - fullname
+        - phone
+      properties:
+        fullname:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+        email:
+          type: string
+
+# =========================
+# ORDER MODEL
+# =========================
+
+    Order:
+      type: object
+      properties:
+        orderId:
+          type: integer
+        customerId:
+          type: integer
+        createdBy:
+          type: integer
+        totalAmount:
+          type: number
+          format: double
+        status:
+          type: string
+          enum: [PENDING, CONFIRMED, PROCESSING, COMPLETED, CANCELLED]
+        createdAt:
+          type: string
+          format: date-time
+
+    OrderItem:
+      type: object
+      properties:
+        orderItemId:
+          type: integer
+        orderId:
+          type: integer
+        variantId:
+          type: integer
+        quantity:
+          type: integer
+        unitPrice:
+          type: number
+          format: double
+        subtotal:
+          type: number
+          format: double
+
+    OrderRequest:
+      type: object
+      required:
+        - customerId
+      properties:
+        customerId:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItemRequest'
+
+    OrderItemRequest:
+      type: object
+      required:
+        - variantId
+        - quantity
+        - unitPrice
+      properties:
+        variantId:
+          type: integer
+        quantity:
+          type: integer
+        unitPrice:
+          type: number
+          format: double
+
+# =========================
+# PRODUCT UNIT MODEL
+# =========================
+
+    ProductUnit:
+      type: object
+      properties:
+        unitId:
+          type: integer
+        orderItemId:
+          type: integer
+        customerId:
+          type: integer
+        serialNumber:
+          type: string
+        soldAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [REGISTERED, SOLD, RETURNED, DEFECTIVE, RETIRED]
+
+    ProductUnitRequest:
+      type: object
+      required:
+        - orderItemId
+        - serialNumber
+      properties:
+        orderItemId:
+          type: integer
+        customerId:
+          type: integer
+        serialNumber:
+          type: string
+          description: Cần quét hoặc nhập mã Serial/IMEI thực tế
+
+# =========================
+# PAYMENT MODEL
+# =========================
+
+    Payment:
+      type: object
+      properties:
+        paymentId:
+          type: integer
+        orderId:
+          type: integer
+        amount:
+          type: number
+          format: double
+        method:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, SUCCESS, FAILED, CANCELLED, REFUNDED]
+        paidAt:
+          type: string
+          format: date-time
+
+    PaymentRequest:
+      type: object
+      required:
+        - orderId
+        - amount
+        - method
+        - status
+      properties:
+        orderId:
+          type: integer
+        amount:
+          type: number
+          format: double
+        method:
+          type: string
+        status:
+          type: string
+          enum: [PENDING]
+
+    PaymentStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [PENDING, SUCCESS, FAILED, CANCELLED, REFUNDED]
+        refundConfirmed:
+          type: boolean
+          default: false
+          description: Must be true only after the payment provider confirms a successful refund.
+
+    ProductUnitStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [REGISTERED, SOLD, RETURNED, DEFECTIVE, RETIRED]
+        inspectionPassed:
+          type: boolean
+          default: false
+          description: Required true for RETURNED to REGISTERED.
+        retirementApproved:
+          type: boolean
+          default: false
+          description: Required true for transition to RETIRED.
+
+    WarrantyStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, SUSPENDED, EXPIRED, VOIDED]
+
+# =========================
+# WARRANTY MODEL
+# =========================
+
+    Warranty:
+      type: object
+      properties:
+        warrantyId:
+          type: integer
+        unitId:
+          type: integer
+        type:
+          type: string
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, SUSPENDED, EXPIRED, VOIDED]
+
+    WarrantyRequest:
+      type: object
+      description: New warranties must start as PENDING; updates must follow warranty status transitions. Expiration is derived from endDate.
+      required:
+        - unitId
+      properties:
+        unitId:
+          type: integer
+        type:
+          type: string
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, SUSPENDED, EXPIRED, VOIDED]
+          default: PENDING

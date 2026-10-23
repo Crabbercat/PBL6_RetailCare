@@ -1,0 +1,28 @@
+title: RepairHistoryResult
+description: Một lần thay đổi trạng thái của phiếu sửa chữa (bảng repair_history)
+type: object
+properties:
+  history_id:
+    type: integer
+    format: int64
+    description: Mã lịch sử
+  repair_id:
+    type: integer
+    format: int64
+    description: Mã phiếu sửa chữa
+  updated_by:
+    type: integer
+    format: int64
+    description: Người cập nhật (kỹ thuật viên hoặc khách hàng)
+  status:
+    type: string
+    enum: [RECEIVED, DIAGNOSING, WAITING_FOR_CUSTOMER_APPROVAL, CANCELLED, REPAIRING, COMPLETED, UNREPAIRABLE, RETURNED]
+    description: Trạng thái sau lần cập nhật
+  note:
+    type: string
+    nullable: true
+    description: Ghi chú; luôn có khi chuyển sang UNREPAIRABLE
+  created_at:
+    type: string
+    format: date-time
+    description: Thời điểm cập nhật

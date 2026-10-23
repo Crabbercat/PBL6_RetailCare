@@ -1,0 +1,22 @@
+title: ServiceRequestItemResult
+type: object
+properties:
+  item_id:
+    type: integer
+    format: int64
+    description: Mã thiết bị trong yêu cầu
+  variant_id:
+    type: integer
+    format: int64
+    description: Mã biến thể sản phẩm
+  condition:
+    type: string
+    description: Tình trạng khi tiếp nhận
+  repair_id:
+    type: integer
+    format: int64
+    description: Mã phiếu sửa chữa tương ứng
+  status:
+    type: string
+    enum: [RECEIVED, DIAGNOSING, WAITING_FOR_CUSTOMER_APPROVAL, CANCELLED, REPAIRING, COMPLETED, UNREPAIRABLE, RETURNED]
+    description: Trạng thái hiện tại của phiếu sửa chữa (luôn là RECEIVED khi vừa tạo)

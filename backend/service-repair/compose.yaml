@@ -1,0 +1,22 @@
+# Repair Service only. Combined with exactly one overlay:
+#
+#   Run service:   scripts/run-service.*   -> compose.yaml + compose.dev.yaml  (shared PostgreSQL of infrastructure)
+#   Run tests:     scripts/run-tests.*     -> compose.yaml + compose.test.yaml (temporary repair-test-db + tests)
+#
+# Settings come from config.yml, which the scripts export as environment variables. Running `docker compose`
+# directly requires those variables to be set; compose stops with an error naming the missing one.
+name: service-repair
+
+services:
+  service-repair:
+    build: .
+    image: service-repair:local
+    environment:
+      SERVER_PORT: 8080
+      SPRING_PROFILES_ACTIVE: ${REPAIR_SPRING_PROFILES:?set in config.yml}
+      JAVA_TOOL_OPTIONS: ${REPAIR_JAVA_OPTS-}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${REPAIR_DB_HOST:?set in config.yml}:${REPAIR_DB_PORT:?set in config.yml}/${REPAIR_DB_NAME:?set in config.yml}
+      SPRING_DATASOURCE_USERNAME: ${REPAIR_DB_USER:?set in config.yml}
+      SPRING_DATASOURCE_PASSWORD: ${REPAIR_DB_PASSWORD:?set in config.yml}
+    ports:
+      - '${REPAIR_SERVICE_PORT:?set in config.yml}:8080'

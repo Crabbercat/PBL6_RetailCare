@@ -1,0 +1,28 @@
+title: CustomerDecisionCommand
+description: Orchestrator -> Repair (mục 5.10, bước [2])
+type: object
+required:
+  - idempotency_key
+  - repair_id
+  - customer_id
+  - decision
+properties:
+  idempotency_key:
+    type: string
+    format: uuid
+    description: Giá trị header Idempotency-Key của client
+  repair_id:
+    type: integer
+    format: int64
+    description: Lấy từ đường dẫn request
+  customer_id:
+    type: integer
+    format: int64
+    description: user_id của khách hàng (nhận sau bước xác thực)
+  decision:
+    type: string
+    enum: [APPROVE, REJECT]
+    description: APPROVE (đồng ý sửa) hoặc REJECT (từ chối)
+  note:
+    type: string
+    description: Ghi chú của khách, ví dụ lý do từ chối

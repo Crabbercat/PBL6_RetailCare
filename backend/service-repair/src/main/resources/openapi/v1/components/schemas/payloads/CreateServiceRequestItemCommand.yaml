@@ -1,0 +1,14 @@
+title: CreateServiceRequestItemCommand
+type: object
+required:
+  - variant_id
+  - condition
+properties:
+  variant_id:
+    type: integer
+    format: int64
+    description: Mã biến thể sản phẩm, nhận từ Inventory thay cho sku_number
+  condition:
+    type: string
+    minLength: 1
+    description: Tình trạng thiết bị khi tiếp nhận

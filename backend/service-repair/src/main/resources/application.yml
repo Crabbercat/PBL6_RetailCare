@@ -2,5 +2,19 @@ spring:
   application:
     name: service-repair
 
+  # Shared PostgreSQL of infrastructure/docker-compose.yml (published on localhost:5432).
+  # compose.yaml overrides these through the SPRING_DATASOURCE_* environment variables.
+  datasource:
+    url: jdbc:postgresql://localhost:5432/retailcare
+    username: retailcare
+    password: retailcare
+
+  # The database is shared with other services: keep a separate history table, and baseline instead of
+  # failing when the schema already holds other services' tables. Migrations: src/main/resources/db/migration.
+  flyway:
+    table: repair_service_flyway_history
+    baseline-on-migrate: true
+    baseline-version: 0
+
 server:
   port: 0

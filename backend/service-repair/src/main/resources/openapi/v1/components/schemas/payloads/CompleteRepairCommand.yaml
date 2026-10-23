@@ -1,0 +1,25 @@
+title: CompleteRepairCommand
+description: Orchestrator -> Repair (mục 5.9, bước [2])
+type: object
+required:
+  - idempotency_key
+  - repair_id
+  - updated_by
+  - repair_result
+properties:
+  idempotency_key:
+    type: string
+    format: uuid
+    description: Giá trị header Idempotency-Key của client
+  repair_id:
+    type: integer
+    format: int64
+    description: Lấy từ đường dẫn request
+  updated_by:
+    type: integer
+    format: int64
+    description: user_id của kỹ thuật viên (nhận sau bước xác thực)
+  repair_result:
+    type: string
+    minLength: 1
+    description: Kết quả sửa chữa

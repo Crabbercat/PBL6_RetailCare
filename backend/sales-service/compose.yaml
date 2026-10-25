@@ -1,0 +1,38 @@
+name: sales-service
+
+services:
+  sales-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${SALES_DB_NAME:-sales}
+      POSTGRES_USER: ${SALES_DB_USER:-retailcare}
+      POSTGRES_PASSWORD: ${SALES_DB_PASSWORD:-retailcare}
+    ports:
+      - '${SALES_DB_HOST_PORT:-5435}:5432'
+    volumes:
+      - sales_postgres_data:/var/lib/postgresql/data
+      - ../../docs/database/sales-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  sales-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: retailcare/sales-service:local
+    environment:
+      SERVER_PORT: 8084
+      DB_URL: jdbc:postgresql://sales-db:5432/${SALES_DB_NAME:-sales}
+      DB_USERNAME: ${SALES_DB_USER:-retailcare}
+      DB_PASSWORD: ${SALES_DB_PASSWORD:-retailcare}
+    depends_on:
+      sales-db:
+        condition: service_healthy
+    ports:
+      - '${SALES_SERVICE_PORT:-8084}:8084'
+
+volumes:
+  sales_postgres_data:

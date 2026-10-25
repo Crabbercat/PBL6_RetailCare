@@ -1,3 +1,4 @@
+name: retailcare
 
 services:
   postgres:
@@ -10,6 +11,139 @@ services:
       - '5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  identity-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${IDENTITY_DB_NAME:-retailcare}
+      POSTGRES_USER: ${IDENTITY_DB_USER:-retailcare}
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:-retailcare}
+    ports:
+      - '${IDENTITY_DB_HOST_PORT:-5433}:5432'
+    volumes:
+      - identity_postgres_data:/var/lib/postgresql/data
+      - "../docs/database/Identity & notification/identity-service-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro"
+      - "../docs/database/Identity & notification/identity-service-seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro"
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  inventory-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${INVENTORY_DB_NAME:-inventory}
+      POSTGRES_USER: ${INVENTORY_DB_USER:-retailcare}
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:-retailcare}
+    ports:
+      - '${INVENTORY_DB_HOST_PORT:-5434}:5432'
+    volumes:
+      - inventory_postgres_data:/var/lib/postgresql/data
+      - ../docs/database/inventory/inventoryschema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  sales-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${SALES_DB_NAME:-sales}
+      POSTGRES_USER: ${SALES_DB_USER:-retailcare}
+      POSTGRES_PASSWORD: ${SALES_DB_PASSWORD:-retailcare}
+    ports:
+      - '${SALES_DB_HOST_PORT:-5435}:5432'
+    volumes:
+      - sales_postgres_data:/var/lib/postgresql/data
+      - ../docs/database/sales-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  identity-service:
+    build:
+      context: ../backend/identity-service
+      dockerfile: Dockerfile
+    image: retailcare/identity-service:local
+    environment:
+      SERVER_PORT: 8081
+      DB_URL: jdbc:postgresql://identity-db:5432/${IDENTITY_DB_NAME:-retailcare}
+      DB_USERNAME: ${IDENTITY_DB_USER:-retailcare}
+      DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-retailcare}
+    depends_on:
+      identity-db:
+        condition: service_healthy
+    ports:
+      - '${IDENTITY_SERVICE_PORT:-8081}:8081'
+
+  inventory-service:
+    build:
+      context: ../backend/inventory-service
+      dockerfile: Dockerfile
+    image: retailcare/inventory-service:local
+    environment:
+      SERVER_PORT: 8082
+      DB_URL: jdbc:postgresql://inventory-db:5432/${INVENTORY_DB_NAME:-inventory}
+      DB_USERNAME: ${INVENTORY_DB_USER:-retailcare}
+      DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-retailcare}
+    depends_on:
+      inventory-db:
+        condition: service_healthy
+    ports:
+      - '${INVENTORY_SERVICE_PORT:-8082}:8082'
+
+  sales-service:
+    build:
+      context: ../backend/sales-service
+      dockerfile: Dockerfile
+    image: retailcare/sales-service:local
+    environment:
+      SERVER_PORT: 8084
+      DB_URL: jdbc:postgresql://sales-db:5432/${SALES_DB_NAME:-sales}
+      DB_USERNAME: ${SALES_DB_USER:-retailcare}
+      DB_PASSWORD: ${SALES_DB_PASSWORD:-retailcare}
+    depends_on:
+      sales-db:
+        condition: service_healthy
+    ports:
+      - '${SALES_SERVICE_PORT:-8084}:8084'
+
+  service-repair:
+    build:
+      context: ../backend/service-repair
+      dockerfile: Dockerfile
+    image: retailcare/service-repair:local
+    environment:
+      SERVER_PORT: 8080
+      SPRING_PROFILES_ACTIVE: ${REPAIR_SPRING_PROFILES:-default}
+      JAVA_TOOL_OPTIONS: ${REPAIR_JAVA_OPTS:--XX:MaxRAMPercentage=75}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/retailcare
+      SPRING_DATASOURCE_USERNAME: retailcare
+      SPRING_DATASOURCE_PASSWORD: retailcare
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '${REPAIR_SERVICE_PORT:-20052}:8080'
+
+  api-gateway:
+    build:
+      context: ../backend/api-gateway
+      dockerfile: Dockerfile
+    image: retailcare/api-gateway:local
+    environment:
+      SERVER_PORT: 8083
+    ports:
+      - '${API_GATEWAY_PORT:-8083}:8083'
 
   nginx:
     image: nginx:1.27-alpine
@@ -20,3 +154,6 @@ services:
 
 volumes:
   postgres_data:
+  identity_postgres_data:
+  inventory_postgres_data:
+  sales_postgres_data:

@@ -30,25 +30,19 @@ Các ví dụ bên dưới dùng bản `.sh`.
 
 ## Chạy service
 
-Service dùng chung PostgreSQL của `infrastructure/docker-compose.yml`, nên bật database đó trước (chạy từ thư mục
-gốc của repo):
+Service dùng chung PostgreSQL của stack Docker chung tại
+`infrastructure/docker-compose.yml`. Chạy toàn bộ stack từ thư mục gốc của repo:
 
 ```sh
-docker compose -f infrastructure/docker-compose.yml up -d postgres
+docker compose -f infrastructure/docker-compose.yml up --build -d
 ```
-
-Sau đó:
-
-```sh
-scripts/run-service.sh
-```
-
-Script build image, chạy service ở chế độ nền và chờ tới khi service healthy.
 
 - API: `http://localhost:20052/api/repair-service/v1`
 - Health: `http://localhost:20052/actuator/health`
-- Xem log: `docker compose -p service-repair logs -f service-repair`
-- Tắt: `scripts/stop-service.sh` (database dùng chung vẫn chạy)
+- Swagger UI: `http://localhost:20052/swagger-ui/index.html`
+- OpenAPI: `http://localhost:20052/v3/api-docs`
+- Xem log: `docker compose -f infrastructure/docker-compose.yml logs -f service-repair`
+- Tắt toàn bộ stack: `docker compose -f infrastructure/docker-compose.yml down`
 
 ## Chạy test
 

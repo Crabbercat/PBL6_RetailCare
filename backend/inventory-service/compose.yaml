@@ -1,0 +1,38 @@
+name: inventory-service
+
+services:
+  inventory-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${INVENTORY_DB_NAME:-inventory}
+      POSTGRES_USER: ${INVENTORY_DB_USER:-retailcare}
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:-retailcare}
+    ports:
+      - '${INVENTORY_DB_HOST_PORT:-5434}:5432'
+    volumes:
+      - inventory_postgres_data:/var/lib/postgresql/data
+      - ../../docs/database/inventory/inventoryschema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: retailcare/inventory-service:local
+    environment:
+      SERVER_PORT: 8082
+      DB_URL: jdbc:postgresql://inventory-db:5432/${INVENTORY_DB_NAME:-inventory}
+      DB_USERNAME: ${INVENTORY_DB_USER:-retailcare}
+      DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-retailcare}
+    depends_on:
+      inventory-db:
+        condition: service_healthy
+    ports:
+      - '${INVENTORY_SERVICE_PORT:-8082}:8082'
+
+volumes:
+  inventory_postgres_data:

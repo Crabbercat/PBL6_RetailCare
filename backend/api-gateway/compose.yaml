@@ -1,0 +1,12 @@
+name: api-gateway
+
+services:
+  api-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: retailcare/api-gateway:local
+    environment:
+      SERVER_PORT: 8083
+    ports:
+      - '${API_GATEWAY_PORT:-8083}:8083'

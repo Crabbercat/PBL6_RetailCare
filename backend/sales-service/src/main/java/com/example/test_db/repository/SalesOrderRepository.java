@@ -12,7 +12,7 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, Integer>
 	@Query("""
 			select salesOrder from SalesOrder salesOrder
 			where (:customerId is null or salesOrder.customer.customerId = :customerId)
-			  and (:status is null or lower(salesOrder.status) = lower(:status))
+			  and (:status is null or upper(salesOrder.status) = :status)
 			""")
 	Page<SalesOrder> search(
 			@Param("customerId") Integer customerId,

@@ -1,0 +1,27 @@
+{
+  "homeContent": {
+    "hero": {
+      "title": "Promotion banner",
+      "subtitle": "Recommended size: 1200 × 400"
+    },
+    "trust": [
+      { "icon": "badge-check", "title": "100% Genuine Products", "text": "From authorized distributors" },
+      { "icon": "shield-check", "title": "Official Warranty", "text": "Backed by the manufacturer" },
+      { "icon": "rotate", "title": "Easy Returns", "text": "Simple return process" },
+      { "icon": "lock", "title": "Secure Checkout", "text": "Encrypted payments" }
+    ],
+    "banners": [
+      { "icon": "truck", "title": "Free shipping on orders over $50", "text": "Applied automatically at checkout.", "cta": "See deals", "to": "/deals", "variant": "primary" },
+      { "icon": "badge-check", "title": "Try it in a store first", "text": "Visit one of our retail locations and see products in person.", "cta": "Find a store", "to": "/retail", "variant": "soft" }
+    ],
+    "newsletter": {
+      "title": "Get deals in your inbox",
+      "text": "One email a week with new arrivals and discounts."
+    }
+  },
+  "reviews": [
+    { "name": "Linh N.", "text": "The product matched the description and arrived well packed. The warranty card was inside." },
+    { "name": "Minh T.", "text": "I returned the wrong size without any hassle, and the refund came through quickly." },
+    { "name": "Hà P.", "text": "Clear prices, no surprises at checkout. I have ordered three times now." }
+  ]
+}

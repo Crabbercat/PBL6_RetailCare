@@ -54,6 +54,9 @@ class SalesServiceContextTests {
 		assertThat(salesService.getOrders(customer.customerId(), "PENDING", 1, 20))
 				.extracting("orderId")
 				.contains(order.orderId());
+		assertThat(salesService.getOrders(null, null, 1, 20))
+				.extracting("orderId")
+				.contains(order.orderId());
 		assertThatThrownBy(() -> salesService.updateOrderStatus(order.orderId(), "COMPLETED"))
 				.isInstanceOf(ResourceConflictException.class);
 		assertThatThrownBy(() -> salesService.updateOrderStatus(order.orderId(), "NOT_A_STATUS"))

@@ -13,6 +13,7 @@ const TABS = [
   { label: 'Deals', to: '/deals' },
   { label: 'Support', to: '/support' },
   { label: 'Retail', to: '/retail' },
+  { label: 'Admin', to: '/admin' },
 ];
 
 type HeaderProps = {

@@ -83,7 +83,8 @@ docker compose up -d
 
 ### Backend services
 
-Each backend domain is an independent Spring Boot project under `backend/`. The identity service generates its REST interfaces and models from [`backend/identity-service/src/main/resources/openapi/api.yaml`](./backend/identity-service/src/main/resources/openapi/api.yaml).
+Each backend domain is an independent Spring Boot project under `backend/`. The identity service generates its REST interfaces and models from [`backend/identity-service/src/main/resources/openapi/api.yaml`](./backend/identity-service/src/main/resources/openapi/api.yaml). The Sales API contract is maintained in [`docs/api/openapi/sales-service.yaml`](./docs/api/openapi/sales-service.yaml); the Sales service exposes its live generated API description through Springdoc.
+The local defaults are Identity on port `8081`, Sales on `8080`, and Inventory on `8082`; configure each service's own database and port when deploying them to separate hosts.
 
 Example:
 
@@ -92,13 +93,38 @@ cd backend/identity-service
 mvn spring-boot:run
 ```
 
-### Frontend web (scaffold)
+### Frontend web
 
 ```bash
 cd frontend/web
 npm install
+Copy-Item .env.example .env
 npm run dev
 ```
+
+During local development, the frontend calls Sales and Inventory directly from
+the browser; the API Gateway is not used yet. Set `VITE_SALES_API_URL` and
+`VITE_INVENTORY_API_URL` in `frontend/web/.env` to the backend origin URLs
+(defaults: `http://localhost:8080` and `http://localhost:8082`). The backends
+allow local Vite origins for this development setup. The web shop reads
+categories, products, variants, prices, and stock from Inventory Service. The
+admin page uses the implemented
+Sales endpoints to list/create/update/delete customers and list/create/update
+orders; order creation includes one line item. Sales APIs for payments, product
+units, and warranties are available to other clients, but are not exposed as
+generic CRUD screens because the backend does not provide those list/update/
+delete operations.
+
+This direct-to-backend setup is for local testing. Before deploying a static
+frontend, configure the API Gateway or a hosting reverse proxy and update the
+frontend API base URLs. Do not rely on development CORS settings in production.
+The current Vite configuration does not proxy API requests.
+
+Promotions, reviews, and newsletter subscriptions do not have backend APIs in
+this repository. The home page therefore uses local informational copy and does
+not send requests for those unsupported features. `npm run db:init` remains an
+optional local database initializer for the Sales schema; it is not an API
+server and is not required when the backend database has already been prepared.
 
 ### Mobile app (scaffold)
 

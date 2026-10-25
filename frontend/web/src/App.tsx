@@ -8,6 +8,7 @@ const Shop = lazy(() => import('./pages/shop/Shop'));
 const Categories = lazy(() => import('./pages/categories/Categories'));
 const About = lazy(() => import('./pages/about/About'));
 const Placeholder = lazy(() => import('./pages/Placeholder'));
+const Admin = lazy(() => import('./pages/admin/Admin'));
 
 export default function App() {
 	return (
@@ -20,6 +21,7 @@ export default function App() {
 				<Route path="deals" element={<Placeholder title="Deals" />} />
 				<Route path="support" element={<About />} />
 				<Route path="retail" element={<Placeholder title="Retail" />} />
+				<Route path="admin" element={<Admin />} />
 				<Route path="*" element={<Placeholder title="Page not found" />} />
 			</Route>
 		</Routes>

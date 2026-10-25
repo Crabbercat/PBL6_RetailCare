@@ -24,7 +24,7 @@ public interface ProductUnitRepository extends JpaRepository<ProductUnit, Intege
 			select productUnit from ProductUnit productUnit
 			left join productUnit.customer customer
 			where (:customerId is null or customer.customerId = :customerId)
-			  and (:status is null or lower(productUnit.status) = lower(:status))
+			  and (:status is null or upper(productUnit.status) = :status)
 			""")
 	Page<ProductUnit> search(
 			@Param("customerId") Integer customerId,

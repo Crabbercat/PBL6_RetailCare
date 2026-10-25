@@ -7,8 +7,8 @@ export type Product = {
   name: string;
   price: number;
   oldPrice?: number;
-  rating: number;
-  reviews: number;
+  rating?: number;
+  reviews?: number;
   image?: string; // URL ảnh; để trống sẽ hiện khung màu
   badge?: string; // ví dụ "New", "Best seller"
 };
@@ -38,11 +38,13 @@ export default function ProductCard({ product, onAddToCart }: ProductCardProps) 
 
       <div className="product-card__body">
         <h3 className="product-card__name">{name}</h3>
-        <p className="product-card__rating" aria-label={`Rated ${rating} out of 5, ${reviews} reviews`}>
-          <Star size={14} fill="currentColor" aria-hidden="true" />
-          <span>{rating.toFixed(1)}</span>
-          <span className="product-card__reviews">({reviews})</span>
-        </p>
+        {rating !== undefined && reviews !== undefined && (
+          <p className="product-card__rating" aria-label={`Rated ${rating} out of 5, ${reviews} reviews`}>
+            <Star size={14} fill="currentColor" aria-hidden="true" />
+            <span>{rating.toFixed(1)}</span>
+            <span className="product-card__reviews">({reviews})</span>
+          </p>
+        )}
         <p className="product-card__prices">
           <span className="product-card__price">{money(price)}</span>
           {oldPrice && <s className="product-card__old">{money(oldPrice)}</s>}

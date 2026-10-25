@@ -20,7 +20,7 @@ public interface WarrantyRepository extends JpaRepository<Warranty, Integer> {
 			left join unit.customer customer
 			where (:unitId is null or unit.unitId = :unitId)
 			  and (:customerId is null or customer.customerId = :customerId)
-			  and (:status is null or lower(warranty.status) = lower(:status))
+			  and (:status is null or upper(warranty.status) = :status)
 			""")
 	Page<Warranty> search(
 			@Param("unitId") Integer unitId,

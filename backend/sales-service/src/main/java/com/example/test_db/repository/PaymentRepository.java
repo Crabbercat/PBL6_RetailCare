@@ -19,7 +19,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Integer> {
 	@Query("""
 			select payment from Payment payment
 			where (:orderId is null or payment.order.orderId = :orderId)
-			  and (:status is null or lower(payment.status) = lower(:status))
+			  and (:status is null or upper(payment.status) = :status)
 			""")
 	Page<Payment> search(
 			@Param("orderId") Integer orderId,

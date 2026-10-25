@@ -9,7 +9,109 @@
 BEGIN;
 
 -- -----------------------------------------------------
--- 1. Warehouses
+-- 1. Demo Catalog variants used by both sample datasets
+-- IDs are reserved for this local demo and mirrored by Sales seed.
+-- -----------------------------------------------------
+
+INSERT INTO categories (name, description)
+SELECT 'RetailCare Demo Products', 'Sample Catalog data for local development'
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM categories
+    WHERE name = 'RetailCare Demo Products'
+);
+
+INSERT INTO products (category_id, name, brand, description, status)
+SELECT c.category_id, v.name, v.brand, v.description, 'ACTIVE'
+FROM (
+    VALUES
+        ('Laptop Pro 14', 'NovaTech', 'Sample 14-inch laptop'),
+        ('Laptop Air 15', 'NovaTech', 'Sample 15-inch laptop'),
+        ('Smartphone Max', 'Orion', 'Sample 256 GB smartphone'),
+        ('Tablet Mini', 'Orion', 'Sample 10-inch tablet'),
+        ('Wireless Mouse', 'ClickPro', 'Sample wireless mouse'),
+        ('Mechanical Keyboard', 'KeyForge', 'Sample mechanical keyboard'),
+        ('USB-C Hub', 'Connecta', 'Sample USB-C hub'),
+        ('Wi-Fi Access Point', 'Photon', 'Sample wireless access point')
+) AS v(name, brand, description)
+CROSS JOIN categories c
+WHERE c.name = 'RetailCare Demo Products'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM products p
+      WHERE p.name = v.name
+  );
+
+INSERT INTO product_variants (
+    variant_id,
+    product_id,
+    sku,
+    name,
+    specifications,
+    status
+)
+OVERRIDING SYSTEM VALUE
+SELECT v.variant_id, p.product_id, v.sku, v.name, v.specifications, 'ACTIVE'
+FROM (
+    VALUES
+        (900001, 'NT-LP14-I5-16', 'Laptop Pro 14 - i5 / 16 GB', 'Intel Core i5, 16 GB RAM'),
+        (900002, 'NT-LA15-I7-16', 'Laptop Air 15 - i7 / 16 GB', 'Intel Core i7, 16 GB RAM'),
+        (900003, 'OR-SMX-256', 'Smartphone Max - 256 GB', '256 GB storage'),
+        (900004, 'OR-TM10-128', 'Tablet Mini - 128 GB', '10-inch display, 128 GB'),
+        (900005, 'CP-WM01', 'Wireless Mouse', '2.4 GHz wireless'),
+        (900006, 'KF-MK01', 'Mechanical Keyboard', 'Mechanical switches'),
+        (900007, 'CN-HUB7', 'USB-C Hub 7-in-1', '7-in-1 USB-C hub'),
+        (900008, 'PH-AP01', 'Wi-Fi Access Point', 'Dual-band Wi-Fi')
+) AS v(variant_id, sku, name, specifications)
+JOIN products p
+    ON p.name = CASE v.sku
+        WHEN 'NT-LP14-I5-16' THEN 'Laptop Pro 14'
+        WHEN 'NT-LA15-I7-16' THEN 'Laptop Air 15'
+        WHEN 'OR-SMX-256' THEN 'Smartphone Max'
+        WHEN 'OR-TM10-128' THEN 'Tablet Mini'
+        WHEN 'CP-WM01' THEN 'Wireless Mouse'
+        WHEN 'KF-MK01' THEN 'Mechanical Keyboard'
+        WHEN 'CN-HUB7' THEN 'USB-C Hub'
+        WHEN 'PH-AP01' THEN 'Wi-Fi Access Point'
+    END
+WHERE NOT EXISTS (
+    SELECT 1 FROM product_variants pv WHERE pv.variant_id = v.variant_id
+)
+AND NOT EXISTS (
+    SELECT 1 FROM product_variants pv WHERE pv.sku = v.sku
+);
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM (VALUES
+            (900001, 'NT-LP14-I5-16'),
+            (900002, 'NT-LA15-I7-16'),
+            (900003, 'OR-SMX-256'),
+            (900004, 'OR-TM10-128'),
+            (900005, 'CP-WM01'),
+            (900006, 'KF-MK01'),
+            (900007, 'CN-HUB7'),
+            (900008, 'PH-AP01')
+        ) AS expected(variant_id, sku)
+        LEFT JOIN product_variants pv
+            ON pv.variant_id = expected.variant_id
+           AND pv.sku = expected.sku
+        WHERE pv.variant_id IS NULL
+    ) THEN
+        RAISE EXCEPTION 'Demo Catalog variant IDs conflict with existing product_variants';
+    END IF;
+END $$;
+
+SELECT setval(
+    pg_get_serial_sequence('product_variants', 'variant_id'),
+    GREATEST((SELECT COALESCE(MAX(variant_id), 1) FROM product_variants), 1),
+    true
+);
+
+-- -----------------------------------------------------
+-- 2. Warehouses
 -- -----------------------------------------------------
 
 INSERT INTO warehouses (name, address, status)
@@ -32,8 +134,8 @@ WHERE NOT EXISTS (
 );
 
 -- -----------------------------------------------------
--- 2. Opening inventory
--- variant_id values are resolved using Catalog SKU.
+-- 3. Opening inventory
+-- variant_id values are resolved using the sample Catalog SKU.
 -- -----------------------------------------------------
 
 INSERT INTO inventory (
@@ -79,7 +181,7 @@ WHERE NOT EXISTS (
 );
 
 -- -----------------------------------------------------
--- 3. Opening stock transactions
+-- 4. Opening stock transactions
 -- The SEED_OPENING type identifies seed transactions.
 -- -----------------------------------------------------
 

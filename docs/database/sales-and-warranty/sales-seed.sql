@@ -3,6 +3,7 @@
 -- sale-warranty-seed.sql
 -- Sales & Warranty Service
 -- Persistent customer seed + resettable sample data
+-- Uses the reserved demo Catalog variant IDs from inventory-seed.sql.
 -- PostgreSQL
 -- =====================================================
 
@@ -163,7 +164,7 @@ JOIN customers c
 
 -- =====================================================
 -- PART D. ORDER ITEMS
--- variant_id is resolved using Catalog SKU.
+-- Sales stores Catalog variant IDs as cross-service references.
 -- =====================================================
 
 INSERT INTO order_items (
@@ -175,27 +176,27 @@ INSERT INTO order_items (
 )
 SELECT
     o.order_id,
-    pv.variant_id,
+    v.variant_id,
     v.quantity,
     v.unit_price,
     v.quantity * v.unit_price
 FROM (
     VALUES
         ('minhanh.nguyen@example.com',
-         'NT-LP14-I5-16', 1, 15000000.00::NUMERIC),
+         900001, 1, 15000000.00::NUMERIC),
 
         ('quocbao.tran@example.com',
-         'OR-SMX-256', 1, 8500000.00::NUMERIC),
+         900003, 1, 8500000.00::NUMERIC),
 
         ('thuha.le@example.com',
-         'OR-TM10-128', 1, 4200000.00::NUMERIC),
+         900004, 1, 4200000.00::NUMERIC),
 
         ('giahuy.pham@example.com',
-         'NT-LA15-I7-16', 1, 12000000.00::NUMERIC),
+         900002, 1, 12000000.00::NUMERIC),
 
         ('ngoclinh.vo@example.com',
-         'NT-LA15-I7-16', 1, 22000000.00::NUMERIC)
-) AS v(email, sku, quantity, unit_price)
+         900002, 1, 22000000.00::NUMERIC)
+) AS v(email, variant_id, quantity, unit_price)
 JOIN customers c
     ON c.email = v.email
 JOIN orders o
@@ -205,9 +206,7 @@ JOIN orders o
        'SAMPLE_PAID',
        'SAMPLE_PENDING',
        'SAMPLE_CANCELLED'
-   )
-JOIN product_variants pv
-    ON pv.sku = v.sku;
+   );
 
 -- =====================================================
 -- PART E. PAYMENTS

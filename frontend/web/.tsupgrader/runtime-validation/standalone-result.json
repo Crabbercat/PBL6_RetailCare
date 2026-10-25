@@ -1,0 +1,210 @@
+{
+  "planHash": "4d404bfdb7b8894f08a94d643a627d65169fe83a6ab66fbf622c3f15778f45bc",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-10-25T05:17:57.5827442Z",
+  "retryCount": 0,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 62335,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "frontend-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E retailcare-web@0.1.0 build\r\n\u003E tsc \u0026\u0026 vite build\r\n\r\n\u001B[36mvite v6.4.3 \u001B[32mbuilding for production...\u001B[36m\u001B[39m\r\ntransforming...\r\n\u001B[32m\u2713\u001B[39m 1960 modules transformed.\r\nrendering chunks...\r\ncomputing gzip size...\r\n\u001B[2mdist/\u001B[22m\u001B[32mindex.html                       \u001B[39m\u001B[1m\u001B[2m  0.41 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.28 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[35massets/index-CdZMKVxG.css        \u001B[39m\u001B[1m\u001B[2m  6.08 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  1.70 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[35massets/Home-DFyYmQf1.css         \u001B[39m\u001B[1m\u001B[2m  6.42 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  1.58 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[35massets/Admin-BEp3h7Q9.css        \u001B[39m\u001B[1m\u001B[2m  8.46 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  1.99 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[36massets/baseUrls-C9nt9GGN.js      \u001B[39m\u001B[1m\u001B[2m  0.24 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.16 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[36massets/Placeholder-3QolyyzU.js   \u001B[39m\u001B[1m\u001B[2m  0.27 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.20 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[36massets/About-C5PXYrbt.js         \u001B[39m\u001B[1m\u001B[2m  0.34 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.25 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[36massets/shield-check-D51vn_Zk.js  \u001B[39m\u001B[1m\u001B[2m  0.53 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.38 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[36massets/Categories-8t_m6D2D.js    \u001B[39m\u001B[1m\u001B[2m  1.17 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.61 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[36massets/catalog-BqW9UV9s.js       \u001B[39m\u001B[1m\u001B[2m  1.60 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.69 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[36massets/Shop-DaW1Aolz.js          \u001B[39m\u001B[1m\u001B[2m  1.91 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  0.82 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[36massets/Home-Dxu6zwCS.js          \u001B[39m\u001B[1m\u001B[2m  9.62 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  3.39 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[36massets/Admin-D7fQmh9d.js         \u001B[39m\u001B[1m\u001B[2m 14.09 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip:  4.52 kB\u001B[22m\r\n\u001B[2mdist/\u001B[22m\u001B[36massets/index-DmS2XJdM.js         \u001B[39m\u001B[1m\u001B[2m179.62 kB\u001B[22m\u001B[1m\u001B[22m\u001B[2m \u2502 gzip: 58.80 kB\u001B[22m\r\n\u001B[32m\u2713 built in 5.17s\u001B[39m\r\n",
+        "durationMs": 13285
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E retailcare-web@0.1.0 test\r\n\u003E vitest run\r\n\r\n\r\n RUN  v5.0.5 E:/SV/NAM4-KY1/5. PBL6/PBL6_RetailCare/frontend/web\r\n\r\n\r\n Test Files  1 passed (1)\r\n      Tests  2 passed (2)\r\n   Start at  12:17:54\r\n   Duration  1.05s (import 36%, transform 34%, tests 27%, worker 3%)\r\n\r\n",
+        "durationMs": 3856,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 2,
+          "testsPassed": 2,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      },
+      {
+        "name": "admin-route-serves",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current\r\n                                 Dload  Upload  Total   Spent   Left   Speed\r\n\r\n  0      0   0      0   0      0      0      0                              0\r\n100    568 100    568   0      0  30285      0                              0\r\n100    568 100    568   0      0  29805      0                              0\r\n100    568 100    568   0      0  28752      0                              0\r\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022en\u0022\u003E\r\n  \u003Chead\u003E\r\n    \u003Cscript type=\u0022module\u0022\u003Eimport { injectIntoGlobalHook } from \u0022/@react-refresh\u0022;\r\ninjectIntoGlobalHook(window);\r\nwindow.$RefreshReg$ = () =\u003E {};\r\nwindow.$RefreshSig$ = () =\u003E (type) =\u003E type;\u003C/script\u003E\r\n\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\r\n\r\n    \u003Cmeta charset=\u0022UTF-8\u0022 /\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1.0\u0022 /\u003E\r\n    \u003Ctitle\u003ERetailCare Web\u003C/title\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody\u003E\r\n    \u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\r\n    \u003Cscript type=\u0022module\u0022 src=\u0022/src/main.tsx\u0022\u003E\u003C/script\u003E\r\n  \u003C/body\u003E\r\n\u003C/html\u003E\r\n",
+        "durationMs": 167
+      },
+      {
+        "name": "sales-customers-api",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current\r\n                                 Dload  Upload  Total   Spent   Left   Speed\r\n\r\n  0      0   0      0   0      0      0      0                              0\r\n100      2   0      2   0      0     47      0                              0\r\n100      2   0      2   0      0     46      0                              0\r\n100      2   0      2   0      0     46      0                              0\r\n[]\r\n",
+        "durationMs": 153
+      },
+      {
+        "name": "sales-orders-api",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current\r\n                                 Dload  Upload  Total   Spent   Left   Speed\r\n\r\n  0      0   0      0   0      0      0      0                              0\r\n100      2   0      2   0      0     53      0                              0\r\n100      2   0      2   0      0     53      0                              0\r\n100      2   0      2   0      0     52      0                              0\r\n[]\r\n",
+        "durationMs": 131
+      },
+      {
+        "name": "sales-database-query",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": " count \r\n-------\r\n     0\r\n(1 row)\r\n\r\n",
+        "durationMs": 873
+      }
+    ],
+    "executions": [
+      {
+        "source": "setup[0]",
+        "resolvedExecutable": "D:\\Node.js\\npm.CMD",
+        "args": [
+          "ci"
+        ],
+        "cwd": "E:\\SV\\NAM4-KY1\\5. PBL6\\PBL6_RetailCare\\frontend\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "devServer",
+        "resolvedExecutable": "D:\\Node.js\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "5173"
+        ],
+        "cwd": "E:\\SV\\NAM4-KY1\\5. PBL6\\PBL6_RetailCare\\frontend\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "frontend-build",
+        "resolvedExecutable": "D:\\Node.js\\npm.CMD",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "E:\\SV\\NAM4-KY1\\5. PBL6\\PBL6_RetailCare\\frontend\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "D:\\Node.js\\npm.CMD",
+        "args": [
+          "test"
+        ],
+        "cwd": "E:\\SV\\NAM4-KY1\\5. PBL6\\PBL6_RetailCare\\frontend\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "admin-route-serves",
+        "resolvedExecutable": "C:\\Windows\\system32\\curl.exe",
+        "args": [
+          "--fail",
+          "http://127.0.0.1:5173/admin"
+        ],
+        "cwd": "E:\\SV\\NAM4-KY1\\5. PBL6\\PBL6_RetailCare\\frontend\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "sales-customers-api",
+        "resolvedExecutable": "C:\\Windows\\system32\\curl.exe",
+        "args": [
+          "--fail",
+          "http://localhost:8084/api/customers?page=1\u0026size=100"
+        ],
+        "cwd": "E:\\SV\\NAM4-KY1\\5. PBL6\\PBL6_RetailCare\\frontend\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "sales-orders-api",
+        "resolvedExecutable": "C:\\Windows\\system32\\curl.exe",
+        "args": [
+          "--fail",
+          "http://localhost:8084/api/orders?page=1\u0026size=100"
+        ],
+        "cwd": "E:\\SV\\NAM4-KY1\\5. PBL6\\PBL6_RetailCare\\frontend\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "sales-database-query",
+        "resolvedExecutable": "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe",
+        "args": [
+          "compose",
+          "-f",
+          "E:\\SV\\NAM4-KY1\\5. PBL6\\PBL6_RetailCare\\infrastructure\\docker-compose.yml",
+          "exec",
+          "-T",
+          "sales-db",
+          "psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "-U",
+          "retailcare",
+          "-d",
+          "sales",
+          "-c",
+          "SELECT count(*) FROM customers;"
+        ],
+        "cwd": "E:\\SV\\NAM4-KY1\\5. PBL6\\PBL6_RetailCare\\frontend\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}

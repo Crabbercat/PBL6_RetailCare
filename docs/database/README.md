@@ -6,13 +6,13 @@ creates separate databases for Sales, Identity, and Inventory.
 - [`identity-service-schema.sql`](./Identity%20%26%20notification/identity-service-schema.sql)
 - [`identity-service-seed.sql`](./Identity%20%26%20notification/identity-service-seed.sql)
 - [`inventory-schema.sql`](./inventory/inventory-schema.sql)
-- [`inventory-seed.sql`](./inventory/inventory-seed.sql) adds sample stock
-  after Catalog variants have been seeded in the Inventory database.
+- [`inventory-seed.sql`](./inventory/inventory-seed.sql) adds demo Catalog
+  products/variants, warehouses, and sample stock.
 - [`sales-schema.sql`](./sales-and-warranty/sales-schema.sql) defines the six
   tables owned by the Sales & Warranty service.
-- [`sales-seed.sql`](./sales-and-warranty/sales-seed.sql) contains example
-  Sales data. Its order-item seed requires Catalog's `product_variants` table
-  to be available in the Sales database.
+- [`sales-seed.sql`](./sales-and-warranty/sales-seed.sql) adds customers,
+  sample orders, payments, product units, and warranties. It uses the reserved
+  demo Catalog variant IDs created by `inventory-seed.sql`.
 - [`merge_database.sql`](./merge_database.sql) is an earlier merged schema.
   It contains tables that overlap with service schemas and must not be applied
   together with them.
@@ -56,12 +56,10 @@ Load Sales sample data with:
 docker compose -f infrastructure\docker-compose.yml exec -T sales-db psql -v ON_ERROR_STOP=1 -U retailcare -d sales -f /seed/sales-seed.sql
 ```
 
-Both seed scripts resolve product SKUs through `product_variants`. The
-Inventory database must have Catalog's sample variants before its seed can
-populate stock. The Sales database is separate and does not include Catalog's
-`product_variants` table by default; load Catalog variants into that database
-before running the Sales seed. The repository currently has no Catalog seed
-script. These seed files are intentionally mounted outside
+Inventory seed creates demo Catalog variants with reserved IDs `900001`-
+`900008`, then resolves stock by SKU. Sales stores the matching variant IDs as
+cross-service references and does not require a `product_variants` table in
+its database. These seed files are intentionally mounted outside
 `/docker-entrypoint-initdb.d` so they are run explicitly, not automatically
 during database initialization.
 

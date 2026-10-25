@@ -6,7 +6,7 @@ function appendPath(baseUrl: string, path: string) {
 }
 
 export function salesApiUrl(path: string) {
-	return appendPath(salesApiBaseUrl, `api/${path}`);
+	return appendPath(salesApiBaseUrl, `api/${path.replace(/^\/+/, '')}`);
 }
 
 export function inventoryApiUrl(path: string) {

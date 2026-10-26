@@ -1,21 +1,13 @@
 #!/usr/bin/env bash
 # Start Repair Service in an isolated stack, run mvn verify + Postman API tests, then tear everything down.
-# Uses its own compose project (service-repair-test), a random host port and a temporary PostgreSQL
-# (repair-test-db) instead of the shared one, so it does not touch a stack started by run-service.sh.
+# Uses its own compose project (service-repair-test) with a temporary PostgreSQL (repair-test-db) and no host
+# port, so it never touches the shared database and runs next to the infrastructure stack.
 # Exit code is non-zero when any step fails.
 # Usage: scripts/run-tests.sh
 set -uo pipefail
 
 SERVICE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-. "$SERVICE_DIR/scripts/lib/load-config.sh"
-load_config "$SERVICE_DIR/config.yml"
-# Point service-repair and repair-verify at repair-test-db instead of the shared database.
-export COMPOSE_PROJECT_NAME=service-repair-test REPAIR_SERVICE_PORT=0 \
-  REPAIR_DB_HOST=repair-test-db REPAIR_DB_PORT=5432 \
-  REPAIR_DB_NAME="${REPAIR_TEST_DB_NAME:?set in config.yml}" \
-  REPAIR_DB_USER="${REPAIR_TEST_DB_USER:?set in config.yml}" \
-  REPAIR_DB_PASSWORD="${REPAIR_TEST_DB_PASSWORD:?set in config.yml}"
-COMPOSE=(docker compose -f "$SERVICE_DIR/compose.yaml" -f "$SERVICE_DIR/compose.test.yaml")
+COMPOSE=(docker compose -f "$SERVICE_DIR/compose.test.yaml")
 
 if ! docker info >/dev/null 2>&1; then
   echo "[run-tests] Docker is not running." >&2

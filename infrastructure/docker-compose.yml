@@ -123,17 +123,15 @@ services:
       dockerfile: Dockerfile
     image: retailcare/service-repair:local
     environment:
-      SERVER_PORT: 8080
-      SPRING_PROFILES_ACTIVE: ${REPAIR_SPRING_PROFILES:-default}
-      JAVA_TOOL_OPTIONS: ${REPAIR_JAVA_OPTS:--XX:MaxRAMPercentage=75}
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/retailcare
-      SPRING_DATASOURCE_USERNAME: retailcare
-      SPRING_DATASOURCE_PASSWORD: retailcare
+      SERVER_PORT: 20052
+      DB_URL: jdbc:postgresql://postgres:5432/${REPAIR_DB_NAME:-retailcare}
+      DB_USERNAME: ${REPAIR_DB_USER:-retailcare}
+      DB_PASSWORD: ${REPAIR_DB_PASSWORD:-retailcare}
     depends_on:
       postgres:
         condition: service_healthy
     ports:
-      - '${REPAIR_SERVICE_PORT:-20052}:8080'
+      - '${REPAIR_SERVICE_PORT:-20052}:20052'
 
   api-gateway:
     build:

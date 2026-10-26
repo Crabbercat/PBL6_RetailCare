@@ -20,8 +20,8 @@ USER app
 
 COPY --from=build /workspace/app.jar app.jar
 
-ENV SERVER_PORT=8080
-EXPOSE 8080
+ENV SERVER_PORT=20052
+EXPOSE 20052
 
 HEALTHCHECK --interval=5s --timeout=3s --start-period=20s --retries=12 \
     CMD wget -qO- http://localhost:${SERVER_PORT}/actuator/health | grep -q '"status":"UP"' || exit 1

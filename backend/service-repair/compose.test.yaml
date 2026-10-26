@@ -1,19 +1,32 @@
-# Overlay for scripts/run-tests.*: adds a temporary PostgreSQL and the test runners.
-# The script points REPAIR_DB_* at repair-test-db (values from REPAIR_TEST_DB_* in config.yml), so service-repair
-# and repair-verify never touch the shared database.
+# Test stack of scripts/run-tests.*: service-repair (same image as in infrastructure/docker-compose.yml) on a
+# temporary PostgreSQL, plus the test runners. Standalone project that never touches the shared database and
+# publishes no host port, so it runs next to the infrastructure stack.
+name: service-repair-test
+
+# Same database as src/test/resources/application-test.yml.
+x-test-datasource: &test-datasource
+  DB_URL: jdbc:postgresql://repair-test-db:5432/repair_test
+  DB_USERNAME: repair_test
+  DB_PASSWORD: repair_test
+
 services:
   service-repair:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: retailcare/service-repair:local
+    environment: *test-datasource
     depends_on:
       repair-test-db:
         condition: service_healthy
 
   # Throwaway PostgreSQL (data on tmpfs), removed with the test stack.
   repair-test-db:
-    image: ${REPAIR_TEST_DB_IMAGE:?set in config.yml}
+    image: postgres:16-alpine
     environment:
-      POSTGRES_DB: ${REPAIR_TEST_DB_NAME:?set in config.yml}
-      POSTGRES_USER: ${REPAIR_TEST_DB_USER:?set in config.yml}
-      POSTGRES_PASSWORD: ${REPAIR_TEST_DB_PASSWORD:?set in config.yml}
+      POSTGRES_DB: repair_test
+      POSTGRES_USER: repair_test
+      POSTGRES_PASSWORD: repair_test
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
@@ -29,10 +42,7 @@ services:
       repair-test-db:
         condition: service_healthy
     working_dir: /workspace
-    environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://${REPAIR_DB_HOST:?set in config.yml}:${REPAIR_DB_PORT:?set in config.yml}/${REPAIR_DB_NAME:?set in config.yml}
-      SPRING_DATASOURCE_USERNAME: ${REPAIR_DB_USER:?set in config.yml}
-      SPRING_DATASOURCE_PASSWORD: ${REPAIR_DB_PASSWORD:?set in config.yml}
+    environment: *test-datasource
     volumes:
       - ./pom.xml:/src/pom.xml:ro
       - ./src:/src/src:ro
@@ -51,7 +61,7 @@ services:
       - run
       - collection-v1.json
       - --env-var
-      - baseUrl=http://service-repair:8080/api/repair-service/v1
+      - baseUrl=http://service-repair:20052/api/repair-service/v1
       - --color
       - 'on'
 

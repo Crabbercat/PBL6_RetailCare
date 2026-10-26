@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Repair Service API v1",
-    "description": "Kiểm thử API Repair Service theo docs/services/repair-service/DetailedSpecification.docx và openapi/v1/openapi-v1.yaml.\n\nChạy tuần tự toàn bộ collection (Collection Runner hoặc newman) trên CSDL bất kỳ: mỗi lần chạy tạo yêu cầu mới và sinh Idempotency-Key mới, các request sau dùng lại request_id / repair_id lưu ở collection variables.\n\nbaseUrl mặc định http://localhost:8080/api/repair-service/v1 (application.yml đang để server.port = 0, cần chỉnh theo cổng thực tế).\n\nMọi response được kiểm tra contract ở cấp collection (schema payload/result trong openapi-v1.yaml).",
+    "description": "Kiểm thử API Repair Service theo docs/services/repair-service/DetailedSpecification.docx và openapi/v1/openapi-v1.yaml.\n\nChạy tuần tự toàn bộ collection (Collection Runner hoặc newman) trên CSDL bất kỳ: mỗi lần chạy tạo yêu cầu mới và sinh Idempotency-Key mới, các request sau dùng lại request_id / repair_id lưu ở collection variables.\n\nbaseUrl mặc định http://localhost:20052/api/repair-service/v1 (port của service-repair trong infrastructure/docker-compose.yml).\n\nMọi response được kiểm tra contract ở cấp collection (schema payload/result trong openapi-v1.yaml).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [

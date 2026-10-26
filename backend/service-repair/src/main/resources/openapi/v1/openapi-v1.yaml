@@ -36,13 +36,6 @@ servers:
 # Repair Service chỉ nhận request nội bộ từ Orchestrator; xác thực thực hiện tại Orchestrator (mục 5.5, 6.2)
 security: []
 
-# Mock (scripts/run-mock.*, Microcks): every operation answers with one of its named examples, picked by
-# x-microcks-operation. Example names must match across parameters, request body and responses.
-#   - path id: any id -> success; ids ending in the error status -> that error
-#     (repair_id 9403 / 9404 / 9409 / 9422 / 9500, request_id 1403 / 1404 / 1500)
-#   - GET /service-requests: customer_id=500 -> 500, otherwise success
-#   - POST /service-requests: items = [] -> 422, otherwise 201
-
 tags:
   - name: ServiceRequests
     description: Yêu cầu sửa chữa và các thiết bị trong yêu cầu
@@ -64,9 +57,6 @@ paths:
         (status = RECEIVED, technician_id = NULL), kèm một dòng repair_history (status = RECEIVED,
         updated_by = created_by). Orchestrator đã đổi sku_number sang variant_id qua Inventory trước khi gửi command.
       operationId: createServiceRequest
-      x-microcks-operation:
-        dispatcher: JSON_BODY
-        dispatcherRules: '{"exp": "/items", "operator": "size", "cases": {"[0;0]": "validation-error", "default": "success"}}'
       requestBody:
         required: true
         content:
@@ -140,9 +130,6 @@ paths:
         Khi người gọi là Customer, Orchestrator truyền customer_id = user_id để chỉ trả về
         các yêu cầu khách hàng đó sở hữu.
       operationId: getServiceRequests
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARAMS", "dispatcherRules": "customer_id", "fallback": "success"}'
       parameters:
         - name: customer_id
           in: query
@@ -151,9 +138,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 42}
-            internal-error: {value: 500}
+          example: 42
       responses:
         '200':
           description: Danh sách yêu cầu sửa chữa
@@ -194,9 +179,6 @@ paths:
       tags: [ServiceRequests]
       summary: Xem chi tiết yêu cầu sửa chữa
       operationId: getServiceRequestById
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "request_id", "fallback": "success"}'
       parameters:
         - name: request_id
           in: path
@@ -205,11 +187,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 1001}
-            forbidden: {value: 1403}
-            not-found: {value: 1404}
-            internal-error: {value: 1500}
+          example: 1001
         - name: customer_id
           in: query
           required: false
@@ -293,9 +271,6 @@ paths:
         3. updated_by khác technician_id của phiếu (không áp dụng cho RECEIVED -> DIAGNOSING) -> 403
         4. Cặp (trạng thái hiện tại -> trạng thái mới) không hợp lệ -> 409
       operationId: updateRepairStatus
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -304,13 +279,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            forbidden: {value: 9403}
-            not-found: {value: 9404}
-            invalid-transition: {value: 9409}
-            validation-error: {value: 9422}
-            internal-error: {value: 9500}
+          example: 9001
       requestBody:
         required: true
         content:
@@ -420,9 +389,6 @@ paths:
         3. updated_by khác technician_id của phiếu -> 403
         4. Trạng thái hiện tại khác DIAGNOSING -> 409
       operationId: recordDiagnosis
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -431,13 +397,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            forbidden: {value: 9403}
-            not-found: {value: 9404}
-            invalid-transition: {value: 9409}
-            validation-error: {value: 9422}
-            internal-error: {value: 9500}
+          example: 9001
       requestBody:
         required: true
         content:
@@ -549,9 +509,6 @@ paths:
         3. updated_by khác technician_id của phiếu -> 403
         4. Trạng thái hiện tại khác REPAIRING -> 409
       operationId: completeRepair
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -560,13 +517,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            forbidden: {value: 9403}
-            not-found: {value: 9404}
-            invalid-transition: {value: 9409}
-            validation-error: {value: 9422}
-            internal-error: {value: 9500}
+          example: 9001
       requestBody:
         required: true
         content:
@@ -678,9 +629,6 @@ paths:
         3. service_requests.customer_id của yêu cầu khác customer_id trong command -> 403
         4. Trạng thái hiện tại khác WAITING_FOR_CUSTOMER_APPROVAL -> 409
       operationId: submitCustomerDecision
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -689,13 +637,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            forbidden: {value: 9403}
-            not-found: {value: 9404}
-            invalid-transition: {value: 9409}
-            validation-error: {value: 9422}
-            internal-error: {value: 9500}
+          example: 9001
       requestBody:
         required: true
         content:
@@ -797,9 +739,6 @@ paths:
       tags: [RepairRecords]
       summary: Xem trạng thái, chẩn đoán, chi phí & kết quả sửa chữa
       operationId: getRepairRecordById
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -808,11 +747,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            forbidden: {value: 9403}
-            not-found: {value: 9404}
-            internal-error: {value: 9500}
+          example: 9001
         - name: customer_id
           in: query
           required: false
@@ -882,9 +817,6 @@ paths:
       summary: Xem lịch sử chuyển trạng thái của phiếu sửa chữa
       description: Trả về các dòng repair_history của phiếu, sắp xếp theo created_at tăng dần.
       operationId: getRepairHistory
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -893,10 +825,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            not-found: {value: 9404}
-            internal-error: {value: 9500}
+          example: 9001
       responses:
         '200':
           description: Danh sách các lần thay đổi trạng thái

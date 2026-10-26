@@ -1,5 +1,10 @@
 package com.retailcare.repair;
 
+import com.atlassian.oai.validator.OpenApiInteractionValidator;
+import com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers;
+import com.atlassian.oai.validator.report.LevelResolver;
+import com.atlassian.oai.validator.report.ValidationReport;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.retailcare.repair.api.model.CreateServiceRequestCommand;
 import com.retailcare.repair.api.model.CreateServiceRequestItemCommand;
@@ -7,7 +12,11 @@ import com.retailcare.repair.api.model.ServiceRequestResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -15,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -29,11 +39,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /**
  * Whole application on repair-test-db (application-test.yml), driven through MockMvc. Every test starts from empty
- * repair tables.
+ * repair tables, and every request and response is checked against openapi-v1.yaml.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(IntegrationTest.ContractValidation.class)
 public abstract class IntegrationTest {
 
     protected static final String BASE = "/api/repair-service/v1";
@@ -53,8 +64,10 @@ public abstract class IntegrationTest {
                 + "repair_service_idempotency_keys RESTART IDENTITY CASCADE");
     }
 
+    /** Unset optional fields are left out of the body, as the contract has no null for them (e.g. note). */
     protected MvcResult send(MockHttpServletRequestBuilder request, Object body) throws Exception {
-        return mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andReturn();
+        String content = json.copy().setSerializationInclusion(JsonInclude.Include.NON_NULL).writeValueAsString(body);
+        return mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(content)).andReturn();
     }
 
     protected static CreateServiceRequestCommand createCommand(UUID key, int items) {
@@ -70,6 +83,23 @@ public abstract class IntegrationTest {
 
     protected int count(String table) {
         return jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class);
+    }
+
+    /** Fails any MockMvc call whose request or response breaks the contract; paths outside it are not checked. */
+    @TestConfiguration
+    static class ContractValidation {
+
+        @Bean
+        MockMvcBuilderCustomizer validateAgainstContract() {
+            OpenApiInteractionValidator validator = OpenApiInteractionValidator
+                    .createForSpecificationUrl(Path.of("src/main/resources/openapi/v1/openapi-v1.yaml").toUri().toString())
+                    .withLevelResolver(LevelResolver.create()
+                            .withLevel("validation.request.path.missing", ValidationReport.Level.IGNORE)
+                            .withLevel("validation.response.path.missing", ValidationReport.Level.IGNORE)
+                            .build())
+                    .build();
+            return builder -> builder.alwaysExpect(OpenApiValidationMatchers.openApi().isValid(validator));
+        }
     }
 
     /** Starts the calls at the same moment on separate threads and returns their results in order. */

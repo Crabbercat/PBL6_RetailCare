@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.net.URI;
 import java.util.List;
 
 /** Mappings, validation and documentation come from ServiceRequestsApi (generated from openapi-v1.yaml). */
@@ -20,8 +21,10 @@ public class ServiceRequestsController implements ServiceRequestsApi {
     @Override
     public ResponseEntity<ServiceRequestResult> createServiceRequest(CreateServiceRequestCommand command) {
         ServiceRequestResult result = service.create(command);
-        return ResponseEntity.created(ServletUriComponentsBuilder.fromCurrentRequestUri()
-                .path("/{requestId}").buildAndExpand(result.getRequestId()).toUri()).body(result);
+        // Path only: the internal host means nothing to clients, the Orchestrator exposes it under its own host.
+        String location = ServletUriComponentsBuilder.fromCurrentRequestUri()
+                .path("/{requestId}").buildAndExpand(result.getRequestId()).getPath();
+        return ResponseEntity.created(URI.create(location)).body(result);
     }
 
     @Override

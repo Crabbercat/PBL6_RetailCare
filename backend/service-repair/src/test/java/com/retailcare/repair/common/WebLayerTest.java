@@ -16,7 +16,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasKey;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -49,7 +48,7 @@ class WebLayerTest {
                 {"idempotency_key": "3f6c2a4e-8b1d-4c7e-9a0f-2d5b6e7c8a91", "created_by": 7, "customer_id": 42,
                  "description": "Máy không lên nguồn", "items": [{"variant_id": 1503, "condition": "Vỏ trầy"}]}""")
                 .andExpect(status().isCreated())
-                .andExpect(header().string("Location", endsWith(BASE + "/service-requests/1001")))
+                .andExpect(header().string("Location", BASE + "/service-requests/1001"))
                 .andExpect(jsonPath("$.request_id").value(1001));
     }
 

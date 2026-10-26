@@ -16,6 +16,17 @@ spring:
     baseline-on-migrate: true
     baseline-version: 0
 
+  # Flyway owns the schema; Hibernate only checks at startup that the entities match it.
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  # Keep the offset of stored dates, so an idempotent replay returns exactly the first response.
+  jackson:
+    deserialization:
+      adjust-dates-to-context-time-zone: false
+
 server:
   port: ${SERVER_PORT:20052}
 
@@ -24,3 +35,16 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+
+# One log line per request and response (DetailedSpecification 6.3); the Authorization header is masked by default.
+# The trace id from Micrometer Tracing (traceparent header of the caller, or a new one) prefixes every log line.
+logbook:
+  predicate:
+    exclude:
+      - path: /actuator/**
+      - path: /v3/api-docs/**
+      - path: /swagger-ui/**
+
+logging:
+  level:
+    org.zalando.logbook.Logbook: TRACE

@@ -21,6 +21,24 @@
   class names. Per-endpoint JSON examples stay inline in `openapi-v1.yaml`.
 - Keep `src/test/resources/postman/collection-v1.json` in sync with the contract. Together with the generated
   interfaces it is the contract check of the real service (every response is validated against its schema).
+- Generated code: `com.retailcare.repair.api` (interfaces, base path `/api/repair-service/v1` from `servers.url`)
+  and `com.retailcare.repair.api.model` (Commands / Results / `ErrorResult`). Controllers only implement the
+  interfaces; never copy mappings, validation or DTOs by hand.
+
+## Code
+
+- Package by feature: `servicerequest/`, `repairrecord/`, `idempotency/`, `common/` (errors). Each feature has its
+  entity, Spring Data JPA repository, MapStruct mapper (entity -> Result), service and controller.
+- Prefer what the libraries already do over hand-written code: JPA cascades and `@Lock(PESSIMISTIC_WRITE)`
+  (`SELECT ... FOR UPDATE`), `@EntityGraph` against N+1, MapStruct for mapping (`unmappedTargetPolicy=ERROR`),
+  Lombok on entities, Bean Validation from the generated models.
+- Errors: throw `ApiException` (`validation`, `notFound`, `forbidden`, `invalidTransition`, ...);
+  `GlobalExceptionHandler` renders every error, including Spring MVC ones, as `ErrorResult` (400 becomes 422).
+- Write commands run in one `@Transactional` service method through `IdempotencyService.execute(...)`, and check
+  in the order of the specification: 422, 404, 403, 409. Status changes go through `RepairRecordService.transition`,
+  which checks `RepairStatus.canMoveTo` on the locked record and appends the `repair_history` row.
+- Logging: Logbook logs every request / response, Micrometer Tracing puts the trace id (`traceparent` from the
+  caller) in every line. Never log tokens.
 
 ## Database
 
@@ -51,6 +69,15 @@
   no bash 4+ features such as `declare -A` or `mapfile`) and `.ps1` (Windows); change both together. No `.zsh`
   variant: zsh users run the `.sh` script, its shebang calls bash. No `.cmd` scripts: batch cannot clean up on
   Ctrl+C. Keep script messages ASCII. Line endings are fixed by `.gitattributes` (LF for sh, CRLF for ps1).
+
+## Tests
+
+- `*Test`: unit tests (surefire), no database: plain JUnit + Mockito, or `@WebMvcTest` for the HTTP layer.
+- `*IT`: integration tests (failsafe), extend `IntegrationTest` (`@SpringBootTest` + MockMvc on `repair-test-db`,
+  repair tables emptied before each test). Only for behaviour a real PostgreSQL shows: transactions, locks,
+  idempotency, cascades.
+- API tests: `collection-v1.json` (newman) against the running service.
+- All three run with `scripts/run-tests.*`.
 
 ## Tests must use the `test` profile
 

@@ -63,8 +63,9 @@ scripts/run-tests.sh
 Script dựng stack riêng từ `compose.test.yaml` (project `service-repair-test`), lần lượt chạy:
 
 1. Build và khởi động service trên PostgreSQL tạm `repair-test-db` (dữ liệu nằm trong RAM)
-2. `mvn verify`
-3. Postman `src/test/resources/postman/collection-v1.json` bằng newman
+2. `mvn verify`: unit test (`*Test`, không cần database) rồi integration test (`*IT`, chạy toàn bộ ứng dụng trên
+   `repair-test-db`: ghi nhiều bảng, khóa dòng, idempotency khi gửi đồng thời)
+3. API test: Postman `src/test/resources/postman/collection-v1.json` bằng newman, gọi service ở bước 1
 
 Cuối cùng in bảng tổng kết và tự xoá toàn bộ stack test, kể cả khi bị ngắt bằng Ctrl+C. Stack test không mở port
 nào ra máy và không dùng database chung, nên chạy song song được với stack `infrastructure`. Mã thoát khác 0 nếu có

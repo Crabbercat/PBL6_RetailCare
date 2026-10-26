@@ -19,37 +19,38 @@
 - Every body/response is a `$ref` to one file in `components/schemas/payloads/` (Commands) or
   `components/schemas/results/` (Results). File names must be unique across both folders: they become the generated
   class names. Per-endpoint JSON examples stay inline in `openapi-v1.yaml`.
-- Examples are named (`examples: { success: ... }`, never `example:`): the Microcks mock pairs request and response
-  by name. Keep the names (`success`, `forbidden`, `not-found`, `invalid-transition`, `validation-error`,
-  `internal-error`) and the `x-microcks-operation` of each operation in sync with the responses; the mock rules are
-  described in the comment above `paths:`.
-- Keep `src/test/resources/postman/collection-v1.json` in sync with the contract.
-  `collection-v1-mock.json` only checks that the mock answers: one happy-path request per operation, no error
-  cases or state flow. Add a request when an operation is added.
+- Keep `src/test/resources/postman/collection-v1.json` in sync with the contract. Together with the generated
+  interfaces it is the contract check of the real service (every response is validated against its schema).
 
 ## Database
 
-- Runtime uses the **shared** PostgreSQL (`retailcare`) of `infrastructure/docker-compose.yml`, reached through its
-  network (`compose.dev.yaml`). Other services own tables in the same database.
+- Runtime uses the **shared** PostgreSQL (`retailcare`, service `postgres`) of `infrastructure/docker-compose.yml`.
+  Other services own tables in the same database.
 - Schema changes go through Flyway in `src/main/resources/db/migration`. Never edit an applied migration; add
   `V<n>__<description>.sql`. Flyway history is `repair_service_flyway_history` (not the default table).
 - New tables, indexes and constraints must not clash with other services' names in the shared schema.
 
-## Local stack and configuration
+## Local stacks
 
-- All settings live in `config.yml` (flat `KEY: value`, one per line, no quotes, no inline comments). A variable set
-  in the shell overrides it. Compose files have no defaults: a missing variable is an error, not a silent fallback.
-- `compose.yaml` = service only, always combined with exactly one overlay:
-  `compose.dev.yaml` (`scripts/run-service.*`) or `compose.test.yaml` (`scripts/run-tests.*`).
-- Exception: `compose.mock.yaml` (`scripts/run-mock.*`) is standalone, never combined with `compose.yaml`. It runs a
-  Microcks mock built from `openapi-v1.yaml` (project `service-repair-mock`), with no database and no Java build.
-  `scripts/test-mock.*` runs `collection-v1-mock.json` against an already running mock; it starts nothing.
-- Run through the scripts, not raw `docker compose` (the scripts load `config.yml`). The service and the mock run
-  detached; stop them with `scripts/stop-service.*` / `scripts/stop-mock.*`. `scripts/run-tests.*` removes its own
-  stack when it ends (also on Ctrl+C). Inspect a stack with `docker compose -p <project> logs`.
-- Every script exists in three variants (`.sh`, `.zsh`, `.ps1`); change all of them together. No `.cmd` scripts:
-  batch cannot clean up on Ctrl+C; Windows uses `.ps1`. Keep script messages ASCII. Line endings are fixed by
-  `.gitattributes` (LF for sh/zsh, CRLF for ps1).
+- Environment variables follow the other services: compose files use `${REPAIR_*:-default}` (overridable from the
+  shell or a `.env` file, no config file of our own), the container gets `SERVER_PORT` / `DB_URL` / `DB_USERNAME`
+  / `DB_PASSWORD`, and `application.yml` reads them as `${DB_URL:<localhost default>}`. Variables:
+  `REPAIR_SERVICE_PORT` (20052), `REPAIR_DB_NAME` / `REPAIR_DB_USER` / `REPAIR_DB_PASSWORD` (retailcare, must match
+  the shared postgres).
+- The service listens on 20052 inside the container too (`Dockerfile` `SERVER_PORT`), like the other services
+  (`8081:8081`, ...).
+- The real service has no compose file here: it is declared directly as `service-repair` in
+  `infrastructure/docker-compose.yml`, next to the other services and the shared `postgres`, and starts and stops
+  with that stack. When its build, ports or variables change, that block changes too (point it out to the user).
+- `compose.test.yaml` (`scripts/run-tests.*`, project `service-repair-test`) is standalone: it builds `service-repair`
+  from the same Dockerfile, publishes no host port and uses the temporary `repair-test-db` (same values as
+  `application-test.yml`).
+- `scripts/run-tests.*` removes its own stack when it ends (also on Ctrl+C). Inspect it while it runs with
+  `docker compose -p service-repair-test logs`.
+- Every script exists in two variants: `.sh` (bash, macOS and Linux; must run on the bash 3.2 that macOS ships, so
+  no bash 4+ features such as `declare -A` or `mapfile`) and `.ps1` (Windows); change both together. No `.zsh`
+  variant: zsh users run the `.sh` script, its shebang calls bash. No `.cmd` scripts: batch cannot clean up on
+  Ctrl+C. Keep script messages ASCII. Line endings are fixed by `.gitattributes` (LF for sh, CRLF for ps1).
 
 ## Tests must use the `test` profile
 
@@ -60,6 +61,6 @@ Without it the test falls back to the datasource in `src/main/resources/applicat
 PostgreSQL (`retailcare`) of `infrastructure/docker-compose.yml`, and test data ends up there. With it,
 `src/test/resources/application-test.yml` points the datasource at `repair-test-db`:
 
-- inside `scripts/run-tests.*` the test stack provides `repair-test-db` (and its `SPRING_DATASOURCE_*` variables
-  take precedence);
+- inside `scripts/run-tests.*` the test stack provides `repair-test-db` (its `DB_*` variables point at the same
+  database);
 - outside it the host does not resolve and the test fails instead of writing to the shared database.

@@ -27,6 +27,11 @@ spring:
     deserialization:
       adjust-dates-to-context-time-zone: false
 
+  # Default locations plus src/main/resources/openapi, served at /v1/openapi-v1.yaml (and its $ref files) for Swagger UI.
+  web:
+    resources:
+      static-locations: classpath:/META-INF/resources/, classpath:/resources/, classpath:/static/, classpath:/public/, classpath:/openapi/
+
 server:
   port: ${SERVER_PORT:20052}
 
@@ -35,6 +40,9 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+    # Swagger UI shows the contract itself (info, descriptions, every named example) rather than the document
+    # springdoc derives from the code; /v3/api-docs stays available.
+    url: /v1/openapi-v1.yaml
 
 # One log line per request and response (DetailedSpecification 6.3); the Authorization header is masked by default.
 # The trace id from Micrometer Tracing (traceparent header of the caller, or a new one) prefixes every log line.
@@ -44,6 +52,7 @@ logbook:
       - path: /actuator/**
       - path: /v3/api-docs/**
       - path: /swagger-ui/**
+      - path: /v1/**
 
 logging:
   level:

@@ -47,8 +47,8 @@ docker compose -f infrastructure/docker-compose.yml up --build -d service-repair
 
 - API: `http://localhost:20052/api/repair-service/v1`
 - Health: `http://localhost:20052/actuator/health`
-- Swagger UI: `http://localhost:20052/swagger-ui/index.html`
-- OpenAPI: `http://localhost:20052/v3/api-docs`
+- Swagger UI (hiển thị chính contract `openapi-v1.yaml`): `http://localhost:20052/swagger-ui/index.html`
+- Contract: `http://localhost:20052/v1/openapi-v1.yaml`; tài liệu springdoc sinh từ code: `http://localhost:20052/v3/api-docs`
 - Xem log: `docker compose -f infrastructure/docker-compose.yml logs -f service-repair`
 - Build lại sau khi sửa code: chạy lại lệnh `up --build -d service-repair`
 - Tắt riêng service: `docker compose -f infrastructure/docker-compose.yml stop service-repair`

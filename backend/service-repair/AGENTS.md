@@ -24,6 +24,16 @@
 - Generated code: `com.retailcare.repair.api` (interfaces, base path `/api/repair-service/v1` from `servers.url`)
   and `com.retailcare.repair.api.model` (Commands / Results / `ErrorResult`). Controllers only implement the
   interfaces; never copy mappings, validation or DTOs by hand.
+- Changing the contract, in this order:
+  1. Edit `openapi-v1.yaml` (and its schema files) first.
+  2. Build: the generated code changes, and the compiler points at the code to update (a new endpoint is an
+     unimplemented interface method, a new Result field fails the MapStruct mapper).
+  3. Update the services and tests for what the compiler cannot see: new Command fields, new error cases, new rules.
+  4. Update `collection-v1.json`: its collection-level schemas are a hand-written copy of the Results.
+  5. Run `scripts/run-tests.sh`. Every integration-test call is validated against `openapi-v1.yaml`
+     (`IntegrationTest`), and `ApiContractIT` calls every endpoint, so add new endpoints there.
+- Swagger UI (`/swagger-ui.html`) shows `openapi-v1.yaml` itself, served at `/v1/openapi-v1.yaml`;
+  `/v3/api-docs` is the document springdoc derives from the code.
 
 ## Code
 

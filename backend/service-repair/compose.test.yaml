@@ -49,6 +49,14 @@ services:
       - maven-repo:/root/.m2
     command: ['sh', '-c', 'cp -r /src/. /workspace && mvn -B verify']
 
+  # Lints openapi-v1.yaml and its $ref files: errors fail the step, warnings are only printed.
+  repair-contract-lint:
+    image: redocly/cli:2.59.0
+    working_dir: /spec
+    volumes:
+      - ./src/main/resources/openapi/v1:/spec:ro
+    command: ['lint', 'openapi-v1.yaml']
+
   # Postman collection against the running service, inside the compose network.
   repair-api-test:
     image: postman/newman:6.1.3-alpine

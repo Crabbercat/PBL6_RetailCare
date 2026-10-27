@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Start Repair Service in an isolated stack, run mvn verify + Postman API tests, then tear everything down.
+# Lint the OpenAPI contract, start Repair Service in an isolated stack, run mvn verify + Postman API tests, then tear
+# everything down.
 # Uses its own compose project (service-repair-test) with a temporary PostgreSQL (repair-test-db) and no host
 # port, so it never touches the shared database and runs next to the infrastructure stack.
 # Exit code is non-zero when any step fails.
@@ -22,20 +23,23 @@ cleanup() {
 }
 trap cleanup EXIT
 
-startup=FAIL verify=FAIL api=SKIP
+lint=FAIL startup=FAIL verify=FAIL api=SKIP
 
-echo "==> [1/3] Building and starting repair-test-db + service-repair"
+echo "==> [1/4] Contract lint (openapi-v1.yaml via redocly)"
+"${COMPOSE[@]}" run --rm -T repair-contract-lint && lint=OK
+
+echo "==> [2/4] Building and starting repair-test-db + service-repair"
 if "${COMPOSE[@]}" up -d --build --wait repair-test-db service-repair; then
   startup=OK
 else
   "${COMPOSE[@]}" logs --tail 100 service-repair
 fi
 
-echo "==> [2/3] mvn verify"
+echo "==> [3/4] mvn verify"
 "${COMPOSE[@]}" run --rm -T repair-verify && verify=OK
 
 if [ "$startup" = OK ]; then
-  echo "==> [3/3] API tests (Postman collection-v1.json via newman)"
+  echo "==> [4/4] API tests (Postman collection-v1.json via newman)"
   if "${COMPOSE[@]}" run --rm -T repair-api-test; then
     api=OK
   else
@@ -44,11 +48,11 @@ if [ "$startup" = OK ]; then
     "${COMPOSE[@]}" logs --tail 50 service-repair
   fi
 else
-  echo "==> [3/3] API tests skipped: service did not start"
+  echo "==> [4/4] API tests skipped: service did not start"
 fi
 
 echo
 echo "==> Summary"
-printf '  %-16s %s\n' "service startup" "$startup" "mvn verify" "$verify" "API tests" "$api"
+printf '  %-16s %s\n' "contract lint" "$lint" "service startup" "$startup" "mvn verify" "$verify" "API tests" "$api"
 
-[ "$startup" = OK ] && [ "$verify" = OK ] && [ "$api" = OK ]
+[ "$lint" = OK ] && [ "$startup" = OK ] && [ "$verify" = OK ] && [ "$api" = OK ]

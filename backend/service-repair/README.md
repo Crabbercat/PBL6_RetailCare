@@ -30,6 +30,7 @@ Các ví dụ bên dưới dùng bản `.sh`.
 |---|---|---|---|
 | Chạy service thật | `docker compose -f infrastructure/docker-compose.yml up --build -d` | `docker compose -f infrastructure/docker-compose.yml down` | 20052 |
 | Chạy toàn bộ test | `scripts/run-tests.sh` | tự tắt khi chạy xong | không mở port |
+| Xóa dữ liệu Repair trong database dùng chung | `scripts/reset-db.sh` | | |
 
 ## Chạy service
 
@@ -53,6 +54,23 @@ docker compose -f infrastructure/docker-compose.yml up --build -d service-repair
 - Build lại sau khi sửa code: chạy lại lệnh `up --build -d service-repair`
 - Tắt riêng service: `docker compose -f infrastructure/docker-compose.yml stop service-repair`
 - Tắt toàn bộ stack: `docker compose -f infrastructure/docker-compose.yml down`
+
+## Reset database
+
+Xóa toàn bộ bảng của Repair Service (kể cả lịch sử Flyway `repair_service_flyway_history`) trong database dùng chung
+`retailcare`, để lần khởi động sau Flyway tạo lại schema từ đầu. Bảng của các service khác không bị đụng tới.
+
+```sh
+# postgres của infrastructure phải đang chạy
+docker compose -f infrastructure/docker-compose.yml up -d postgres
+
+backend/service-repair/scripts/reset-db.sh          # hỏi xác nhận trước khi xóa; thêm --yes để bỏ qua (-Yes với .ps1)
+
+# Khởi động lại service, Flyway tạo lại các bảng
+docker compose -f infrastructure/docker-compose.yml up -d service-repair
+```
+
+Script dừng `service-repair` trước khi xóa và dùng `REPAIR_DB_NAME` / `REPAIR_DB_USER` nếu có đặt.
 
 ## Chạy test
 

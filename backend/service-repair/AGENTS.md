@@ -78,6 +78,9 @@
   `application-test.yml`).
 - `scripts/run-tests.*` removes its own stack when it ends (also on Ctrl+C). Inspect it while it runs with
   `docker compose -p service-repair-test logs`.
+- `scripts/reset-db.*` drops only the Repair Service tables and `repair_service_flyway_history` from the shared
+  `retailcare` database (asks for confirmation unless `--yes` / `-Yes`). Keep its table list in sync with the
+  migrations when a migration adds a table.
 - Every script exists in two variants: `.sh` (bash, macOS and Linux; must run on the bash 3.2 that macOS ships, so
   no bash 4+ features such as `declare -A` or `mapfile`) and `.ps1` (Windows); change both together. No `.zsh`
   variant: zsh users run the `.sh` script, its shebang calls bash. No `.cmd` scripts: batch cannot clean up on

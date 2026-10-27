@@ -13,6 +13,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -58,6 +60,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             // Unknown enum value or wrong type, e.g. "status": "REPAIRING"
             case HttpMessageNotReadableException e when e.getCause() instanceof JsonMappingException json -> error(CodeEnum.VALIDATION_ERROR)
                     .details(json.getPath().stream().map(JsonMappingException.Reference::getFieldName).filter(Objects::nonNull).toList());
+            // Missing Idempotency-Key header, or a header / path / query value of the wrong type (e.g. repair_id=abc)
+            case MissingRequestHeaderException e -> error(CodeEnum.VALIDATION_ERROR).details(List.of(e.getHeaderName()));
+            case MethodArgumentTypeMismatchException e -> error(CodeEnum.VALIDATION_ERROR).details(List.of(e.getName()));
             default -> error(switch (status.value()) {
                 case 403 -> CodeEnum.FORBIDDEN;
                 case 404 -> CodeEnum.NOT_FOUND;

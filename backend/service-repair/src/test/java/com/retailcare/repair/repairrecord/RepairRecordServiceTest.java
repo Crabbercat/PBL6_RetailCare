@@ -37,6 +37,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class RepairRecordServiceTest {
 
+    private static final UUID KEY = UUID.randomUUID();
     private static final long REPAIR_ID = 9001L;
     private static final long TECHNICIAN = 7L;
     private static final long OTHER_TECHNICIAN = 8L;
@@ -62,14 +63,14 @@ class RepairRecordServiceTest {
 
     @Test
     void unrepairableWithoutNoteIsRejectedBeforeTheRecordIsRead() {
-        assertError(() -> service.updateStatus(REPAIR_ID, status(TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.UNREPAIRABLE)),
+        assertError(() -> service.updateStatus(REPAIR_ID, KEY, status(TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.UNREPAIRABLE)),
                 CodeEnum.VALIDATION_ERROR);
         verifyNoInteractions(records);
     }
 
     @Test
     void repairIdOfTheBodyMustMatchThePath() {
-        assertError(() -> service.updateStatus(1L, status(TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING)),
+        assertError(() -> service.updateStatus(1L, KEY, status(TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING)),
                 CodeEnum.VALIDATION_ERROR);
         verifyNoInteractions(idempotency, records);
     }
@@ -78,7 +79,7 @@ class RepairRecordServiceTest {
     void missingRecordIsNotFound() {
         when(records.findLockedByRepairId(REPAIR_ID)).thenReturn(Optional.empty());
 
-        assertError(() -> service.updateStatus(REPAIR_ID, status(TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING)),
+        assertError(() -> service.updateStatus(REPAIR_ID, KEY, status(TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING)),
                 CodeEnum.NOT_FOUND);
     }
 
@@ -86,7 +87,7 @@ class RepairRecordServiceTest {
     void anyTechnicianTakesAReceivedRecord() {
         RepairRecord record = givenRecord(RepairStatus.RECEIVED, null);
 
-        RepairRecordResult result = service.updateStatus(REPAIR_ID, status(OTHER_TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING));
+        RepairRecordResult result = service.updateStatus(REPAIR_ID, KEY, status(OTHER_TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING));
 
         assertThat(result.getStatus()).isEqualTo(RepairRecordResult.StatusEnum.DIAGNOSING);
         assertThat(record.getTechnicianId()).isEqualTo(OTHER_TECHNICIAN);
@@ -98,7 +99,7 @@ class RepairRecordServiceTest {
         givenRecord(RepairStatus.DIAGNOSING, TECHNICIAN);
 
         // DIAGNOSING -> RETURNED is also invalid, but 403 comes first
-        assertError(() -> service.updateStatus(REPAIR_ID, status(OTHER_TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.RETURNED)),
+        assertError(() -> service.updateStatus(REPAIR_ID, KEY, status(OTHER_TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.RETURNED)),
                 CodeEnum.FORBIDDEN);
     }
 
@@ -106,7 +107,7 @@ class RepairRecordServiceTest {
     void invalidTransitionChangesNothing() {
         RepairRecord record = givenRecord(RepairStatus.RECEIVED, TECHNICIAN);
 
-        assertError(() -> service.recordDiagnosis(REPAIR_ID, diagnosis()), CodeEnum.INVALID_TRANSITION);
+        assertError(() -> service.recordDiagnosis(REPAIR_ID, KEY, diagnosis()), CodeEnum.INVALID_TRANSITION);
         assertThat(record.getStatus()).isEqualTo(RepairStatus.RECEIVED);
         assertThat(record.getDiagnosis()).isNull();
         verify(histories, never()).save(any());
@@ -116,7 +117,7 @@ class RepairRecordServiceTest {
     void unrepairableKeepsTheNoteInTheHistory() {
         givenRecord(RepairStatus.REPAIRING, TECHNICIAN);
 
-        service.updateStatus(REPAIR_ID, status(TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.UNREPAIRABLE).note("Bo mạch cháy"));
+        service.updateStatus(REPAIR_ID, KEY, status(TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.UNREPAIRABLE).note("Bo mạch cháy"));
 
         assertThat(savedHistory().getNote()).isEqualTo("Bo mạch cháy");
     }
@@ -125,7 +126,7 @@ class RepairRecordServiceTest {
     void diagnosisRecordsTheQuoteAndWaitsForTheCustomer() {
         givenRecord(RepairStatus.DIAGNOSING, TECHNICIAN);
 
-        RepairRecordResult result = service.recordDiagnosis(REPAIR_ID, diagnosis());
+        RepairRecordResult result = service.recordDiagnosis(REPAIR_ID, KEY, diagnosis());
 
         assertThat(result.getStatus()).isEqualTo(RepairRecordResult.StatusEnum.WAITING_FOR_CUSTOMER_APPROVAL);
         assertThat(result.getDiagnosis()).isEqualTo("Hỏng IC nguồn");
@@ -137,8 +138,8 @@ class RepairRecordServiceTest {
     void completionRecordsTheResultAndTheTime() {
         givenRecord(RepairStatus.REPAIRING, TECHNICIAN);
 
-        RepairRecordResult result = service.completeRepair(REPAIR_ID,
-                new CompleteRepairCommand(UUID.randomUUID(), REPAIR_ID, TECHNICIAN, "Đã thay IC nguồn"));
+        RepairRecordResult result = service.completeRepair(REPAIR_ID, KEY,
+                new CompleteRepairCommand(REPAIR_ID, TECHNICIAN, "Đã thay IC nguồn"));
 
         assertThat(result.getStatus()).isEqualTo(RepairRecordResult.StatusEnum.COMPLETED);
         assertThat(result.getRepairResult()).isEqualTo("Đã thay IC nguồn");
@@ -149,7 +150,7 @@ class RepairRecordServiceTest {
     void onlyTheOwnerDecides() {
         givenRecord(RepairStatus.WAITING_FOR_CUSTOMER_APPROVAL, TECHNICIAN);
 
-        assertError(() -> service.submitDecision(REPAIR_ID, decision(OTHER_CUSTOMER, CustomerDecisionCommand.DecisionEnum.APPROVE)),
+        assertError(() -> service.submitDecision(REPAIR_ID, KEY, decision(OTHER_CUSTOMER, CustomerDecisionCommand.DecisionEnum.APPROVE)),
                 CodeEnum.FORBIDDEN);
     }
 
@@ -157,7 +158,7 @@ class RepairRecordServiceTest {
     void approvalStartsTheRepairOnBehalfOfTheCustomer() {
         givenRecord(RepairStatus.WAITING_FOR_CUSTOMER_APPROVAL, TECHNICIAN);
 
-        RepairRecordResult result = service.submitDecision(REPAIR_ID, decision(CUSTOMER, CustomerDecisionCommand.DecisionEnum.APPROVE));
+        RepairRecordResult result = service.submitDecision(REPAIR_ID, KEY, decision(CUSTOMER, CustomerDecisionCommand.DecisionEnum.APPROVE));
 
         assertThat(result.getStatus()).isEqualTo(RepairRecordResult.StatusEnum.REPAIRING);
         assertThat(savedHistory().getUpdatedBy()).isEqualTo(CUSTOMER);
@@ -167,7 +168,7 @@ class RepairRecordServiceTest {
     void rejectionCancelsTheRecord() {
         givenRecord(RepairStatus.WAITING_FOR_CUSTOMER_APPROVAL, TECHNICIAN);
 
-        RepairRecordResult result = service.submitDecision(REPAIR_ID, decision(CUSTOMER, CustomerDecisionCommand.DecisionEnum.REJECT));
+        RepairRecordResult result = service.submitDecision(REPAIR_ID, KEY, decision(CUSTOMER, CustomerDecisionCommand.DecisionEnum.REJECT));
 
         assertThat(result.getStatus()).isEqualTo(RepairRecordResult.StatusEnum.CANCELLED);
     }
@@ -209,16 +210,16 @@ class RepairRecordServiceTest {
     }
 
     private static UpdateRepairStatusCommand status(long updatedBy, UpdateRepairStatusCommand.StatusEnum status) {
-        return new UpdateRepairStatusCommand(UUID.randomUUID(), REPAIR_ID, updatedBy, status);
+        return new UpdateRepairStatusCommand(REPAIR_ID, updatedBy, status);
     }
 
     private static RecordDiagnosisCommand diagnosis() {
-        return new RecordDiagnosisCommand(UUID.randomUUID(), REPAIR_ID, TECHNICIAN, "Hỏng IC nguồn",
+        return new RecordDiagnosisCommand(REPAIR_ID, TECHNICIAN, "Hỏng IC nguồn",
                 RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("1500000"));
     }
 
     private static CustomerDecisionCommand decision(long customerId, CustomerDecisionCommand.DecisionEnum decision) {
-        return new CustomerDecisionCommand(UUID.randomUUID(), REPAIR_ID, customerId, decision);
+        return new CustomerDecisionCommand(REPAIR_ID, customerId, decision);
     }
 
     private static void assertError(ThrowingCallable call, CodeEnum code) {

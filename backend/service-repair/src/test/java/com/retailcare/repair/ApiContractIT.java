@@ -10,7 +10,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -32,15 +31,15 @@ class ApiContractIT extends IntegrationTest {
 
         for (long repairId : repairIds) {
             assertThat(status(repairId, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING)).isEqualTo(200);
-            assertThat(call(put(records(repairId) + "/diagnosis"), new RecordDiagnosisCommand(UUID.randomUUID(), repairId,
+            assertThat(call(put(records(repairId) + "/diagnosis"), new RecordDiagnosisCommand(repairId,
                     TECHNICIAN, "Hỏng IC nguồn", RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("1500000")))).isEqualTo(200);
         }
         assertThat(decide(approved, CustomerDecisionCommand.DecisionEnum.APPROVE)).isEqualTo(200);
         assertThat(decide(rejected, CustomerDecisionCommand.DecisionEnum.REJECT)).isEqualTo(200);
         assertThat(call(put(records(approved) + "/completion"),
-                new CompleteRepairCommand(UUID.randomUUID(), approved, TECHNICIAN, "Đã thay IC nguồn"))).isEqualTo(200);
+                new CompleteRepairCommand(approved, TECHNICIAN, "Đã thay IC nguồn"))).isEqualTo(200);
         assertThat(call(put(records(rejected) + "/completion"),
-                new CompleteRepairCommand(UUID.randomUUID(), rejected, TECHNICIAN, "Đã thay IC nguồn"))).isEqualTo(409);
+                new CompleteRepairCommand(rejected, TECHNICIAN, "Đã thay IC nguồn"))).isEqualTo(409);
         assertThat(status(approved, UpdateRepairStatusCommand.StatusEnum.RETURNED)).isEqualTo(200);
 
         assertThat(read(BASE + "/service-requests")).isEqualTo(200);
@@ -67,12 +66,12 @@ class ApiContractIT extends IntegrationTest {
 
     private int status(long repairId, UpdateRepairStatusCommand.StatusEnum status) throws Exception {
         return call(patch(records(repairId) + "/status"),
-                new UpdateRepairStatusCommand(UUID.randomUUID(), repairId, TECHNICIAN, status));
+                new UpdateRepairStatusCommand(repairId, TECHNICIAN, status));
     }
 
     private int decide(long repairId, CustomerDecisionCommand.DecisionEnum decision) throws Exception {
         return call(post(records(repairId) + "/decision"),
-                new CustomerDecisionCommand(UUID.randomUUID(), repairId, CUSTOMER, decision));
+                new CustomerDecisionCommand(repairId, CUSTOMER, decision));
     }
 
     private int call(MockHttpServletRequestBuilder request, Object body) throws Exception {

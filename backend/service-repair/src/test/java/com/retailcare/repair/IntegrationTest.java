@@ -64,20 +64,29 @@ public abstract class IntegrationTest {
                 + "repair_service_idempotency_keys RESTART IDENTITY CASCADE");
     }
 
-    /** Unset optional fields are left out of the body, as the contract has no null for them (e.g. note). */
-    protected MvcResult send(MockHttpServletRequestBuilder request, Object body) throws Exception {
+    /**
+     * A write request: the key goes in the Idempotency-Key header, and unset optional fields are left out of the
+     * body, as the contract has no null for them (e.g. note).
+     */
+    protected MvcResult send(MockHttpServletRequestBuilder request, UUID idempotencyKey, Object body) throws Exception {
         String content = json.copy().setSerializationInclusion(JsonInclude.Include.NON_NULL).writeValueAsString(body);
-        return mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(content)).andReturn();
+        return mvc.perform(request.header("Idempotency-Key", idempotencyKey)
+                .contentType(MediaType.APPLICATION_JSON).content(content)).andReturn();
     }
 
-    protected static CreateServiceRequestCommand createCommand(UUID key, int items) {
+    /** A write request with a fresh Idempotency-Key. */
+    protected MvcResult send(MockHttpServletRequestBuilder request, Object body) throws Exception {
+        return send(request, UUID.randomUUID(), body);
+    }
+
+    protected static CreateServiceRequestCommand createCommand(int items) {
         List<CreateServiceRequestItemCommand> devices = LongStream.range(0, items)
                 .mapToObj(i -> new CreateServiceRequestItemCommand(1503L + i, "Vỏ trầy")).toList();
-        return new CreateServiceRequestCommand(key, TECHNICIAN, CUSTOMER, "Máy không lên nguồn", devices);
+        return new CreateServiceRequestCommand(TECHNICIAN, CUSTOMER, "Máy không lên nguồn", devices);
     }
 
     protected ServiceRequestResult createRequest(int items) throws Exception {
-        MvcResult result = send(post(BASE + "/service-requests"), createCommand(UUID.randomUUID(), items));
+        MvcResult result = send(post(BASE + "/service-requests"), createCommand(items));
         return json.readValue(result.getResponse().getContentAsString(), ServiceRequestResult.class);
     }
 

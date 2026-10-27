@@ -49,7 +49,7 @@ class ServiceRequestServiceTest {
                 .thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(5).get());
         when(repository.save(any())).thenAnswer(returnsFirstArg());
 
-        ServiceRequestResult result = service.create(new CreateServiceRequestCommand(UUID.randomUUID(), 7L, CUSTOMER,
+        ServiceRequestResult result = service.create(UUID.randomUUID(), new CreateServiceRequestCommand(7L, CUSTOMER,
                 "Máy không lên nguồn", List.of(new CreateServiceRequestItemCommand(1503L, "Vỏ trầy"),
                 new CreateServiceRequestItemCommand(1504L, "Màn hình nứt"))));
 

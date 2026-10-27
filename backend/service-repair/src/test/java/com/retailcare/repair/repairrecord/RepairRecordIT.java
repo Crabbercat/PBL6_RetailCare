@@ -5,7 +5,6 @@ import com.retailcare.repair.api.model.UpdateRepairStatusCommand;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -38,7 +37,7 @@ class RepairRecordIT extends IntegrationTest {
     }
 
     private int takeJob(long repairId) throws Exception {
-        return send(patch(BASE + "/repair-records/" + repairId + "/status"), new UpdateRepairStatusCommand(UUID.randomUUID(),
+        return send(patch(BASE + "/repair-records/" + repairId + "/status"), new UpdateRepairStatusCommand(
                 repairId, TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING)).getResponse().getStatus();
     }
 }

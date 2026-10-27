@@ -41,8 +41,8 @@ public class RepairRecordService {
 
     /** UC-04: RECEIVED -> DIAGNOSING (takes the job), DIAGNOSING / REPAIRING -> UNREPAIRABLE, ... -> RETURNED. */
     @Transactional
-    public RepairRecordResult updateStatus(Long repairId, UpdateRepairStatusCommand command) {
-        return execute(repairId, command.getRepairId(), command.getIdempotencyKey(), command.getUpdatedBy(), command, () -> {
+    public RepairRecordResult updateStatus(Long repairId, UUID idempotencyKey, UpdateRepairStatusCommand command) {
+        return execute(repairId, command.getRepairId(), idempotencyKey, command.getUpdatedBy(), command, () -> {
             RepairStatus to = RepairStatus.valueOf(command.getStatus().name());
             if (to == RepairStatus.UNREPAIRABLE && !StringUtils.hasText(command.getNote())) {
                 throw ApiException.validation("note là bắt buộc khi chuyển sang UNREPAIRABLE", "note");
@@ -62,8 +62,8 @@ public class RepairRecordService {
 
     /** UC-03: DIAGNOSING -> WAITING_FOR_CUSTOMER_APPROVAL with diagnosis, type and cost. */
     @Transactional
-    public RepairRecordResult recordDiagnosis(Long repairId, RecordDiagnosisCommand command) {
-        return execute(repairId, command.getRepairId(), command.getIdempotencyKey(), command.getUpdatedBy(), command, () -> {
+    public RepairRecordResult recordDiagnosis(Long repairId, UUID idempotencyKey, RecordDiagnosisCommand command) {
+        return execute(repairId, command.getRepairId(), idempotencyKey, command.getUpdatedBy(), command, () -> {
             RepairRecord record = lock(repairId);
             requireTechnician(record, command.getUpdatedBy());
             return transition(record, RepairStatus.WAITING_FOR_CUSTOMER_APPROVAL, command.getUpdatedBy(), null, r -> {
@@ -76,8 +76,8 @@ public class RepairRecordService {
 
     /** UC-05: REPAIRING -> COMPLETED with the repair result. */
     @Transactional
-    public RepairRecordResult completeRepair(Long repairId, CompleteRepairCommand command) {
-        return execute(repairId, command.getRepairId(), command.getIdempotencyKey(), command.getUpdatedBy(), command, () -> {
+    public RepairRecordResult completeRepair(Long repairId, UUID idempotencyKey, CompleteRepairCommand command) {
+        return execute(repairId, command.getRepairId(), idempotencyKey, command.getUpdatedBy(), command, () -> {
             RepairRecord record = lock(repairId);
             requireTechnician(record, command.getUpdatedBy());
             return transition(record, RepairStatus.COMPLETED, command.getUpdatedBy(), null, r -> {
@@ -89,8 +89,8 @@ public class RepairRecordService {
 
     /** UC-09: WAITING_FOR_CUSTOMER_APPROVAL -> REPAIRING (APPROVE) or CANCELLED (REJECT), by the owning customer. */
     @Transactional
-    public RepairRecordResult submitDecision(Long repairId, CustomerDecisionCommand command) {
-        return execute(repairId, command.getRepairId(), command.getIdempotencyKey(), command.getCustomerId(), command, () -> {
+    public RepairRecordResult submitDecision(Long repairId, UUID idempotencyKey, CustomerDecisionCommand command) {
+        return execute(repairId, command.getRepairId(), idempotencyKey, command.getCustomerId(), command, () -> {
             RepairStatus to = command.getDecision() == CustomerDecisionCommand.DecisionEnum.APPROVE
                     ? RepairStatus.REPAIRING : RepairStatus.CANCELLED;
             RepairRecord record = lock(repairId);

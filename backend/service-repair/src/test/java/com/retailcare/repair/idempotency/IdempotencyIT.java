@@ -26,10 +26,10 @@ class IdempotencyIT extends IntegrationTest {
 
     @Test
     void repeatReturnsTheFirstResponseAndWritesNothing() throws Exception {
-        CreateServiceRequestCommand command = createCommand(UUID.randomUUID(), 1);
+        UUID key = UUID.randomUUID();
 
-        MockHttpServletResponse first = send(post(BASE + "/service-requests"), command).getResponse();
-        MockHttpServletResponse repeat = send(post(BASE + "/service-requests"), command).getResponse();
+        MockHttpServletResponse first = send(post(BASE + "/service-requests"), key, createCommand(1)).getResponse();
+        MockHttpServletResponse repeat = send(post(BASE + "/service-requests"), key, createCommand(1)).getResponse();
 
         assertThat(repeat.getStatus()).isEqualTo(201).isEqualTo(first.getStatus());
         assertThat(repeat.getContentAsString()).isEqualTo(first.getContentAsString());
@@ -39,10 +39,10 @@ class IdempotencyIT extends IntegrationTest {
 
     @Test
     void sameKeyWithOtherContentIsRejected() throws Exception {
-        CreateServiceRequestCommand command = createCommand(UUID.randomUUID(), 1);
-        send(post(BASE + "/service-requests"), command);
+        UUID key = UUID.randomUUID();
+        send(post(BASE + "/service-requests"), key, createCommand(1));
 
-        MvcResult result = send(post(BASE + "/service-requests"), command.description("Mô tả khác"));
+        MvcResult result = send(post(BASE + "/service-requests"), key, createCommand(1).description("Mô tả khác"));
 
         assertThat(result.getResponse().getStatus()).isEqualTo(422);
         assertThat(result.getResponse().getContentAsString()).contains("IDEMPOTENCY_KEY_MISMATCH");
@@ -52,9 +52,9 @@ class IdempotencyIT extends IntegrationTest {
     @Test
     void keyIsScopedToTheUser() throws Exception {
         UUID key = UUID.randomUUID();
-        send(post(BASE + "/service-requests"), createCommand(key, 1));
+        send(post(BASE + "/service-requests"), key, createCommand(1));
 
-        MvcResult otherUser = send(post(BASE + "/service-requests"), createCommand(key, 1).createdBy(8L));
+        MvcResult otherUser = send(post(BASE + "/service-requests"), key, createCommand(1).createdBy(8L));
 
         assertThat(otherUser.getResponse().getStatus()).isEqualTo(201);
         assertThat(count("service_requests")).isEqualTo(2);
@@ -63,25 +63,29 @@ class IdempotencyIT extends IntegrationTest {
     @Test
     void failedCommandDoesNotKeepTheKeySoTheClientCanRetry() throws Exception {
         long repairId = createRequest(1).getItems().getFirst().getRepairId();
-        RecordDiagnosisCommand diagnosis = new RecordDiagnosisCommand(UUID.randomUUID(), repairId, TECHNICIAN,
-                "Hỏng IC nguồn", RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("1500000"));
+        UUID key = UUID.randomUUID();
+        RecordDiagnosisCommand diagnosis = new RecordDiagnosisCommand(repairId, TECHNICIAN, "Hỏng IC nguồn",
+                RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("1500000"));
 
         // No technician has taken the record yet: the diagnosis is rejected (403) and its key rolled back
-        assertThat(send(put(BASE + "/repair-records/" + repairId + "/diagnosis"), diagnosis).getResponse().getStatus()).isEqualTo(403);
+        assertThat(send(put(BASE + "/repair-records/" + repairId + "/diagnosis"), key, diagnosis).getResponse().getStatus())
+                .isEqualTo(403);
         assertThat(count("repair_service_idempotency_keys")).isEqualTo(1); // only the key of the create
 
-        send(patch(BASE + "/repair-records/" + repairId + "/status"), new UpdateRepairStatusCommand(UUID.randomUUID(),
-                repairId, TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING));
-        assertThat(send(put(BASE + "/repair-records/" + repairId + "/diagnosis"), diagnosis).getResponse().getStatus()).isEqualTo(200);
+        send(patch(BASE + "/repair-records/" + repairId + "/status"),
+                new UpdateRepairStatusCommand(repairId, TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING));
+        assertThat(send(put(BASE + "/repair-records/" + repairId + "/diagnosis"), key, diagnosis).getResponse().getStatus())
+                .isEqualTo(200);
     }
 
     @Test
     void concurrentRepeatsRunOnce() throws Exception {
-        CreateServiceRequestCommand command = createCommand(UUID.randomUUID(), 1);
+        UUID key = UUID.randomUUID();
+        CreateServiceRequestCommand command = createCommand(1);
 
         List<MockHttpServletResponse> responses = concurrently(List.of(
-                () -> send(post(BASE + "/service-requests"), command).getResponse(),
-                () -> send(post(BASE + "/service-requests"), command).getResponse()));
+                () -> send(post(BASE + "/service-requests"), key, command).getResponse(),
+                () -> send(post(BASE + "/service-requests"), key, command).getResponse()));
 
         assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsOnly(201);
         assertThat(responses.get(0).getContentAsString()).isEqualTo(responses.get(1).getContentAsString());

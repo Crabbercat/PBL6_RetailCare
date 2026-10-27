@@ -32,6 +32,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class WebLayerTest {
 
     private static final String BASE = "/api/repair-service/v1";
+    private static final String CREATE_BODY = """
+            {"created_by": 7, "customer_id": 42, "description": "Máy không lên nguồn",
+             "items": [{"variant_id": 1503, "condition": "Vỏ trầy"}]}""";
 
     @Autowired
     private MockMvc mvc;
@@ -42,11 +45,9 @@ class WebLayerTest {
 
     @Test
     void createReturns201WithLocation() throws Exception {
-        when(serviceRequests.create(any())).thenReturn(new ServiceRequestResult().requestId(1001L));
+        when(serviceRequests.create(any(), any())).thenReturn(new ServiceRequestResult().requestId(1001L));
 
-        send(post(BASE + "/service-requests"), """
-                {"idempotency_key": "3f6c2a4e-8b1d-4c7e-9a0f-2d5b6e7c8a91", "created_by": 7, "customer_id": 42,
-                 "description": "Máy không lên nguồn", "items": [{"variant_id": 1503, "condition": "Vỏ trầy"}]}""")
+        send(post(BASE + "/service-requests"), CREATE_BODY)
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", BASE + "/service-requests/1001"))
                 .andExpect(jsonPath("$.request_id").value(1001));
@@ -65,16 +66,24 @@ class WebLayerTest {
     @Test
     void missingFieldsAre422WithTheirJsonNames() throws Exception {
         send(post(BASE + "/service-requests"), """
-                {"created_by": 7, "customer_id": 42, "description": "Máy không lên nguồn", "items": [{"condition": "Vỏ trầy"}]}""")
+                {"created_by": 7, "customer_id": 42, "items": [{"condition": "Vỏ trầy"}]}""")
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.details", containsInAnyOrder("idempotency_key", "items[0].variant_id")));
+                .andExpect(jsonPath("$.details", containsInAnyOrder("description", "items[0].variant_id")));
+    }
+
+    @Test
+    void missingIdempotencyKeyIs422() throws Exception {
+        mvc.perform(post(BASE + "/service-requests").contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.details[0]").value("Idempotency-Key"));
     }
 
     @Test
     void unknownEnumValueIs422() throws Exception {
         send(patch(BASE + "/repair-records/9001/status"), """
-                {"idempotency_key": "7b1e9d20-4c3a-4f8e-b6d2-1a9c0e5f7d33", "repair_id": 9001, "updated_by": 7, "status": "REPAIRING"}""")
+                {"repair_id": 9001, "updated_by": 7, "status": "REPAIRING"}""")
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.details[0]").value("status"));
@@ -91,7 +100,8 @@ class WebLayerTest {
     void nonNumericIdIs422() throws Exception {
         mvc.perform(get(BASE + "/repair-records/abc"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.details[0]").value("repair_id"));
     }
 
     @Test
@@ -122,6 +132,7 @@ class WebLayerTest {
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, String body) throws Exception {
-        return mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body));
+        return mvc.perform(request.header("Idempotency-Key", "3f6c2a4e-8b1d-4c7e-9a0f-2d5b6e7c8a91")
+                .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 }

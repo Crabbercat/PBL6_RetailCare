@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -22,8 +23,8 @@ public class ServiceRequestService {
 
     /** UC-01 (DetailedSpecification 5.6): one repair record in status RECEIVED per item. */
     @Transactional
-    public ServiceRequestResult create(CreateServiceRequestCommand command) {
-        return idempotency.execute(command.getIdempotencyKey(), command.getCreatedBy(), command,
+    public ServiceRequestResult create(UUID idempotencyKey, CreateServiceRequestCommand command) {
+        return idempotency.execute(idempotencyKey, command.getCreatedBy(), command,
                 HttpStatus.CREATED, ServiceRequestResult.class, () -> {
                     ServiceRequest request = new ServiceRequest(command.getCustomerId(), command.getCreatedBy(), command.getDescription());
                     command.getItems().forEach(item -> request.addItem(item.getVariantId(), item.getCondition()));

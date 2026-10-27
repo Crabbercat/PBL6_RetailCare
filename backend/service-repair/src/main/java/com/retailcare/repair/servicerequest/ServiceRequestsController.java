@@ -10,6 +10,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
 import java.util.List;
+import java.util.UUID;
 
 /** Mappings, validation and documentation come from ServiceRequestsApi (generated from openapi-v1.yaml). */
 @RestController
@@ -19,8 +20,8 @@ public class ServiceRequestsController implements ServiceRequestsApi {
     private final ServiceRequestService service;
 
     @Override
-    public ResponseEntity<ServiceRequestResult> createServiceRequest(CreateServiceRequestCommand command) {
-        ServiceRequestResult result = service.create(command);
+    public ResponseEntity<ServiceRequestResult> createServiceRequest(UUID idempotencyKey, CreateServiceRequestCommand command) {
+        ServiceRequestResult result = service.create(idempotencyKey, command);
         // Path only: the internal host means nothing to clients, the Orchestrator exposes it under its own host.
         String location = ServletUriComponentsBuilder.fromCurrentRequestUri()
                 .path("/{requestId}").buildAndExpand(result.getRequestId()).getPath();

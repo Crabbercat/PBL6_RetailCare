@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.UUID;
 
 /** Mappings, validation and documentation come from RepairRecordsApi (generated from openapi-v1.yaml). */
 @RestController
@@ -22,23 +23,27 @@ public class RepairRecordsController implements RepairRecordsApi {
     private final RepairRecordService service;
 
     @Override
-    public ResponseEntity<RepairRecordResult> updateRepairStatus(Long repairId, UpdateRepairStatusCommand command) {
-        return ResponseEntity.ok(service.updateStatus(repairId, command));
+    public ResponseEntity<RepairRecordResult> updateRepairStatus(Long repairId, UUID idempotencyKey,
+                                                                 UpdateRepairStatusCommand command) {
+        return ResponseEntity.ok(service.updateStatus(repairId, idempotencyKey, command));
     }
 
     @Override
-    public ResponseEntity<RepairRecordResult> recordDiagnosis(Long repairId, RecordDiagnosisCommand command) {
-        return ResponseEntity.ok(service.recordDiagnosis(repairId, command));
+    public ResponseEntity<RepairRecordResult> recordDiagnosis(Long repairId, UUID idempotencyKey,
+                                                              RecordDiagnosisCommand command) {
+        return ResponseEntity.ok(service.recordDiagnosis(repairId, idempotencyKey, command));
     }
 
     @Override
-    public ResponseEntity<RepairRecordResult> completeRepair(Long repairId, CompleteRepairCommand command) {
-        return ResponseEntity.ok(service.completeRepair(repairId, command));
+    public ResponseEntity<RepairRecordResult> completeRepair(Long repairId, UUID idempotencyKey,
+                                                             CompleteRepairCommand command) {
+        return ResponseEntity.ok(service.completeRepair(repairId, idempotencyKey, command));
     }
 
     @Override
-    public ResponseEntity<RepairRecordResult> submitCustomerDecision(Long repairId, CustomerDecisionCommand command) {
-        return ResponseEntity.ok(service.submitDecision(repairId, command));
+    public ResponseEntity<RepairRecordResult> submitCustomerDecision(Long repairId, UUID idempotencyKey,
+                                                                     CustomerDecisionCommand command) {
+        return ResponseEntity.ok(service.submitDecision(repairId, idempotencyKey, command));
     }
 
     @Override

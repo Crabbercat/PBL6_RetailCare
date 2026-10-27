@@ -9,8 +9,10 @@
   (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`).
 - **Dependencies:** add a Maven dependency only in the change that first needs it. If the build compiles and runs,
   nothing is missing; `mvn dependency:analyze` warnings about libraries pulled in by Spring Boot starters are expected.
-- **Source of truth:** `docs/services/repair-service/DetailedSpecification.docx`. Exception: the idempotency table
-  is `repair_service_idempotency_keys` (the spec still says `idempotency_keys`).
+- **Source of truth:** `docs/services/repair-service/DetailedSpecification.docx`. Exceptions:
+  - the idempotency table is `repair_service_idempotency_keys` (the spec still says `idempotency_keys`);
+  - write requests carry the key in the `Idempotency-Key` header (issue #16), not in an `idempotency_key` field of
+    the Command (spec 6.4).
 
 ## API contract
 
@@ -18,7 +20,8 @@
   are the *Commands* Orchestrator sends to Repair, responses are the *Results*.
 - Every body/response is a `$ref` to one file in `components/schemas/payloads/` (Commands) or
   `components/schemas/results/` (Results). File names must be unique across both folders: they become the generated
-  class names. Per-endpoint JSON examples stay inline in `openapi-v1.yaml`.
+  class names. Shared parameters are files in `components/parameters/` (e.g. `IdempotencyKey.yaml`, used by every
+  write operation). Per-endpoint JSON examples stay inline in `openapi-v1.yaml`.
 - Keep `src/test/resources/postman/collection-v1.json` in sync with the contract. Together with the generated
   interfaces it is the contract check of the real service (every response is validated against its schema).
 - Generated code: `com.retailcare.repair.api` (interfaces, base path `/api/repair-service/v1` from `servers.url`)
@@ -87,7 +90,7 @@
   repair tables emptied before each test). Only for behaviour a real PostgreSQL shows: transactions, locks,
   idempotency, cascades.
 - API tests: `collection-v1.json` (newman) against the running service.
-- All three run with `scripts/run-tests.*`.
+- All three run with `scripts/run-tests.*`, after a Redocly lint of `openapi-v1.yaml` (errors fail the run).
 
 ## Tests must use the `test` profile
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import {
 	createAdminRecord,
@@ -178,6 +179,7 @@ export default function Admin() {
 					<div><strong>RetailCare</strong><span>Management</span></div>
 				</div>
 				<nav className="admin-nav">
+					<Link className="admin-nav__item" to="/admin/inventory">Catalog &amp; inventory</Link>
 					{ADMIN_GROUPS.map((group) => (
 						<div className="admin-nav__group" key={group.label}>
 							<p className="admin-nav__heading">{group.label}</p>

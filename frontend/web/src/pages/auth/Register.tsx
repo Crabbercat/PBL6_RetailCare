@@ -1,0 +1,11 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { register } from '../../api/identity';
+import { useAuth } from '../../auth/AuthContext';
+
+export default function Register() {
+  const { signIn } = useAuth(); const navigate = useNavigate();
+  const [form, setForm] = useState({ username: '', email: '', password: '', confirmPassword: '' }); const [error, setError] = useState(''); const [saving, setSaving] = useState(false);
+  const submit = async (event: FormEvent) => { event.preventDefault(); setError(''); if (form.password !== form.confirmPassword) { setError('Passwords do not match.'); return; } setSaving(true); try { signIn(await register(form.username, form.email, form.password)); navigate('/'); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to create account'); } finally { setSaving(false); } };
+  return <><div className="auth-switch"><Link to="/auth/login">Sign in</Link><Link to="/auth/register" className="is-active">Create account</Link></div><h2 className="auth-title">Create your account</h2><p className="auth-subtitle">Join RetailCare to manage your purchases and support requests.</p><form className="auth-form" onSubmit={submit}><label className="auth-field">Username<input required minLength={3} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} autoComplete="username" /></label><label className="auth-field">Email<input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="email" /></label><label className="auth-field">Password<input required minLength={8} type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" /></label><label className="auth-field">Confirm password<input required minLength={8} type="password" value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} autoComplete="new-password" /></label>{error && <p className="auth-error" role="alert">{error}</p>}<button className="btn btn--primary auth-submit" disabled={saving}>{saving ? 'Creating account...' : 'Create account'}</button></form><p className="auth-note">By creating an account, you agree to use RetailCare responsibly.</p></>;
+}

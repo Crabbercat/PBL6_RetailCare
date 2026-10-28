@@ -42,6 +42,37 @@ WHERE c.name = 'RetailCare Demo Products'
       WHERE p.name = v.name
   );
 
+-- -----------------------------------------------------
+-- 1b. Product categories and category assignments
+-- -----------------------------------------------------
+
+INSERT INTO categories (name, description)
+SELECT v.name, v.description
+FROM (VALUES
+    ('Laptops', 'Portable computers for work and study'),
+    ('Phones and Tablets', 'Mobile devices and tablets'),
+    ('Computer Accessories', 'Keyboards, mice and USB accessories'),
+    ('Networking', 'Network connectivity equipment')
+) AS v(name, description)
+WHERE NOT EXISTS (SELECT 1 FROM categories c WHERE c.name = v.name);
+
+UPDATE products
+SET category_id = CASE
+    WHEN name IN ('Laptop Pro 14', 'Laptop Air 15')
+        THEN (SELECT category_id FROM categories WHERE name = 'Laptops')
+    WHEN name IN ('Smartphone Max', 'Tablet Mini')
+        THEN (SELECT category_id FROM categories WHERE name = 'Phones and Tablets')
+    WHEN name IN ('Wireless Mouse', 'Mechanical Keyboard', 'USB-C Hub')
+        THEN (SELECT category_id FROM categories WHERE name = 'Computer Accessories')
+    WHEN name = 'Wi-Fi Access Point'
+        THEN (SELECT category_id FROM categories WHERE name = 'Networking')
+    ELSE category_id
+END
+WHERE name IN (
+    'Laptop Pro 14', 'Laptop Air 15', 'Smartphone Max', 'Tablet Mini',
+    'Wireless Mouse', 'Mechanical Keyboard', 'USB-C Hub', 'Wi-Fi Access Point'
+);
+
 INSERT INTO product_variants (
     variant_id,
     product_id,
@@ -108,6 +139,29 @@ SELECT setval(
     pg_get_serial_sequence('product_variants', 'variant_id'),
     GREATEST((SELECT COALESCE(MAX(variant_id), 1) FROM product_variants), 1),
     true
+);
+
+-- -----------------------------------------------------
+-- 1c. Active demo prices used by Home and Shop
+-- -----------------------------------------------------
+
+INSERT INTO product_prices (variant_id, price, start_at, end_at)
+SELECT v.variant_id, v.price, CURRENT_TIMESTAMP - INTERVAL '30 days', NULL
+FROM (VALUES
+    (900001, 24990000.00::NUMERIC),
+    (900002, 32990000.00::NUMERIC),
+    (900003, 18990000.00::NUMERIC),
+    (900004, 8990000.00::NUMERIC),
+    (900005, 450000.00::NUMERIC),
+    (900006, 1690000.00::NUMERIC),
+    (900007, 1290000.00::NUMERIC),
+    (900008, 2490000.00::NUMERIC)
+) AS v(variant_id, price)
+WHERE NOT EXISTS (
+    SELECT 1 FROM product_prices pp
+    WHERE pp.variant_id = v.variant_id
+      AND pp.end_at IS NULL
+      AND pp.start_at <= CURRENT_TIMESTAMP
 );
 
 -- -----------------------------------------------------
@@ -228,6 +282,48 @@ WHERE NOT EXISTS (
     WHERE t.warehouse_id = w.warehouse_id
       AND t.variant_id = pv.variant_id
       AND t.type = 'SEED_OPENING'
+);
+
+-- -----------------------------------------------------
+-- 5. Procurement sample data
+-- -----------------------------------------------------
+
+INSERT INTO suppliers (name, phone, email, address, status)
+SELECT v.name, v.phone, v.email, v.address, 'ACTIVE'
+FROM (VALUES
+    ('NovaTech Distribution', '0909000001', 'sales@novatech.example', 'District 1, Ho Chi Minh City'),
+    ('Orion Devices Vietnam', '0909000002', 'orders@orion.example', 'Hai Chau, Da Nang'),
+    ('Connecta Supplies', '0909000003', 'hello@connecta.example', 'Nha Trang, Khanh Hoa')
+) AS v(name, phone, email, address)
+WHERE NOT EXISTS (SELECT 1 FROM suppliers s WHERE s.email = v.email);
+
+INSERT INTO purchase_orders (supplier_id, created_by, status, total_amount)
+SELECT s.supplier_id, 1, v.status, v.total_amount
+FROM (VALUES
+    ('NovaTech Distribution', 'RECEIVED', 499800000.00::NUMERIC),
+    ('Orion Devices Vietnam', 'APPROVED', 179100000.00::NUMERIC),
+    ('Connecta Supplies', 'DRAFT', 38700000.00::NUMERIC)
+) AS v(supplier_name, status, total_amount)
+JOIN suppliers s ON s.name = v.supplier_name
+WHERE NOT EXISTS (
+    SELECT 1 FROM purchase_orders po
+    WHERE po.supplier_id = s.supplier_id AND po.status = v.status
+);
+
+INSERT INTO purchase_order_items (purchase_order_id, variant_id, quantity, unit_price)
+SELECT po.purchase_order_id, v.variant_id, v.quantity, v.unit_price
+FROM (VALUES
+    ('NovaTech Distribution', 'RECEIVED', 900001, 20000000.00::NUMERIC, 20),
+    ('NovaTech Distribution', 'RECEIVED', 900002, 27000000.00::NUMERIC, 10),
+    ('Orion Devices Vietnam', 'APPROVED', 900003, 15000000.00::NUMERIC, 10),
+    ('Orion Devices Vietnam', 'APPROVED', 900004, 7000000.00::NUMERIC, 9),
+    ('Connecta Supplies', 'DRAFT', 900007, 1100000.00::NUMERIC, 15)
+) AS v(supplier_name, order_status, variant_id, unit_price, quantity)
+JOIN suppliers s ON s.name = v.supplier_name
+JOIN purchase_orders po ON po.supplier_id = s.supplier_id AND po.status = v.order_status
+WHERE NOT EXISTS (
+    SELECT 1 FROM purchase_order_items poi
+    WHERE poi.purchase_order_id = po.purchase_order_id AND poi.variant_id = v.variant_id
 );
 
 COMMIT;

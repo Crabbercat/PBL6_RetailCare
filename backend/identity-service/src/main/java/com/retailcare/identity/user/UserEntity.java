@@ -72,6 +72,10 @@ public class UserEntity {
         return status;
     }
 
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }

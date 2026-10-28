@@ -1,5 +1,5 @@
 import type { Product } from '../components/ProductCard';
-import { inventoryApiUrl } from './baseUrls';
+import { catalogApiUrl, inventoryApiUrl } from './baseUrls';
 
 export type Category = {
 	category_id: number;
@@ -12,6 +12,7 @@ export type CatalogProduct = Omit<Product, 'price'> & {
 	product_id: number;
 	variant_id: number | null;
 	category_id: number | null;
+	category_name: string | null;
 	brand: string | null;
 	description: string | null;
 	status: string | null;
@@ -54,27 +55,32 @@ type InventoryRow = {
 };
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-	const response = await fetch(inventoryApiUrl(path), { signal });
+	const response = await fetch(catalogApiUrl(path), { signal });
 	if (!response.ok) {
-		throw new Error(`Inventory API ${path} failed with status ${response.status}`);
+		throw new Error(`Catalog API ${path} failed with status ${response.status}`);
 	}
 	return response.json() as Promise<T>;
 }
 
 export function getCategories(signal?: AbortSignal) {
-	return getJson<Category[]>('/api/categories', signal);
+	return getJson<Category[]>('/categories', signal);
 }
 
 export async function getProducts(
-	filters: { categoryId?: string } = {},
+	filters: { categoryId?: string; brand?: string } = {},
 	signal?: AbortSignal,
 ): Promise<CatalogProduct[]> {
-	const [products, variants, prices, inventory] = await Promise.all([
-		getJson<CatalogProductRow[]>('/api/products', signal),
-		getJson<VariantRow[]>('/api/product_variants', signal),
-		getJson<PriceRow[]>('/api/product_prices', signal),
-		getJson<InventoryRow[]>('/inventory', signal),
+	const [products, categories, variants, prices, inventory] = await Promise.all([
+		getJson<CatalogProductRow[]>('/products', signal),
+		getJson<Category[]>('/categories', signal),
+		getJson<VariantRow[]>('/product_variants', signal),
+		getJson<PriceRow[]>('/product_prices', signal),
+		fetch(inventoryApiUrl('/inventory'), { signal }).then(async (response) => {
+			if (!response.ok) throw new Error(`Inventory API failed with status ${response.status}`);
+			return response.json() as Promise<InventoryRow[]>;
+		}),
 	]);
+	const categoryNames = new Map(categories.map((category) => [category.category_id, category.name]));
 	const now = Date.now();
 	const eligiblePrices = prices
 		.filter((price) => {
@@ -89,8 +95,10 @@ export async function getProducts(
 		});
 
 	const categoryId = filters.categoryId === undefined ? undefined : Number(filters.categoryId);
+	const brand = filters.brand?.trim().toLocaleLowerCase();
 	return products
-		.filter((product) => categoryId === undefined || product.category_id === categoryId)
+		.filter((product) => (categoryId === undefined || product.category_id === categoryId)
+			&& (!brand || product.brand?.toLocaleLowerCase() === brand))
 		.flatMap<CatalogProduct>((product) => {
 			const productVariants = variants.filter((variant) => variant.product_id === product.product_id);
 			if (productVariants.length === 0) {
@@ -99,6 +107,7 @@ export async function getProducts(
 					product_id: product.product_id,
 					variant_id: null,
 					category_id: product.category_id,
+					category_name: product.category_id === null ? null : categoryNames.get(product.category_id) ?? null,
 					name: product.name,
 					brand: product.brand,
 					description: product.description,
@@ -121,6 +130,7 @@ export async function getProducts(
 					product_id: product.product_id,
 					variant_id: variant.variant_id,
 					category_id: product.category_id,
+					category_name: product.category_id === null ? null : categoryNames.get(product.category_id) ?? null,
 					name: product.name,
 					brand: product.brand,
 					description: product.description,

@@ -46,7 +46,7 @@ services:
     volumes:
       - inventory_postgres_data:/var/lib/postgresql/data
       - ../docs/database/inventory/inventory-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-      - ../docs/database/inventory/inventory-seed.sql:/seed/inventory-seed.sql:ro
+      - ../docs/database/inventory/inventory-seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
@@ -64,7 +64,7 @@ services:
     volumes:
       - sales_postgres_data:/var/lib/postgresql/data
       - ../docs/database/sales-and-warranty/sales-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-      - ../docs/database/sales-and-warranty/sales-seed.sql:/seed/sales-seed.sql:ro
+      - ../docs/database/sales-and-warranty/sales-seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
@@ -144,6 +144,11 @@ services:
     image: retailcare/api-gateway:local
     environment:
       SERVER_PORT: 8083
+      CATALOG_SERVICE_URL: http://inventory-service:8082
+      INVENTORY_SERVICE_URL: http://inventory-service:8082
+      SALES_SERVICE_URL: http://sales-service:8084
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+      REPAIR_SERVICE_URL: http://service-repair:8080
     ports:
       - '${API_GATEWAY_PORT:-8083}:8083'
 

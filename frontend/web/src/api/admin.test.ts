@@ -19,7 +19,7 @@ describe('Admin API', () => {
 
 		const records = await listAdminRecords('customers');
 
-		expect(new URL(fetchMock.mock.calls[0][0] as string).pathname).toBe('/api/customers');
+    expect(new URL(fetchMock.mock.calls[0][0] as string).pathname).toBe('/api/sales/customers');
 		expect(records).toEqual([{
 			customer_id: 7,
 			user_id: 12,
@@ -43,7 +43,7 @@ describe('Admin API', () => {
 
 		const records = await listAdminRecords('orders');
 
-		expect(new URL(fetchMock.mock.calls[0][0] as string).pathname).toBe('/api/orders');
+    expect(new URL(fetchMock.mock.calls[0][0] as string).pathname).toBe('/api/sales/orders');
 		expect(records).toEqual([{
 			order_id: 21,
 			customer_id: 7,

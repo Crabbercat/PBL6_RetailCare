@@ -1,12 +1,38 @@
 # Hướng dẫn chạy RetailCare
 
-Hướng dẫn này dành cho Windows PowerShell. Frontend web có thể chạy độc lập; để các màn hình lấy dữ liệu thật, cần chạy thêm những backend mà màn hình đó sử dụng.
+Tài liệu này mô tả cách chạy đúng theo cấu hình hiện tại của repository trên Windows PowerShell.
 
-## 1. Yêu cầu
+## 1. Kiến trúc chạy local
 
-- Node.js 20 trở lên và npm 10 trở lên
-- Java 21 và Maven 3.9 trở lên nếu chạy backend
-- Docker Desktop nếu cần PostgreSQL qua Docker Compose
+RetailCare hiện có các thành phần chính:
+
+| Thành phần | Cổng host | Ghi chú |
+|---|---:|---|
+| PostgreSQL dùng chung cho Repair | `5432` | Database `retailcare` |
+| Identity PostgreSQL | `5433` | Database `retailcare` |
+| Inventory PostgreSQL | `5434` | Database `inventory` |
+| Sales PostgreSQL | `5435` | Database `sales` |
+| Identity Service | `8081` | Authentication và user |
+| Inventory Service | `8082` | Catalog và inventory |
+| API Gateway | `8083` | Entry point cho frontend |
+| Sales Service | `8084` | Orders và sales |
+| Service Repair | `20052` | Repair và warranty |
+| Nginx scaffold | `8080` | Hiện chỉ trả về text, chưa serve frontend |
+| Frontend Vite | `5173` | Chạy riêng bằng `npm run dev` |
+
+Frontend web không gọi trực tiếp Sales hoặc Inventory. Frontend gọi API Gateway qua:
+
+```text
+http://localhost:8083
+```
+
+Các API được proxy qua những đường dẫn như `/api/catalog`, `/api/inventory`, `/api/sales` và `/api/identity`.
+
+## 2. Yêu cầu cài đặt
+
+- Docker Desktop đang chạy.
+- Node.js 20 trở lên và npm 10 trở lên.
+- Java 21 và Maven 3.9 trở lên chỉ cần khi chạy backend bằng Maven thay vì Docker.
 
 Kiểm tra Node.js và npm:
 
@@ -15,93 +41,145 @@ node --version
 npm --version
 ```
 
-## 2. Chạy giao diện web
+Kiểm tra Docker:
 
-Mở PowerShell tại thư mục gốc dự án:
+```powershell
+docker --version
+docker compose version
+```
+
+## 3. Chạy toàn bộ backend bằng Docker
+
+Mở PowerShell tại thư mục gốc repository:
 
 ```powershell
 cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare"
-cd frontend\web
+docker compose -f infrastructure\docker-compose.yml up --build -d
+```
+
+Kiểm tra trạng thái các container:
+
+```powershell
+docker compose -f infrastructure\docker-compose.yml ps
+```
+
+Xem log của một service:
+
+```powershell
+docker compose -f infrastructure\docker-compose.yml logs -f inventory-service
+docker compose -f infrastructure\docker-compose.yml logs -f api-gateway
+```
+
+Compose hiện tự khởi tạo schema và seed cho các database riêng khi volume PostgreSQL được tạo lần đầu:
+
+- `identity-db`: `docs/database/Identity & notification/identity-service-schema.sql` và seed.
+- `inventory-db`: `docs/database/inventory/inventory-schema.sql` và seed.
+- `sales-db`: `docs/database/sales-and-warranty/sales-schema.sql` được chạy tự động. File `sales-seed.sql` chỉ được mount vào container tại `/seed/sales-seed.sql`, không tự động chạy.
+- `postgres`: database dùng chung cho Service Repair; Flyway của Service Repair tạo migration repair khi service khởi động.
+
+Không cần chạy `docker cp`, `psql` hoặc `npm run db:init` khi dùng toàn bộ stack Docker.
+
+> Các file SQL trong thư mục `docker-entrypoint-initdb.d` chỉ chạy khi database volume còn mới. Nếu volume đã tồn tại, Docker sẽ giữ dữ liệu hiện tại và không tự chạy lại schema/seed.
+
+> Không dùng `docker compose down -v` nếu cần giữ dữ liệu product, user, order hoặc inventory. Lệnh này xóa các database volume.
+
+## 4. Chạy frontend web
+
+Mở PowerShell khác:
+
+```powershell
+cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare\frontend\web"
 npm install
 ```
 
-Nếu chưa có file `.env`, tạo từ mẫu:
+Nếu chưa có file `.env`, tạo từ file mẫu:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Sau đó chạy máy chủ phát triển:
+Frontend cần cấu hình Gateway:
 
-```powershell
-npm run dev
+```dotenv
+VITE_API_GATEWAY_URL=http://localhost:8083
 ```
 
-Mở địa chỉ được Vite in ra trong terminal (thường là `http://localhost:5173`). Giữ terminal mở trong lúc sử dụng. Nhấn `Ctrl+C` để dừng.
+Khởi động Vite:
 
-Kiểm tra TypeScript và bản build production:
+```powershell
+npm run dev -- --host 127.0.0.1
+```
+
+Mở địa chỉ Vite in ra trong terminal, thường là:
+
+```text
+http://127.0.0.1:5173/shop
+```
+
+Giữ terminal Vite mở trong lúc sử dụng. Nhấn `Ctrl+C` để dừng frontend.
+
+Kiểm tra TypeScript và build production:
 
 ```powershell
 npm run build
 ```
 
-## 3. Kết nối backend khi phát triển
-
-Frontend hiện gọi thẳng từ trình duyệt đến backend; chưa sử dụng API Gateway hay proxy của Vite. Mặc định:
-
-- Sales: `http://localhost:8080`
-- Inventory: `http://localhost:8082`
-
-Đặt origin backend trong `frontend\web\.env` nếu chúng chạy ở host/cổng khác:
-
-```dotenv
-VITE_SALES_API_URL=http://localhost:8080
-VITE_INVENTORY_API_URL=http://localhost:8082
-```
-
-Sau khi thay đổi `.env`, khởi động lại `npm run dev`. Backend cho phép CORS từ origin localhost để thử nghiệm local. Nếu backend chưa chạy, giao diện vẫn có thể mở nhưng các chức năng cần API sẽ không tải được dữ liệu thật.
-
-## 4. Chuẩn bị công cụ backend
-
-Cài Java 21 và Apache Maven 3.9 trở lên. Kiểm tra trong PowerShell:
+Chạy test frontend:
 
 ```powershell
-java --version
-mvn --version
+npm test
 ```
 
-Nếu `mvn` chưa được nhận diện và máy có `winget`, cài Maven bằng:
+## 5. Kiểm tra các endpoint chính
+
+Sau khi Docker Compose đã chạy, có thể kiểm tra:
 
 ```powershell
-winget install --id Apache.Maven -e
+Invoke-WebRequest http://localhost:8082/api/tables
+Invoke-WebRequest http://localhost:8083/api/catalog/products
+Invoke-WebRequest http://localhost:8083/api/catalog/product_variants
+Invoke-WebRequest http://localhost:8083/api/catalog/product_prices
+Invoke-WebRequest http://localhost:8083/api/inventory/inventory
 ```
 
-Mở PowerShell mới rồi kiểm tra lại `mvn --version`. Nếu không dùng `winget`, cài Apache Maven và thêm thư mục `bin` của Maven vào `PATH`. Repository hiện không có Maven Wrapper (`mvnw`).
+Swagger UI của Inventory:
 
-## 5. PostgreSQL và schema trong Docker
+```text
+http://localhost:8082/swagger-ui/index.html
+```
 
-Các file trong `docs\database` là **schema SQL** (các bảng), không phải các database PostgreSQL riêng. Dùng một database `retailcare` do Compose tạo sẵn, rồi nạp các schema dịch vụ vào database đó. Đây cũng là database mặc định của Identity và Service Repair.
+OpenAPI của các service có thể xem tại endpoint `/v3/api-docs` tương ứng nếu service đó expose Springdoc.
 
-Khởi động riêng PostgreSQL (không khởi động Nginx vì cổng `8080` sẽ xung đột với Sales):
+## 6. Chạy backend thủ công bằng Maven
+
+Chỉ dùng phần này khi không muốn chạy các service backend bằng Docker. Có thể vẫn dùng container `postgres` dùng chung:
 
 ```powershell
 cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare"
-docker compose -f infrastructure\docker-compose.yml up -d
-docker compose -f infrastructure\docker-compose.yml ps
-$pg = docker compose -f infrastructure\docker-compose.yml ps -q
+docker compose -f infrastructure\docker-compose.yml up -d postgres
 ```
 
-Compose tạo database `retailcare`, user `retailcare`, mật khẩu phát triển local `retailcare`, và publish PostgreSQL trên cổng `5432`. Nạp schema Identity và Inventory từ các file hiện hành:
+### 6.1. Chuẩn bị database dùng chung
+
+Trong chế độ Maven thủ công, Identity, Inventory và Sales có thể dùng database `retailcare` trên PostgreSQL host port `5432`. Cần nạp đúng schema một lần vào database đó.
+
+Lấy container PostgreSQL:
+
+```powershell
+$pg = docker compose -f infrastructure\docker-compose.yml ps -q postgres
+```
+
+Nạp schema Identity và Inventory:
 
 ```powershell
 docker cp "docs\database\Identity & notification\identity-service-schema.sql" "${pg}:/tmp/identity-service-schema.sql"
 docker exec $pg psql -v ON_ERROR_STOP=1 -U retailcare -d retailcare -f /tmp/identity-service-schema.sql
 
-docker cp "docs\database\inventory\inventoryschema.sql" "${pg}:/tmp/inventoryschema.sql"
-docker exec $pg psql -v ON_ERROR_STOP=1 -U retailcare -d retailcare -f /tmp/inventoryschema.sql
+docker cp "docs\database\inventory\inventory-schema.sql" "${pg}:/tmp/inventory-schema.sql"
+docker exec $pg psql -v ON_ERROR_STOP=1 -U retailcare -d retailcare -f /tmp/inventory-schema.sql
 ```
 
-Tạo schema Sales bằng initializer của dự án (cần đã chạy `npm install` trong `frontend\web`):
+Khởi tạo các bảng Sales bằng initializer:
 
 ```powershell
 cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare\frontend\web"
@@ -113,92 +191,107 @@ $env:PGPASSWORD = "retailcare"
 npm run db:init
 ```
 
-`sales-schema.sql` có thể nạp trong cùng database vì nó tạo các bảng Sales riêng. Initializer xác minh và tạo bảng còn thiếu, không xóa dữ liệu hiện có. Schema Identity và Inventory dùng `CREATE TABLE` thông thường; chỉ nạp một lần vào database mới, không chạy lại trên các bảng đã tồn tại.
+Không chạy `docs\database\merge_database.sql` cùng với các schema riêng ở trên vì file đó chứa các bảng có thể trùng tên.
 
-`docs\database\merge_database.sql` là schema tổng hợp cũ, có nhiều bảng trùng tên với các schema dịch vụ. **Không chạy file này cùng với các schema Identity, Inventory, Sales ở trên.** File `identity-service-seed.sql` là dữ liệu mẫu tùy chọn, chứa thông tin/hash minh họa; không nạp nếu chưa xác nhận môi trường và dữ liệu mẫu phù hợp.
+### 6.2. Identity Service
 
-Dừng PostgreSQL khi không dùng:
-
-```powershell
-docker compose -f infrastructure\docker-compose.yml stop postgres
-```
-
-> Volume Docker giữ lại dữ liệu sau khi dừng container. Không xóa volume nếu cần giữ database.
-
-## 6. Chạy Sales và Inventory cho giao diện web
-
-Mỗi service chạy trong một terminal PowerShell riêng và để terminal mở. Các lệnh bên dưới kết nối đến database Compose `retailcare`.
-
-### Sales (cổng 8080)
+Mở PowerShell riêng:
 
 ```powershell
-cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare\backend\sales-service"
+cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare\backend\identity-service"
+$env:SERVER_PORT = "8081"
 $env:DB_URL = "jdbc:postgresql://localhost:5432/retailcare"
 $env:DB_USERNAME = "retailcare"
 $env:DB_PASSWORD = "retailcare"
 mvn spring-boot:run
 ```
 
-Sales đặt `ddl-auto=validate`, nên phải chạy `npm run db:init` ở mục 5 trước khi khởi động service.
-
-### Inventory (cổng 8082)
-
-Đặt datasource từ biến môi trường để ghi đè cấu hình mặc định (hiện mặc định trỏ đến database `Inventory` và user `postgres`):
+### 6.3. Inventory Service
 
 ```powershell
 cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare\backend\inventory-service"
+$env:SERVER_PORT = "8082"
+$env:DB_URL = "jdbc:postgresql://localhost:5432/retailcare"
+$env:DB_USERNAME = "retailcare"
+$env:DB_PASSWORD = "retailcare"
+mvn spring-boot:run
+```
+
+### 6.4. Sales Service
+
+```powershell
+cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare\backend\sales-service"
+$env:SERVER_PORT = "8084"
+$env:DB_URL = "jdbc:postgresql://localhost:5432/retailcare"
+$env:DB_USERNAME = "retailcare"
+$env:DB_PASSWORD = "retailcare"
+mvn spring-boot:run
+```
+
+### 6.5. API Gateway
+
+Khởi động Gateway sau khi các service phụ thuộc đã chạy:
+
+```powershell
+cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare\backend\api-gateway"
+$env:SERVER_PORT = "8083"
+$env:CATALOG_SERVICE_URL = "http://localhost:8082"
+$env:INVENTORY_SERVICE_URL = "http://localhost:8082"
+$env:SALES_SERVICE_URL = "http://localhost:8084"
+$env:IDENTITY_SERVICE_URL = "http://localhost:8081"
+$env:REPAIR_SERVICE_URL = "http://localhost:20052"
+mvn spring-boot:run
+```
+
+### 6.6. Service Repair
+
+Service Repair dùng database PostgreSQL chung `retailcare` và Flyway migration riêng:
+
+```powershell
+cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare\backend\service-repair"
+$env:SERVER_PORT = "20052"
 $env:SPRING_DATASOURCE_URL = "jdbc:postgresql://localhost:5432/retailcare"
 $env:SPRING_DATASOURCE_USERNAME = "retailcare"
 $env:SPRING_DATASOURCE_PASSWORD = "retailcare"
 mvn spring-boot:run
 ```
 
-Inventory dùng `ddl-auto: none`; phải nạp `docs\database\inventory\inventoryschema.sql` vào database `retailcare` theo mục 5 trước khi sử dụng API.
+Không dùng port `8083` cho Service Repair khi API Gateway cũng chạy ở `8083`.
 
-### Chạy web cùng backend
+## 7. Dừng hệ thống
 
-Khi Sales và Inventory đã chạy, khởi động frontend theo mục 2. Trình duyệt gọi trực tiếp Sales `localhost:8080` và Inventory `localhost:8082`. Nếu dùng host/cổng khác, cập nhật `VITE_SALES_API_URL` và `VITE_INVENTORY_API_URL` trong `.env`, rồi khởi động lại Vite.
+Dừng toàn bộ Docker stack nhưng giữ nguyên volume và dữ liệu:
 
-## 7. Các backend còn lại
+```powershell
+docker compose -f infrastructure\docker-compose.yml down
+```
 
-Các service là ứng dụng Spring Boot riêng, không phải một Maven multi-module ở thư mục gốc. Chạy từng service trong terminal riêng sau khi cấu hình database:
+Dừng tạm thời mà không xóa container/volume:
 
-- **Identity:** cổng mặc định `8081`; đặt datasource tới database Compose `retailcare` và user/password `retailcare`:
+```powershell
+docker compose -f infrastructure\docker-compose.yml stop
+```
 
-  ```powershell
-  cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare\backend\identity-service"
-  $env:DB_URL = "jdbc:postgresql://localhost:5432/retailcare"
-  $env:DB_USERNAME = "retailcare"
-  $env:DB_PASSWORD = "retailcare"
-  mvn spring-boot:run
-  ```
+Chỉ xóa volume khi chắc chắn muốn xóa toàn bộ database local:
 
-  Identity dùng `ddl-auto: validate`; nạp `identity-service-schema.sql` theo mục 5 trước khi khởi chạy.
-- **Service Repair:** cần PostgreSQL `retailcare`; đặt cổng cố định để dễ truy cập vì cấu hình hiện tại chọn cổng ngẫu nhiên:
-
-  ```powershell
-  cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare\backend\service-repair"
-  $env:SERVER_PORT = "8083"
-  mvn spring-boot:run
-  ```
-
-  Cấu hình datasource mặc định ở `src\main\resources\application.yml`. Flyway chạy migration khi service khởi động; không chạy trên database dùng chung có dữ liệu quan trọng nếu chưa sao lưu.
-- **API Gateway:** hiện chưa được frontend sử dụng. Chỉ chạy khi cần thử riêng scaffold gateway; đặt cổng cố định:
-
-  ```powershell
-  cd "E:\SV\NAM4-KY1\5. PBL6\PBL6_RetailCare\backend\api-gateway"
-  $env:SERVER_PORT = "8084"
-  mvn spring-boot:run
-  ```
-
-Để dừng mỗi service, nhấn `Ctrl+C` trong terminal tương ứng.
+```powershell
+docker compose -f infrastructure\docker-compose.yml down -v
+```
 
 ## 8. Xử lý lỗi thường gặp
 
-- **`npm` không được nhận diện:** cài Node.js LTS, đóng/mở lại terminal, rồi chạy lại `node --version` và `npm --version`.
-- **Không tìm thấy package/module:** chạy `npm install` bên trong `frontend\web`.
-- **Cổng 5173 đang được sử dụng:** chạy `npm run dev -- --port 5174` và mở URL Vite hiển thị.
-- **Trang mở được nhưng không có dữ liệu hoặc báo CORS:** xác nhận backend đang chạy, địa chỉ trong `.env` đúng; hai backend cần được build/chạy lại để nhận cấu hình CORS cho phát triển.
-- **`mvn` không được nhận diện:** cài Apache Maven, thêm thư mục `bin` vào `PATH`, rồi mở terminal mới. Java 21 có thể được kiểm tra bằng `java --version`.
-- **Backend không kết nối được database:** xác nhận PostgreSQL đang chạy (`docker compose ps`), database đúng tên/case, cổng và credentials khớp cấu hình service.
-- **Cổng 8080 đã được dùng:** Nginx trong Compose cũng chiếm cổng `8080`. Chỉ chạy `docker compose up -d postgres` như hướng dẫn, hoặc dừng Nginx trước khi chạy Sales.
+- **`npm` không được nhận diện:** cài Node.js LTS, mở PowerShell mới rồi kiểm tra lại `node --version` và `npm --version`.
+- **Không tìm thấy package/module:** chạy `npm install` trong `frontend\web`.
+- **Cổng `5173` đang được sử dụng:** chạy `npm run dev -- --port 5174` và mở URL mới được Vite in ra.
+- **Frontend mở được nhưng không có dữ liệu:** kiểm tra `api-gateway`, `inventory-service`, database và biến `VITE_API_GATEWAY_URL`.
+- **Lỗi CORS:** frontend phải gọi Gateway ở `http://localhost:8083`; kiểm tra Gateway và cấu hình CORS của các service.
+- **Cổng `8080` bị chiếm:** đây là cổng Nginx scaffold trong Compose. Sales không dùng `8080`; Sales dùng `8084`.
+- **Database không có bảng sau khi sửa schema:** kiểm tra volume cũ. Init script chỉ chạy tự động khi volume được tạo lần đầu. Không dùng `down -v` nếu cần giữ dữ liệu; hãy migrate schema riêng.
+- **Docker không khởi động:** kiểm tra Docker Desktop, sau đó chạy `docker compose -f infrastructure\docker-compose.yml ps` và xem log bằng `docker compose -f infrastructure\docker-compose.yml logs`.
+- **`mvn` không được nhận diện:** cài Java 21 và Maven 3.9+, thêm Maven `bin` vào `PATH`, rồi mở PowerShell mới.
+
+## 9. Tài khoản và dữ liệu mẫu
+
+Identity seed được chạy tự động khi `identity-db` được tạo lần đầu. Không dùng seed mẫu trên database có dữ liệu quan trọng nếu chưa kiểm tra nội dung trước.
+
+Catalog product, price và inventory được lưu trong database của Inventory Service. Dữ liệu trong Docker volume sẽ được giữ lại sau `docker compose down` và sẽ mất khi dùng `docker compose down -v`.

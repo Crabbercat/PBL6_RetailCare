@@ -1,0 +1,133 @@
+package com.retailcare.repair;
+
+import com.atlassian.oai.validator.OpenApiInteractionValidator;
+import com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers;
+import com.atlassian.oai.validator.report.LevelResolver;
+import com.atlassian.oai.validator.report.ValidationReport;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.retailcare.repair.api.model.CreateServiceRequestCommand;
+import com.retailcare.repair.api.model.CreateServiceRequestItemCommand;
+import com.retailcare.repair.api.model.ServiceRequestResult;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.LongStream;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+/**
+ * Whole application on repair-test-db (application-test.yml), driven through MockMvc. Every test starts from empty
+ * repair tables, and every request and response is checked against openapi-v1.yaml.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(IntegrationTest.ContractValidation.class)
+public abstract class IntegrationTest {
+
+    protected static final String BASE = "/api/repair-service/v1";
+    protected static final long TECHNICIAN = 7L;
+    protected static final long CUSTOMER = 42L;
+
+    @Autowired
+    protected MockMvc mvc;
+    @Autowired
+    protected JdbcTemplate jdbc;
+    @Autowired
+    protected ObjectMapper json;
+
+    @BeforeEach
+    void emptyRepairTables() {
+        jdbc.execute("TRUNCATE service_requests, service_request_items, repair_records, repair_history, "
+                + "repair_service_idempotency_keys RESTART IDENTITY CASCADE");
+    }
+
+    /**
+     * A write request: the key goes in the Idempotency-Key header, and unset optional fields are left out of the
+     * body, as the contract has no null for them (e.g. note).
+     */
+    protected MvcResult send(MockHttpServletRequestBuilder request, UUID idempotencyKey, Object body) throws Exception {
+        String content = json.copy().setSerializationInclusion(JsonInclude.Include.NON_NULL).writeValueAsString(body);
+        return mvc.perform(request.header("Idempotency-Key", idempotencyKey)
+                .contentType(MediaType.APPLICATION_JSON).content(content)).andReturn();
+    }
+
+    /** A write request with a fresh Idempotency-Key. */
+    protected MvcResult send(MockHttpServletRequestBuilder request, Object body) throws Exception {
+        return send(request, UUID.randomUUID(), body);
+    }
+
+    protected static CreateServiceRequestCommand createCommand(int items) {
+        List<CreateServiceRequestItemCommand> devices = LongStream.range(0, items)
+                .mapToObj(i -> new CreateServiceRequestItemCommand(1503L + i, "Vỏ trầy")).toList();
+        return new CreateServiceRequestCommand(TECHNICIAN, CUSTOMER, "Máy không lên nguồn", devices);
+    }
+
+    protected ServiceRequestResult createRequest(int items) throws Exception {
+        MvcResult result = send(post(BASE + "/service-requests"), createCommand(items));
+        return json.readValue(result.getResponse().getContentAsString(), ServiceRequestResult.class);
+    }
+
+    protected int count(String table) {
+        return jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class);
+    }
+
+    /** Fails any MockMvc call whose request or response breaks the contract; paths outside it are not checked. */
+    @TestConfiguration
+    static class ContractValidation {
+
+        @Bean
+        MockMvcBuilderCustomizer validateAgainstContract() {
+            OpenApiInteractionValidator validator = OpenApiInteractionValidator
+                    .createForSpecificationUrl(Path.of("src/main/resources/openapi/v1/openapi-v1.yaml").toUri().toString())
+                    .withLevelResolver(LevelResolver.create()
+                            .withLevel("validation.request.path.missing", ValidationReport.Level.IGNORE)
+                            .withLevel("validation.response.path.missing", ValidationReport.Level.IGNORE)
+                            .build())
+                    .build();
+            return builder -> builder.alwaysExpect(OpenApiValidationMatchers.openApi().isValid(validator));
+        }
+    }
+
+    /** Starts the calls at the same moment on separate threads and returns their results in order. */
+    protected static <T> List<T> concurrently(List<Callable<T>> calls) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(calls.size());
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<T>> futures = calls.stream().map(call -> pool.submit(() -> {
+                start.await();
+                return call.call();
+            })).toList();
+            start.countDown();
+            List<T> results = new ArrayList<>();
+            for (Future<T> future : futures) {
+                results.add(future.get());
+            }
+            return results;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+}

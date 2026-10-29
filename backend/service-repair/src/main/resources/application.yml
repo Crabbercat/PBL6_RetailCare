@@ -2,12 +2,12 @@ spring:
   application:
     name: service-repair
 
-  # Shared PostgreSQL of infrastructure/docker-compose.yml (published on localhost:5432).
-  # compose.yaml overrides these through the SPRING_DATASOURCE_* environment variables.
+  # Shared PostgreSQL of infrastructure/docker-compose.yml. infrastructure/docker-compose.yml sets DB_* inside Docker;
+  # the defaults reach it from the host (published on localhost:5432).
   datasource:
-    url: jdbc:postgresql://localhost:5432/retailcare
-    username: retailcare
-    password: retailcare
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/retailcare}
+    username: ${DB_USERNAME:retailcare}
+    password: ${DB_PASSWORD:retailcare}
 
   # The database is shared with other services: keep a separate history table, and baseline instead of
   # failing when the schema already holds other services' tables. Migrations: src/main/resources/db/migration.
@@ -16,11 +16,44 @@ spring:
     baseline-on-migrate: true
     baseline-version: 0
 
+  # Flyway owns the schema; Hibernate only checks at startup that the entities match it.
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  # Keep the offset of stored dates, so an idempotent replay returns exactly the first response.
+  jackson:
+    deserialization:
+      adjust-dates-to-context-time-zone: false
+
+  # Default locations plus src/main/resources/openapi, served at /v1/openapi-v1.yaml (and its $ref files) for Swagger UI.
+  web:
+    resources:
+      static-locations: classpath:/META-INF/resources/, classpath:/resources/, classpath:/static/, classpath:/public/, classpath:/openapi/
+
 server:
-  port: 0
+  port: ${SERVER_PORT:20052}
 
 springdoc:
   api-docs:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+    # Swagger UI shows the contract itself (info, descriptions, every named example) rather than the document
+    # springdoc derives from the code; /v3/api-docs stays available.
+    url: /v1/openapi-v1.yaml
+
+# One log line per request and response (DetailedSpecification 6.3); the Authorization header is masked by default.
+# The trace id from Micrometer Tracing (traceparent header of the caller, or a new one) prefixes every log line.
+logbook:
+  predicate:
+    exclude:
+      - path: /actuator/**
+      - path: /v3/api-docs/**
+      - path: /swagger-ui/**
+      - path: /v1/**
+
+logging:
+  level:
+    org.zalando.logbook.Logbook: TRACE

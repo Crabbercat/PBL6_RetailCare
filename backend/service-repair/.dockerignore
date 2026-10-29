@@ -1,7 +1,6 @@
 target/
 scripts/
 compose*.yaml
-config.yml
 Dockerfile
 .dockerignore
 *.md

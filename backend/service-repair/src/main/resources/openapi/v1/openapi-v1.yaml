@@ -10,7 +10,8 @@ info:
       trong command là user_id do Orchestrator điền, không lấy từ dữ liệu client gửi lên.
     - Mọi thao tác ghi nằm trong một transaction; phiếu sửa chữa được đọc bằng SELECT ... FOR UPDATE.
       Mỗi lần đổi trạng thái đều ghi thêm một dòng repair_history.
-    - Mọi command ghi mang trường idempotency_key (giá trị header Idempotency-Key của client).
+    - Mọi request ghi (POST, PUT, PATCH) bắt buộc có header Idempotency-Key (UUID của client, Orchestrator
+      chuyển nguyên xuống).
       Gửi lặp cùng khóa và cùng nội dung trả lại status_code và body của lần xử lý đầu tiên;
       cùng khóa nhưng khác nội dung trả 422 IDEMPOTENCY_KEY_MISMATCH.
     - Mọi lỗi trả về theo cấu trúc ErrorResult { code, message, details }.
@@ -36,13 +37,6 @@ servers:
 # Repair Service chỉ nhận request nội bộ từ Orchestrator; xác thực thực hiện tại Orchestrator (mục 5.5, 6.2)
 security: []
 
-# Mock (scripts/run-mock.*, Microcks): every operation answers with one of its named examples, picked by
-# x-microcks-operation. Example names must match across parameters, request body and responses.
-#   - path id: any id -> success; ids ending in the error status -> that error
-#     (repair_id 9403 / 9404 / 9409 / 9422 / 9500, request_id 1403 / 1404 / 1500)
-#   - GET /service-requests: customer_id=500 -> 500, otherwise success
-#   - POST /service-requests: items = [] -> 422, otherwise 201
-
 tags:
   - name: ServiceRequests
     description: Yêu cầu sửa chữa và các thiết bị trong yêu cầu
@@ -64,9 +58,8 @@ paths:
         (status = RECEIVED, technician_id = NULL), kèm một dòng repair_history (status = RECEIVED,
         updated_by = created_by). Orchestrator đã đổi sku_number sang variant_id qua Inventory trước khi gửi command.
       operationId: createServiceRequest
-      x-microcks-operation:
-        dispatcher: JSON_BODY
-        dispatcherRules: '{"exp": "/items", "operator": "size", "cases": {"[0;0]": "validation-error", "default": "success"}}'
+      parameters:
+        - $ref: './components/parameters/IdempotencyKey.yaml'
       requestBody:
         required: true
         content:
@@ -76,7 +69,6 @@ paths:
             examples:
               success:
                 value:
-                  idempotency_key: 3f6c2a4e-8b1d-4c7e-9a0f-2d5b6e7c8a91
                   created_by: 7
                   customer_id: 42
                   description: Máy không lên nguồn sau khi rơi nước
@@ -110,7 +102,7 @@ paths:
                         repair_id: 9001
                         status: RECEIVED
         '422':
-          description: VALIDATION_ERROR (dữ liệu không hợp lệ) hoặc IDEMPOTENCY_KEY_MISMATCH
+          description: VALIDATION_ERROR (dữ liệu không hợp lệ; thiếu hoặc sai header Idempotency-Key) hoặc IDEMPOTENCY_KEY_MISMATCH
           content:
             application/json:
               schema:
@@ -140,9 +132,6 @@ paths:
         Khi người gọi là Customer, Orchestrator truyền customer_id = user_id để chỉ trả về
         các yêu cầu khách hàng đó sở hữu.
       operationId: getServiceRequests
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARAMS", "dispatcherRules": "customer_id", "fallback": "success"}'
       parameters:
         - name: customer_id
           in: query
@@ -151,9 +140,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 42}
-            internal-error: {value: 500}
+          example: 42
       responses:
         '200':
           description: Danh sách yêu cầu sửa chữa
@@ -177,6 +164,18 @@ paths:
                           condition: Màn hình nứt góc trái, vỏ trầy
                           repair_id: 9001
                           status: DIAGNOSING
+        '422':
+          description: VALIDATION_ERROR (customer_id không phải số nguyên)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                validation-error:
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Dữ liệu không hợp lệ
+                    details: [customer_id]
         '500':
           description: INTERNAL_ERROR
           content:
@@ -194,9 +193,6 @@ paths:
       tags: [ServiceRequests]
       summary: Xem chi tiết yêu cầu sửa chữa
       operationId: getServiceRequestById
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "request_id", "fallback": "success"}'
       parameters:
         - name: request_id
           in: path
@@ -205,11 +201,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 1001}
-            forbidden: {value: 1403}
-            not-found: {value: 1404}
-            internal-error: {value: 1500}
+          example: 1001
         - name: customer_id
           in: query
           required: false
@@ -260,6 +252,18 @@ paths:
                   value:
                     code: NOT_FOUND
                     message: Không tìm thấy yêu cầu sửa chữa
+        '422':
+          description: VALIDATION_ERROR (request_id hoặc customer_id không phải số nguyên)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                validation-error:
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Dữ liệu không hợp lệ
+                    details: [request_id]
         '500':
           description: INTERNAL_ERROR
           content:
@@ -293,9 +297,6 @@ paths:
         3. updated_by khác technician_id của phiếu (không áp dụng cho RECEIVED -> DIAGNOSING) -> 403
         4. Cặp (trạng thái hiện tại -> trạng thái mới) không hợp lệ -> 409
       operationId: updateRepairStatus
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -304,13 +305,8 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            forbidden: {value: 9403}
-            not-found: {value: 9404}
-            invalid-transition: {value: 9409}
-            validation-error: {value: 9422}
-            internal-error: {value: 9500}
+          example: 9001
+        - $ref: './components/parameters/IdempotencyKey.yaml'
       requestBody:
         required: true
         content:
@@ -320,7 +316,6 @@ paths:
             examples:
               success:
                 value:
-                  idempotency_key: 7b1e9d20-4c3a-4f8e-b6d2-1a9c0e5f7d33
                   repair_id: 9001
                   updated_by: 7
                   status: UNREPAIRABLE
@@ -380,7 +375,7 @@ paths:
                     code: INVALID_TRANSITION
                     message: Không thể chuyển từ RECEIVED sang RETURNED
         '422':
-          description: VALIDATION_ERROR (status không hợp lệ hoặc thiếu note khi chuyển sang UNREPAIRABLE) hoặc IDEMPOTENCY_KEY_MISMATCH
+          description: VALIDATION_ERROR (status không hợp lệ hoặc thiếu note khi chuyển sang UNREPAIRABLE; thiếu hoặc sai header Idempotency-Key) hoặc IDEMPOTENCY_KEY_MISMATCH
           content:
             application/json:
               schema:
@@ -420,9 +415,6 @@ paths:
         3. updated_by khác technician_id của phiếu -> 403
         4. Trạng thái hiện tại khác DIAGNOSING -> 409
       operationId: recordDiagnosis
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -431,13 +423,8 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            forbidden: {value: 9403}
-            not-found: {value: 9404}
-            invalid-transition: {value: 9409}
-            validation-error: {value: 9422}
-            internal-error: {value: 9500}
+          example: 9001
+        - $ref: './components/parameters/IdempotencyKey.yaml'
       requestBody:
         required: true
         content:
@@ -447,7 +434,6 @@ paths:
             examples:
               success:
                 value:
-                  idempotency_key: 0c4d8e1f-2a7b-4e93-8f60-5b2d9c1a3e74
                   repair_id: 9001
                   updated_by: 7
                   diagnosis: Hỏng IC nguồn do vào nước
@@ -508,7 +494,7 @@ paths:
                     code: INVALID_TRANSITION
                     message: Phiếu sửa chữa không ở trạng thái DIAGNOSING
         '422':
-          description: VALIDATION_ERROR (diagnosis rỗng, type không hợp lệ hoặc cost < 0) hoặc IDEMPOTENCY_KEY_MISMATCH
+          description: VALIDATION_ERROR (diagnosis rỗng, type không hợp lệ hoặc cost < 0; thiếu hoặc sai header Idempotency-Key) hoặc IDEMPOTENCY_KEY_MISMATCH
           content:
             application/json:
               schema:
@@ -549,9 +535,6 @@ paths:
         3. updated_by khác technician_id của phiếu -> 403
         4. Trạng thái hiện tại khác REPAIRING -> 409
       operationId: completeRepair
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -560,13 +543,8 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            forbidden: {value: 9403}
-            not-found: {value: 9404}
-            invalid-transition: {value: 9409}
-            validation-error: {value: 9422}
-            internal-error: {value: 9500}
+          example: 9001
+        - $ref: './components/parameters/IdempotencyKey.yaml'
       requestBody:
         required: true
         content:
@@ -576,7 +554,6 @@ paths:
             examples:
               success:
                 value:
-                  idempotency_key: 9a2f6b3c-1d8e-4a57-b0c4-6e3f2a9d8b15
                   repair_id: 9001
                   updated_by: 7
                   repair_result: Đã thay IC nguồn, máy hoạt động bình thường
@@ -635,7 +612,7 @@ paths:
                     code: INVALID_TRANSITION
                     message: Phiếu sửa chữa không ở trạng thái REPAIRING
         '422':
-          description: VALIDATION_ERROR (repair_result rỗng) hoặc IDEMPOTENCY_KEY_MISMATCH
+          description: VALIDATION_ERROR (repair_result rỗng; thiếu hoặc sai header Idempotency-Key) hoặc IDEMPOTENCY_KEY_MISMATCH
           content:
             application/json:
               schema:
@@ -678,9 +655,6 @@ paths:
         3. service_requests.customer_id của yêu cầu khác customer_id trong command -> 403
         4. Trạng thái hiện tại khác WAITING_FOR_CUSTOMER_APPROVAL -> 409
       operationId: submitCustomerDecision
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -689,13 +663,8 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            forbidden: {value: 9403}
-            not-found: {value: 9404}
-            invalid-transition: {value: 9409}
-            validation-error: {value: 9422}
-            internal-error: {value: 9500}
+          example: 9001
+        - $ref: './components/parameters/IdempotencyKey.yaml'
       requestBody:
         required: true
         content:
@@ -705,7 +674,6 @@ paths:
             examples:
               success:
                 value:
-                  idempotency_key: 5e8d3a1b-7f2c-4b96-a1e0-8c4f6d2b9a57
                   repair_id: 9001
                   customer_id: 42
                   decision: REJECT
@@ -765,7 +733,7 @@ paths:
                     code: INVALID_TRANSITION
                     message: Phiếu sửa chữa không ở trạng thái WAITING_FOR_CUSTOMER_APPROVAL
         '422':
-          description: VALIDATION_ERROR (decision không hợp lệ) hoặc IDEMPOTENCY_KEY_MISMATCH
+          description: VALIDATION_ERROR (decision không hợp lệ; thiếu hoặc sai header Idempotency-Key) hoặc IDEMPOTENCY_KEY_MISMATCH
           content:
             application/json:
               schema:
@@ -797,9 +765,6 @@ paths:
       tags: [RepairRecords]
       summary: Xem trạng thái, chẩn đoán, chi phí & kết quả sửa chữa
       operationId: getRepairRecordById
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -808,11 +773,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            forbidden: {value: 9403}
-            not-found: {value: 9404}
-            internal-error: {value: 9500}
+          example: 9001
         - name: customer_id
           in: query
           required: false
@@ -861,6 +822,18 @@ paths:
                   value:
                     code: NOT_FOUND
                     message: Không tìm thấy phiếu sửa chữa
+        '422':
+          description: VALIDATION_ERROR (repair_id hoặc customer_id không phải số nguyên)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                validation-error:
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Dữ liệu không hợp lệ
+                    details: [repair_id]
         '500':
           description: INTERNAL_ERROR
           content:
@@ -882,9 +855,6 @@ paths:
       summary: Xem lịch sử chuyển trạng thái của phiếu sửa chữa
       description: Trả về các dòng repair_history của phiếu, sắp xếp theo created_at tăng dần.
       operationId: getRepairHistory
-      x-microcks-operation:
-        dispatcher: FALLBACK
-        dispatcherRules: '{"dispatcher": "URI_PARTS", "dispatcherRules": "repair_id", "fallback": "success"}'
       parameters:
         - name: repair_id
           in: path
@@ -893,10 +863,7 @@ paths:
           schema:
             type: integer
             format: int64
-          examples:
-            success: {value: 9001}
-            not-found: {value: 9404}
-            internal-error: {value: 9500}
+          example: 9001
       responses:
         '200':
           description: Danh sách các lần thay đổi trạng thái
@@ -938,6 +905,18 @@ paths:
                   value:
                     code: NOT_FOUND
                     message: Không tìm thấy phiếu sửa chữa
+        '422':
+          description: VALIDATION_ERROR (repair_id không phải số nguyên)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                validation-error:
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Dữ liệu không hợp lệ
+                    details: [repair_id]
         '500':
           description: INTERNAL_ERROR
           content:

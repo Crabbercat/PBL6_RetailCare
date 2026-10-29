@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Repair Service API v1",
-    "description": "Kiểm thử API Repair Service theo docs/services/repair-service/DetailedSpecification.docx và openapi/v1/openapi-v1.yaml.\n\nChạy tuần tự toàn bộ collection (Collection Runner hoặc newman) trên CSDL bất kỳ: mỗi lần chạy tạo yêu cầu mới và sinh Idempotency-Key mới, các request sau dùng lại request_id / repair_id lưu ở collection variables.\n\nbaseUrl mặc định http://localhost:8080/api/repair-service/v1 (application.yml đang để server.port = 0, cần chỉnh theo cổng thực tế).\n\nMọi response được kiểm tra contract ở cấp collection (schema payload/result trong openapi-v1.yaml).",
+    "description": "Kiểm thử API Repair Service theo docs/services/repair-service/DetailedSpecification.docx và openapi/v1/openapi-v1.yaml.\n\nChạy tuần tự toàn bộ collection (Collection Runner hoặc newman) trên CSDL bất kỳ: mỗi lần chạy tạo yêu cầu mới và sinh Idempotency-Key mới, các request sau dùng lại request_id / repair_id lưu ở collection variables.\n\nbaseUrl mặc định http://localhost:20052/api/repair-service/v1 (port của service-repair trong infrastructure/docker-compose.yml).\n\nMọi response được kiểm tra contract ở cấp collection (schema payload/result trong openapi-v1.yaml).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -148,6 +148,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idem_create_1}}"
               }
             ],
             "url": {
@@ -161,7 +165,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{idem_create_1}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -201,6 +205,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idem_create_1}}"
               }
             ],
             "url": {
@@ -214,7 +222,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{idem_create_1}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -238,6 +246,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idem_create_1}}"
               }
             ],
             "url": {
@@ -251,7 +263,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{idem_create_1}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Mô tả khác lần đầu\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Mô tả khác lần đầu\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -275,6 +287,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -288,7 +304,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": []\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": []\n}"
             }
           },
           "event": [
@@ -312,6 +328,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -325,7 +345,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -349,6 +369,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -362,7 +386,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": [\n    {\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": [\n    {\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -379,7 +403,7 @@
           ]
         },
         {
-          "name": "Thiếu idempotency_key → 422 VALIDATION_ERROR",
+          "name": "Thiếu header Idempotency-Key → 422 VALIDATION_ERROR",
           "request": {
             "method": "POST",
             "header": [
@@ -655,6 +679,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -670,7 +698,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"REPAIRING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"REPAIRING\"\n}"
             }
           },
           "event": [
@@ -694,6 +722,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -709,7 +741,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\"\n}"
             }
           },
           "event": [
@@ -733,6 +765,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -748,7 +784,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -772,6 +808,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idem_start_1}}"
               }
             ],
             "url": {
@@ -787,7 +827,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{idem_start_1}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -827,6 +867,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idem_start_1}}"
               }
             ],
             "url": {
@@ -842,7 +886,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{idem_start_1}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -866,6 +910,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -881,7 +929,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Bo mạch chủ chập cháy, không còn linh kiện thay thế\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Bo mạch chủ chập cháy, không còn linh kiện thay thế\"\n}"
             }
           },
           "event": [
@@ -905,6 +953,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -920,7 +972,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [
@@ -944,6 +996,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -959,7 +1015,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -983,6 +1039,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -998,7 +1058,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": -1\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": -1\n}"
             }
           },
           "event": [
@@ -1022,6 +1082,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1037,7 +1101,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"FREE\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"FREE\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1061,6 +1125,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1076,7 +1144,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1100,6 +1168,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1115,7 +1187,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1139,6 +1211,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1154,7 +1230,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1178,6 +1254,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1193,7 +1273,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -1217,6 +1297,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1232,7 +1316,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1260,6 +1344,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1275,7 +1363,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1299,6 +1387,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1314,7 +1406,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -1338,6 +1430,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1353,7 +1449,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"MAYBE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"MAYBE\"\n}"
             }
           },
           "event": [
@@ -1377,6 +1473,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1392,7 +1492,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{missing_id}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -1416,6 +1516,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1431,7 +1535,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{other_customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{other_customer_id}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -1455,6 +1559,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idem_decision_1}}"
               }
             ],
             "url": {
@@ -1470,7 +1578,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{idem_decision_1}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -1508,6 +1616,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idem_decision_1}}"
               }
             ],
             "url": {
@@ -1523,7 +1635,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{idem_decision_1}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -1547,6 +1659,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idem_decision_1}}"
               }
             ],
             "url": {
@@ -1562,7 +1678,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{idem_decision_1}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\"\n}"
             }
           },
           "event": [
@@ -1586,6 +1702,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1601,7 +1721,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\"\n}"
             }
           },
           "event": [
@@ -1625,6 +1745,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1640,7 +1764,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"\"\n}"
             }
           },
           "event": [
@@ -1664,6 +1788,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1679,7 +1807,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã sửa\"\n}"
+              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã sửa\"\n}"
             }
           },
           "event": [
@@ -1703,6 +1831,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1718,7 +1850,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -1742,6 +1874,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1757,7 +1893,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -1785,6 +1921,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1800,7 +1940,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -1824,6 +1964,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1839,7 +1983,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -1863,6 +2007,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1878,7 +2026,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [
@@ -1905,6 +2053,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -1920,7 +2072,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [
@@ -2020,6 +2172,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2033,7 +2189,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy sạc không vào pin\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Cổng sạc lỏng\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy sạc không vào pin\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Cổng sạc lỏng\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -2057,6 +2213,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2072,7 +2232,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -2100,6 +2260,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2115,7 +2279,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"WARRANTY\",\n  \"cost\": 0\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"WARRANTY\",\n  \"cost\": 0\n}"
             }
           },
           "event": [
@@ -2143,6 +2307,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2158,7 +2326,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\",\n  \"note\": \"Chi phí cao hơn dự kiến\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\",\n  \"note\": \"Chi phí cao hơn dự kiến\"\n}"
             }
           },
           "event": [
@@ -2185,6 +2353,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2200,7 +2372,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -2224,6 +2396,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2239,7 +2415,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -2263,6 +2439,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2278,7 +2458,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [
@@ -2345,6 +2525,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2358,7 +2542,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Hai máy hỏng sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Không lên nguồn\"\n    },\n    {\n      \"variant_id\": {{variant_id_2}},\n      \"condition\": \"Màn hình sọc\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Hai máy hỏng sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Không lên nguồn\"\n    },\n    {\n      \"variant_id\": {{variant_id_2}},\n      \"condition\": \"Màn hình sọc\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -2386,6 +2570,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2401,7 +2589,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -2429,6 +2617,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2444,7 +2636,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Bo mạch chủ chập cháy, không còn linh kiện thay thế\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Bo mạch chủ chập cháy, không còn linh kiện thay thế\"\n}"
             }
           },
           "event": [
@@ -2471,6 +2663,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2486,7 +2682,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -2510,6 +2706,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2525,7 +2725,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [
@@ -2586,6 +2786,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2601,7 +2805,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -2629,6 +2833,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2644,7 +2852,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -2672,6 +2880,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2687,7 +2899,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -2714,6 +2926,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2729,7 +2945,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\"\n}"
             }
           },
           "event": [
@@ -2753,6 +2969,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2768,7 +2988,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Phát sinh lỗi IC màn hình, không có linh kiện thay thế\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Phát sinh lỗi IC màn hình, không có linh kiện thay thế\"\n}"
             }
           },
           "event": [
@@ -2796,6 +3016,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -2811,7 +3035,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [

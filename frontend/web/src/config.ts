@@ -1,1 +1,1 @@
-export const SHOP_NAME = 'My Shop';
+export const SHOP_NAME = 'RetailCare';

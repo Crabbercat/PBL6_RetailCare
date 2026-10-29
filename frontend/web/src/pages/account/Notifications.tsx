@@ -1,0 +1,8 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { deleteNotification, listNotifications, markNotificationRead, type Notification as UserNotification } from '../../api/notifications';
+import { useAuth } from '../../auth/AuthContext';
+export default function Notifications() { const { user } = useAuth(); const [items, setItems] = useState<UserNotification[]>([]); const [error, setError] = useState('');
+  const load = () => { if (user) listNotifications(user.userId).then(setItems).catch((e) => setError(e instanceof Error ? e.message : 'Unable to load notifications')); }; useEffect(load, [user]);
+  if (!user) return <div className="container page"><p>Please sign in to view notifications.</p><Link to="/login" className="btn btn--primary">Sign in</Link></div>;
+  return <div className="container page"><h1 className="page__title">Notifications</h1>{error && <p className="form-error" role="alert">{error}</p>}{items.length ? <div className="notification-list">{items.map((item) => <article className={`notification${item.isRead ? '' : ' notification--unread'}`} key={item.notificationId}><div><strong>{item.isRead ? 'Read' : 'New'}</strong><p>{item.message}</p><small>{new Date(item.createdAt).toLocaleString('vi-VN')}</small></div><div>{!item.isRead && <button className="btn btn--ghost btn--sm" onClick={() => markNotificationRead(item.notificationId).then(load)}>Mark read</button>}<button className="btn btn--ghost btn--sm" onClick={() => deleteNotification(item.notificationId).then(load)}>Delete</button></div></article>)}</div> : <p>No notifications.</p>}</div>; }

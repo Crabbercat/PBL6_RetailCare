@@ -11,8 +11,8 @@
         "light": {
         "name": "Light",
         "colors": {
-            "background": "##FCFCFC",
-            "surface": "##FCFCFC",
+            "background": "#FCFCFC",
+            "surface": "#FCFCFC",
             "surfaceSecondary": "#DBEAFE",
             "primary": "#1D4ED8",
             "primaryHover": "#1E40AF",

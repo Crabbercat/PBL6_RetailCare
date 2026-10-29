@@ -1,0 +1,11 @@
+import { FormEvent, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { createOrder, listCustomers, type Customer } from '../../api/sales';
+import { useAuth } from '../../auth/AuthContext';
+import { useCart } from '../../cart/CartContext';
+const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
+export default function Checkout() { const { user } = useAuth(); const { items, total, clear } = useCart(); const navigate = useNavigate(); const [customer, setCustomer] = useState<Customer | null>(null); const [error, setError] = useState<string | null>(null); const [saving, setSaving] = useState(false);
+  useEffect(() => { if (!user) return; listCustomers().then((all) => setCustomer(all.find((item) => item.userId === user.userId) ?? null)).catch((e) => setError(e instanceof Error ? e.message : 'Unable to load customer profile')); }, [user]);
+  const submit = async (event: FormEvent) => { event.preventDefault(); if (!customer || !items.length) return; setSaving(true); setError(null); try { await createOrder(customer.customerId, items.map(({ product, quantity }) => ({ variantId: product.variant_id!, quantity, unitPrice: product.price! }))); clear(); navigate('/profile?tab=orders'); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to create order'); } finally { setSaving(false); } };
+  if (!user) return <div className="container page"><p>Please sign in before checkout.</p><Link to="/login" className="btn btn--primary">Sign in</Link></div>;
+  return <div className="container page"><h1 className="page__title">Checkout</h1>{error && <p className="form-error" role="alert">{error}</p>}{!items.length ? <p>Your cart is empty. <Link to="/shop">Shop products</Link></p> : <form className="checkout-form" onSubmit={submit}><h2>Delivery information</h2>{customer ? <><p><strong>{customer.fullname}</strong></p><p>{customer.phone}</p><p>{customer.address || 'No address saved'}</p><p>{customer.email}</p></> : <p>Customer profile was not found. Please complete your profile first.</p>}<div className="checkout-total"><span>Total</span><strong>{money(total)}</strong></div><button className="btn btn--primary" disabled={!customer || saving}>{saving ? 'Placing order...' : 'Place order'}</button></form>}</div>; }

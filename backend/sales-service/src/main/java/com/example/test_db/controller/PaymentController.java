@@ -17,6 +17,7 @@ import org.springframework.validation.annotation.Validated;
 import com.example.test_db.dto.PaymentRequest;
 import com.example.test_db.dto.PaymentResponse;
 import com.example.test_db.dto.PaymentStatusRequest;
+import com.example.test_db.dto.MockPaymentWebhookRequest;
 import com.example.test_db.service.SalesManagementService;
 
 @Validated
@@ -45,5 +46,10 @@ public class PaymentController {
 			@PathVariable @Min(1) Integer paymentId,
 			@Valid @RequestBody PaymentStatusRequest request) {
 		return salesService.updatePaymentStatus(paymentId, request);
+	}
+
+	@PostMapping("/webhook/mock")
+	public PaymentResponse mockWebhook(@Valid @RequestBody MockPaymentWebhookRequest request) {
+		return salesService.processMockWebhook(request);
 	}
 }

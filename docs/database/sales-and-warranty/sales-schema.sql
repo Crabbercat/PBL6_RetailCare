@@ -16,6 +16,7 @@ CREATE TABLE orders (
     customer_id INT,
     created_by INT,
     total_amount NUMERIC(12,2),
+    warehouse_id INT,
     status VARCHAR(50),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_order_customer
@@ -42,9 +43,37 @@ CREATE TABLE payments (
     method VARCHAR(50),
     status VARCHAR(50),
     paid_at TIMESTAMP,
+    provider VARCHAR(50) DEFAULT 'MOCK',
+    provider_transaction_id VARCHAR(100),
+    idempotency_key VARCHAR(100),
+    updated_at TIMESTAMP,
     CONSTRAINT fk_payment_order
         FOREIGN KEY(order_id)
         REFERENCES orders(order_id)
+);
+
+CREATE UNIQUE INDEX ux_payment_idempotency
+    ON payments(idempotency_key);
+
+CREATE TABLE order_status_history (
+    history_id SERIAL PRIMARY KEY,
+    order_id INT NOT NULL,
+    from_status VARCHAR(50),
+    to_status VARCHAR(50) NOT NULL,
+    reason VARCHAR(255),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE payment_cases (
+    case_id SERIAL PRIMARY KEY,
+    order_id INT NOT NULL,
+    payment_id INT,
+    type VARCHAR(20) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    amount NUMERIC(12,2),
+    reason VARCHAR(500),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    approved_at TIMESTAMP
 );
 
 CREATE TABLE product_units (

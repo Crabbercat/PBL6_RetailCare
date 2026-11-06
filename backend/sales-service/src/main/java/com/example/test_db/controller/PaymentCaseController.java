@@ -1,0 +1,47 @@
+package com.example.test_db.controller;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.example.test_db.dto.PaymentCaseApprovalRequest;
+import com.example.test_db.dto.PaymentCaseRequest;
+import com.example.test_db.dto.PaymentCaseResponse;
+import com.example.test_db.service.SalesManagementService;
+
+@Validated
+@RestController
+@RequestMapping("/api/payment-cases")
+public class PaymentCaseController {
+    private final SalesManagementService salesService;
+
+    public PaymentCaseController(SalesManagementService salesService) {
+        this.salesService = salesService;
+    }
+
+    @PostMapping
+    public ResponseEntity<PaymentCaseResponse> create(@Valid @RequestBody PaymentCaseRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(salesService.createPaymentCase(request));
+    }
+
+    @GetMapping("/{caseId}")
+    public PaymentCaseResponse get(@PathVariable @Min(1) Integer caseId) {
+        return salesService.getPaymentCase(caseId);
+    }
+
+    @PatchMapping("/{caseId}/approval")
+    public PaymentCaseResponse approve(@PathVariable @Min(1) Integer caseId,
+            @Valid @RequestBody PaymentCaseApprovalRequest request) {
+        return salesService.approvePaymentCase(caseId, request.approved());
+    }
+}

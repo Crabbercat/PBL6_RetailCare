@@ -1,14 +1,21 @@
 package com.example.test_db.service;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.HexFormat;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,7 +25,11 @@ import com.example.test_db.dto.OrderItemRequest;
 import com.example.test_db.dto.OrderItemResponse;
 import com.example.test_db.dto.OrderRequest;
 import com.example.test_db.dto.OrderResponse;
+import com.example.test_db.dto.OrderStatusHistoryResponse;
 import com.example.test_db.dto.PaymentRequest;
+import com.example.test_db.dto.PaymentCaseRequest;
+import com.example.test_db.dto.PaymentCaseResponse;
+import com.example.test_db.dto.MockPaymentWebhookRequest;
 import com.example.test_db.dto.PaymentResponse;
 import com.example.test_db.dto.PaymentStatusRequest;
 import com.example.test_db.dto.ProductUnitRequest;
@@ -35,6 +46,7 @@ import com.example.test_db.entity.Warranty;
 import com.example.test_db.exception.InvalidRequestException;
 import com.example.test_db.exception.ResourceConflictException;
 import com.example.test_db.exception.ResourceNotFoundException;
+import com.example.test_db.inventory.InventoryReservationClient;
 import com.example.test_db.repository.CustomerRepository;
 import com.example.test_db.repository.OrderItemRepository;
 import com.example.test_db.repository.PaymentRepository;
@@ -60,6 +72,9 @@ public class SalesManagementService {
 	private final PaymentRepository paymentRepository;
 	private final ProductUnitRepository productUnitRepository;
 	private final WarrantyRepository warrantyRepository;
+	private final InventoryReservationClient inventoryReservationClient;
+	private final JdbcTemplate jdbcTemplate;
+	private final String mockWebhookSecret = "retailcare-local-secret";
 
 	public SalesManagementService(
 			CustomerRepository customerRepository,
@@ -67,13 +82,17 @@ public class SalesManagementService {
 			OrderItemRepository orderItemRepository,
 			PaymentRepository paymentRepository,
 			ProductUnitRepository productUnitRepository,
-			WarrantyRepository warrantyRepository) {
+			WarrantyRepository warrantyRepository,
+			InventoryReservationClient inventoryReservationClient,
+			JdbcTemplate jdbcTemplate) {
 		this.customerRepository = customerRepository;
 		this.orderRepository = orderRepository;
 		this.orderItemRepository = orderItemRepository;
 		this.paymentRepository = paymentRepository;
 		this.productUnitRepository = productUnitRepository;
 		this.warrantyRepository = warrantyRepository;
+		this.inventoryReservationClient = inventoryReservationClient;
+		this.jdbcTemplate = jdbcTemplate;
 	}
 
 	public List<CustomerResponse> getCustomers(String keyword, int page, int size) {
@@ -131,6 +150,7 @@ public class SalesManagementService {
 		var customer = findCustomer(request.customerId());
 		var order = new SalesOrder();
 		order.setCustomer(customer);
+		order.setWarehouseId(request.warehouseId() == null ? 1 : request.warehouseId());
 		order.setCreatedAt(LocalDateTime.now());
 		order.setStatus("PENDING");
 		order.setTotalAmount(BigDecimal.ZERO);
@@ -160,6 +180,21 @@ public class SalesManagementService {
 		return toOrderResponse(findOrder(orderId));
 	}
 
+	public List<OrderStatusHistoryResponse> getOrderStatusHistory(Integer orderId) {
+		findOrder(orderId);
+		return jdbcTemplate.query(
+				"SELECT history_id, order_id, from_status, to_status, reason, created_at " +
+						"FROM order_status_history WHERE order_id = ? ORDER BY created_at ASC, history_id ASC",
+				(rs, rowNum) -> new OrderStatusHistoryResponse(
+						rs.getInt("history_id"),
+						rs.getInt("order_id"),
+						rs.getString("from_status"),
+						rs.getString("to_status"),
+						rs.getString("reason"),
+						rs.getTimestamp("created_at").toLocalDateTime()),
+				orderId);
+	}
+
 	@Transactional
 	public OrderResponse updateOrderStatus(Integer orderId, String status) {
 		var order = findOrder(orderId);
@@ -169,13 +204,30 @@ public class SalesManagementService {
 			throw new ResourceConflictException(
 					"Order cannot transition from " + currentStatus + " to " + targetStatus);
 		}
+		if ("CONFIRMED".equals(targetStatus)) {
+			var items = orderItemRepository.findByOrderOrderId(orderId);
+			inventoryReservationClient.reserve(orderId, order.getWarehouseId(), items.stream()
+					.map(item -> new OrderItemRequest(item.getVariantId(), item.getQuantity(), item.getUnitPrice()))
+					.toList());
+		}
 		if ("CANCELLED".equals(targetStatus)
 				&& paymentRepository.existsByOrderOrderIdAndStatusIn(
 						orderId, List.of("PENDING", "SUCCESS", "PAID"))) {
 			throw new ResourceConflictException(
 					"Cancel or refund outstanding payments before cancelling the order");
 		}
+		if ("CANCELLED".equals(targetStatus)) {
+			inventoryReservationClient.release(orderId);
+		}
+		if ("COMPLETED".equals(targetStatus)
+				&& !paymentRepository.existsByOrderOrderIdAndStatusIn(orderId, List.of("SUCCESS", "PAID", "REFUNDED"))) {
+			throw new ResourceConflictException("Order can only be completed after successful payment");
+		}
+		if ("COMPLETED".equals(targetStatus)) {
+			inventoryReservationClient.commit(orderId);
+		}
 		order.setStatus(targetStatus);
+		recordOrderStatus(orderId, currentStatus, targetStatus, null);
 		return toOrderResponse(orderRepository.save(order));
 	}
 
@@ -212,8 +264,37 @@ public class SalesManagementService {
 		payment.setStatus(targetStatus);
 		if ("SUCCESS".equals(targetStatus)) {
 			payment.setPaidAt(LocalDateTime.now());
+			payment.setProvider("MOCK");
+			payment.setProviderTransactionId("MOCK-" + payment.getPaymentId());
+			inventoryReservationClient.commit(payment.getOrder().getOrderId());
 		}
+		if (Set.of("FAILED", "CANCELLED").contains(targetStatus)) {
+			inventoryReservationClient.release(payment.getOrder().getOrderId());
+		}
+		payment.setUpdatedAt(LocalDateTime.now());
 		return toPaymentResponse(paymentRepository.save(payment));
+	}
+
+	@Transactional
+	public PaymentResponse processMockWebhook(MockPaymentWebhookRequest request) {
+		var payload = request.eventId() + ":" + request.paymentId() + ":"
+				+ request.status().trim().toUpperCase(Locale.ROOT);
+		if (!MessageDigest.isEqual(sign(payload).getBytes(StandardCharsets.UTF_8),
+				request.signature().trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8))) {
+			throw new InvalidRequestException("Invalid mock payment webhook signature");
+		}
+		return updatePaymentStatus(request.paymentId(),
+				new PaymentStatusRequest(request.status(), false));
+	}
+
+	private String sign(String payload) {
+		try {
+			var mac = Mac.getInstance("HmacSHA256");
+			mac.init(new SecretKeySpec(mockWebhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+			return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+		} catch (Exception exception) {
+			throw new IllegalStateException("Unable to sign mock payment webhook", exception);
+		}
 	}
 
 	@Transactional
@@ -227,7 +308,92 @@ public class SalesManagementService {
 		payment.setAmount(request.amount());
 		payment.setMethod(request.method().trim());
 		payment.setStatus(initialStatus);
+		payment.setProvider("MOCK");
+		payment.setIdempotencyKey(blankToNull(request.idempotencyKey()));
+		if (request.idempotencyKey() != null) {
+			var existing = paymentRepository.findByIdempotencyKey(request.idempotencyKey().trim());
+			if (existing.isPresent()) {
+				return toPaymentResponse(existing.get());
+			}
+		}
+		var paidAmount = paymentRepository.findByOrderOrderIdOrderByPaidAtDesc(request.orderId()).stream()
+				.filter(item -> Set.of("PENDING", "SUCCESS", "PAID").contains(normalizePaymentStatus(item.getStatus())))
+				.map(Payment::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+		if (payment.getOrder().getTotalAmount() != null
+				&& payment.getOrder().getTotalAmount().signum() > 0
+				&& paidAmount.add(request.amount()).compareTo(payment.getOrder().getTotalAmount()) > 0) {
+			throw new InvalidRequestException("Payment total cannot exceed order total");
+		}
+		payment.setUpdatedAt(LocalDateTime.now());
 		return toPaymentResponse(paymentRepository.save(payment));
+	}
+
+	@Transactional
+	public PaymentCaseResponse createPaymentCase(PaymentCaseRequest request) {
+		var payment = paymentRepository.findById(request.paymentId())
+				.orElseThrow(() -> new ResourceNotFoundException("Payment", request.paymentId()));
+		var type = normalizeStatus(request.type(), Set.of("RETURN", "REFUND", "DISPUTE"), "payment case");
+		if (request.amount().compareTo(payment.getAmount()) > 0) {
+			throw new InvalidRequestException("Case amount cannot exceed payment amount");
+		}
+		var caseId = jdbcTemplate.queryForObject(
+				"INSERT INTO payment_cases (order_id, payment_id, type, status, amount, reason) VALUES (?, ?, ?, 'REQUESTED', ?, ?) RETURNING case_id",
+				Integer.class, payment.getOrder().getOrderId(), payment.getPaymentId(), type, request.amount(), request.reason().trim());
+		return getPaymentCase(caseId);
+	}
+
+	@Transactional
+	public PaymentCaseResponse approvePaymentCase(Integer caseId, boolean approved) {
+		var current = jdbcTemplate.queryForObject(
+				"SELECT case_id, order_id, payment_id, type, status, amount, reason, created_at, approved_at FROM payment_cases WHERE case_id = ?",
+				(rs, rowNum) -> new PaymentCaseResponse(rs.getInt("case_id"), rs.getInt("order_id"),
+						(rs.getObject("payment_id") == null ? null : rs.getInt("payment_id")), rs.getString("type"),
+						rs.getString("status"), rs.getBigDecimal("amount"), rs.getString("reason"),
+						rs.getTimestamp("created_at").toLocalDateTime(),
+						rs.getTimestamp("approved_at") == null ? null : rs.getTimestamp("approved_at").toLocalDateTime()),
+				caseId);
+		if (!"REQUESTED".equals(current.status())) {
+			throw new ResourceConflictException("Payment case has already been decided");
+		}
+		var status = approved ? "APPROVED" : "REJECTED";
+		jdbcTemplate.update("UPDATE payment_cases SET status = ?, approved_at = CURRENT_TIMESTAMP WHERE case_id = ?", status, caseId);
+		if (approved && Set.of("REFUND", "RETURN").contains(current.type()) && current.paymentId() != null) {
+			var payment = paymentRepository.findById(current.paymentId()).orElseThrow();
+			if ("REFUND".equals(current.type()) && "SUCCESS".equals(normalizePaymentStatus(payment.getStatus()))) {
+				payment.setStatus("REFUNDED");
+				payment.setUpdatedAt(LocalDateTime.now());
+				paymentRepository.save(payment);
+				inventoryReservationClient.release(payment.getOrder().getOrderId());
+			}
+			if ("SUCCESS".equals(normalizePaymentStatus(payment.getStatus()))
+					|| "REFUNDED".equals(normalizePaymentStatus(payment.getStatus()))) {
+				inventoryReservationClient.restock(payment.getOrder().getWarehouseId(),
+						orderItemRepository.findByOrderOrderId(payment.getOrder().getOrderId()).stream()
+								.map(item -> new OrderItemRequest(item.getVariantId(), item.getQuantity(), item.getUnitPrice()))
+								.toList());
+			}
+		}
+		return getPaymentCase(caseId);
+	}
+
+	public PaymentCaseResponse getPaymentCase(Integer caseId) {
+		try {
+			return jdbcTemplate.queryForObject(
+				"SELECT case_id, order_id, payment_id, type, status, amount, reason, created_at, approved_at FROM payment_cases WHERE case_id = ?",
+				(rs, rowNum) -> new PaymentCaseResponse(rs.getInt("case_id"), rs.getInt("order_id"),
+						(rs.getObject("payment_id") == null ? null : rs.getInt("payment_id")), rs.getString("type"),
+						rs.getString("status"), rs.getBigDecimal("amount"), rs.getString("reason"),
+						rs.getTimestamp("created_at").toLocalDateTime(),
+						rs.getTimestamp("approved_at") == null ? null : rs.getTimestamp("approved_at").toLocalDateTime()),
+				caseId);
+		} catch (EmptyResultDataAccessException exception) {
+			throw new ResourceNotFoundException("Payment case", caseId);
+		}
+	}
+
+	private void recordOrderStatus(Integer orderId, String fromStatus, String toStatus, String reason) {
+		jdbcTemplate.update("INSERT INTO order_status_history (order_id, from_status, to_status, reason) VALUES (?, ?, ?, ?)",
+				orderId, fromStatus, toStatus, reason);
 	}
 
 	public List<ProductUnitResponse> getProductUnits(

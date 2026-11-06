@@ -35,6 +35,9 @@ public class SalesOrder {
 	@Column(name = "created_by")
 	private Integer createdBy;
 
+	@Column(name = "warehouse_id")
+	private Integer warehouseId;
+
 	@Column(name = "total_amount", precision = 12, scale = 2)
 	private BigDecimal totalAmount;
 

@@ -11,6 +11,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.beans.factory.annotation.Value;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpHeaders;
+
+import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/auth")
@@ -18,11 +26,19 @@ public class AuthController {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final RoleRepository roleRepository;
+    private final JwtTokenService tokens;
+    private final AuthTokenStore tokenStore;
+    private final boolean exposeDevTokens;
 
-    public AuthController(UserRepository userRepository, PasswordEncoder passwordEncoder, RoleRepository roleRepository) {
+    public AuthController(UserRepository userRepository, PasswordEncoder passwordEncoder, RoleRepository roleRepository,
+                          JwtTokenService tokens, AuthTokenStore tokenStore,
+                          @Value("${security.expose-dev-tokens:false}") boolean exposeDevTokens) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.roleRepository = roleRepository;
+        this.tokens = tokens;
+        this.tokenStore = tokenStore;
+        this.exposeDevTokens = exposeDevTokens;
     }
 
     @PostMapping("/register")
@@ -40,22 +56,108 @@ public class AuthController {
                 .orElseThrow(() -> new IllegalStateException("CUSTOMER role is not configured"));
         UserEntity user = userRepository.save(new UserEntity(customerRole, request.username().trim(),
                 request.email().trim(), passwordEncoder.encode(request.password())));
-        return ResponseEntity.status(HttpStatus.CREATED).body(new LoginResponse(user.getUserId(),
-                customerRole.getRoleId(), user.getUsername(), user.getEmail(), user.getStatus()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(issue(user));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
+    public ResponseEntity<?> login(@RequestBody LoginRequest request) {
+        if (request == null || request.username() == null || request.password() == null) return ResponseEntity.badRequest().build();
         UserEntity user = userRepository.findByUsername(request.username())
                 .filter(candidate -> "ACTIVE".equalsIgnoreCase(candidate.getStatus()))
                 .orElse(null);
         if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        return ResponseEntity.ok(new LoginResponse(user.getUserId(), user.getRole().getRoleId(), user.getUsername(), user.getEmail(), user.getStatus()));
+        return ResponseEntity.ok(issue(user));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refresh(@RequestBody RefreshRequest request) {
+        if (request == null || request.refreshToken() == null) return ResponseEntity.badRequest().build();
+        var claims = tokens.verify(request.refreshToken(), "refresh");
+        var stored = tokenStore.findRefresh(JwtTokenService.hash(request.refreshToken()));
+        if (claims == null || stored.isEmpty() || stored.get().revokedAt() != null || stored.get().expiresAt().isBefore(LocalDateTime.now())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Refresh token is invalid or revoked"));
+        }
+        tokenStore.revokeRefresh(JwtTokenService.hash(request.refreshToken()));
+        return ResponseEntity.ok(issue(userRepository.findById(stored.get().userId()).orElseThrow()));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestBody(required = false) RefreshRequest request) {
+        if (request != null && request.refreshToken() != null) tokenStore.revokeRefresh(JwtTokenService.hash(request.refreshToken()));
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/revoke")
+    public ResponseEntity<?> revoke(@RequestBody(required = false) RevokeRequest request, HttpServletRequest httpRequest) {
+        String authorization = httpRequest.getHeader(HttpHeaders.AUTHORIZATION);
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        var claims = tokens.verify(authorization.substring(7).trim(), "access");
+        if (claims == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        int callerId = Integer.parseInt(claims.get("sub").toString());
+        int callerRole = Integer.parseInt(claims.get("role_id").toString());
+        int targetId = request == null || request.userId() == null ? callerId : request.userId();
+        if (callerRole != 1 && targetId != callerId) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        tokenStore.revokeAll(targetId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@RequestBody ForgotPasswordRequest request) {
+        if (request == null || request.email() == null || request.email().isBlank()) return ResponseEntity.badRequest().build();
+        var user = userRepository.findByUsername(request.email()).or(() -> userRepository.findAll().stream().filter(u -> request.email().equalsIgnoreCase(u.getEmail())).findFirst());
+        String token = UUID.randomUUID().toString();
+        user.ifPresent(value -> tokenStore.saveAction(value.getUserId(), "PASSWORD_RESET", JwtTokenService.hash(token), LocalDateTime.now().plusMinutes(30)));
+        return ResponseEntity.ok(devTokenResponse("If the account exists, a reset token was issued", token));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@RequestBody ResetPasswordRequest request) {
+        if (request == null || request.token() == null || request.newPassword() == null || request.newPassword().length() < 8) return ResponseEntity.badRequest().body("New password must contain at least 8 characters");
+        Optional<Integer> userId = tokenStore.consumeAction("PASSWORD_RESET", JwtTokenService.hash(request.token()));
+        if (userId.isEmpty()) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Reset token is invalid or expired");
+        UserEntity user = userRepository.findById(userId.get()).orElseThrow();
+        user.changePassword(passwordEncoder.encode(request.newPassword())); userRepository.save(user); tokenStore.revokeAll(user.getUserId());
+        return ResponseEntity.ok(Map.of("message", "Password reset successfully"));
+    }
+
+    @PostMapping("/verify-email")
+    public ResponseEntity<?> verifyEmail(@RequestBody VerifyEmailRequest request) {
+        if (request == null || request.token() == null) return ResponseEntity.badRequest().build();
+        Optional<Integer> userId = tokenStore.consumeAction("EMAIL_VERIFY", JwtTokenService.hash(request.token()));
+        if (userId.isEmpty()) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Verification token is invalid or expired");
+        return ResponseEntity.ok(Map.of("message", "Email verified", "userId", userId.get()));
+    }
+
+    @PostMapping("/request-email-verification")
+    public ResponseEntity<?> requestEmailVerification(@RequestBody ForgotPasswordRequest request) {
+        if (request == null || request.email() == null || request.email().isBlank()) return ResponseEntity.badRequest().build();
+        var user = userRepository.findAll().stream().filter(u -> request.email().equalsIgnoreCase(u.getEmail())).findFirst();
+        String token = UUID.randomUUID().toString();
+        user.ifPresent(value -> tokenStore.saveAction(value.getUserId(), "EMAIL_VERIFY", JwtTokenService.hash(token), LocalDateTime.now().plusHours(24)));
+        return ResponseEntity.ok(devTokenResponse("If the account exists, a verification token was issued", token));
+    }
+
+    private LoginResponse issue(UserEntity user) {
+        var access = tokens.accessToken(user.getUserId(), user.getRole().getRoleId());
+        var refresh = tokens.refreshToken(user.getUserId(), user.getRole().getRoleId());
+        tokenStore.saveRefresh(refresh.jti(), user.getUserId(), JwtTokenService.hash(refresh.value()), LocalDateTime.now().plusSeconds(refresh.expiresAt() - java.time.Instant.now().getEpochSecond()));
+        return new LoginResponse(user.getUserId(), user.getRole().getRoleId(), user.getUsername(), user.getEmail(), user.getStatus(), access.value(), refresh.value(), tokens.accessSeconds());
+    }
+
+    private Map<String, Object> devTokenResponse(String message, String token) {
+        return exposeDevTokens ? Map.of("message", message, "devToken", token) : Map.of("message", message);
     }
 
     public record LoginRequest(String username, String password) { }
     public record RegisterRequest(String username, String email, String password) { }
-    public record LoginResponse(Integer userId, Integer roleId, String username, String email, String status) { }
+    public record LoginResponse(Integer userId, Integer roleId, String username, String email, String status, String accessToken, String refreshToken, long expiresIn) { }
+    public record RefreshRequest(String refreshToken) { }
+    public record RevokeRequest(Integer userId) { }
+    public record ForgotPasswordRequest(String email) { }
+    public record ResetPasswordRequest(String token, String newPassword) { }
+    public record VerifyEmailRequest(String token) { }
 }

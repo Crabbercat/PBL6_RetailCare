@@ -1,0 +1,49 @@
+openapi: 3.0.3
+info:
+  title: Repair Payment Mock API
+  version: 1.0.0
+  description: Internal mock payment endpoints for repair quotes. Shipping is intentionally not part of this flow.
+servers:
+  - url: http://localhost:8085/api/repair-service/v1
+paths:
+  /repair-records/{repairId}/payments:
+    post:
+      summary: Simulate a successful repair payment
+      parameters:
+        - name: repairId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customerId, amount]
+              properties:
+                customerId: { type: integer, format: int64, minimum: 1 }
+                amount: { type: number, format: double, exclusiveMinimum: 0 }
+      responses:
+        '201': { description: Mock payment created }
+        '403': { description: Customer does not own the repair }
+        '409': { description: Payment conflict }
+        '422': { description: Validation error }
+    get:
+      summary: List repair payments
+      parameters:
+        - name: repairId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: customerId
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+      responses:
+        '200': { description: Payment history }
+        '404': { description: Repair not found }

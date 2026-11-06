@@ -33,7 +33,7 @@ spring:
       static-locations: classpath:/META-INF/resources/, classpath:/resources/, classpath:/static/, classpath:/public/, classpath:/openapi/
 
 server:
-  port: ${SERVER_PORT:20052}
+  port: ${SERVER_PORT:8085}
 
 springdoc:
   api-docs:
@@ -57,3 +57,8 @@ logbook:
 logging:
   level:
     org.zalando.logbook.Logbook: TRACE
+
+repair:
+  notifications:
+    url: ${IDENTITY_SERVICE_URL:}
+    enabled: ${REPAIR_NOTIFICATIONS_ENABLED:false}

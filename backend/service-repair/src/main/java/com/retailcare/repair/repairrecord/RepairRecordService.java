@@ -9,9 +9,10 @@ import com.retailcare.repair.api.model.RepairRecordResult;
 import com.retailcare.repair.api.model.UpdateRepairStatusCommand;
 import com.retailcare.repair.common.ApiException;
 import com.retailcare.repair.idempotency.IdempotencyService;
-import lombok.RequiredArgsConstructor;
+import com.retailcare.repair.notification.RepairNotificationPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -28,7 +29,6 @@ import java.util.function.Supplier;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class RepairRecordService {
 
@@ -38,6 +38,24 @@ public class RepairRecordService {
     private final RepairHistoryRepository histories;
     private final RepairRecordMapper mapper;
     private final IdempotencyService idempotency;
+    private final RepairNotificationPublisher notifications;
+
+    @Autowired
+    public RepairRecordService(RepairRecordRepository records, RepairHistoryRepository histories,
+                               RepairRecordMapper mapper, IdempotencyService idempotency,
+                               RepairNotificationPublisher notifications) {
+        this.records = records;
+        this.histories = histories;
+        this.mapper = mapper;
+        this.idempotency = idempotency;
+        this.notifications = notifications;
+    }
+
+    /** Backwards-compatible constructor for isolated unit tests and internal callers. */
+    public RepairRecordService(RepairRecordRepository records, RepairHistoryRepository histories,
+                               RepairRecordMapper mapper, IdempotencyService idempotency) {
+        this(records, histories, mapper, idempotency, null);
+    }
 
     /** UC-04: RECEIVED -> DIAGNOSING (takes the job), DIAGNOSING / REPAIRING -> UNREPAIRABLE, ... -> RETURNED. */
     @Transactional
@@ -136,6 +154,9 @@ public class RepairRecordService {
         changes.accept(record);
         record.setStatus(to);
         RepairHistory history = histories.save(new RepairHistory(record, to, updatedBy, note));
+        if (notifications != null) {
+            notifications.publish(record.getCustomerId(), record.getRepairId(), to.name());
+        }
         log.info("repair_id={} {} -> {} by user_id={}", record.getRepairId(), from, to, updatedBy);
         return mapper.toResult(record, history);
     }

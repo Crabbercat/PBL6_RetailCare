@@ -30,7 +30,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/admin")
 public class DatabaseTableController {
 
     private static final List<String> MANAGED_TABLES = List.of(

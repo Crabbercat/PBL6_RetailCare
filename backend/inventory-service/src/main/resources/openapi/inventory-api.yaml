@@ -3,6 +3,8 @@ info:
   title: Inventory Service API
   version: 1.0.0
   description: API quản lý kho hàng và giao dịch xuất/nhập kho.
+servers:
+  - url: http://localhost:8083/api
 paths:
   /inventory:
     get:

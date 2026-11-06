@@ -50,20 +50,39 @@ INSERT INTO categories (name, description)
 SELECT v.name, v.description
 FROM (VALUES
     ('Laptops', 'Portable computers for work and study'),
-    ('Phones and Tablets', 'Mobile devices and tablets'),
-    ('Computer Accessories', 'Keyboards, mice and USB accessories'),
+    ('Phones', 'Smartphones and mobile devices'),
+    ('Tablets', 'Portable touchscreen tablets'),
+    ('Accessories', 'Keyboards, mice and USB accessories'),
     ('Networking', 'Network connectivity equipment')
 ) AS v(name, description)
 WHERE NOT EXISTS (SELECT 1 FROM categories c WHERE c.name = v.name);
+
+-- Normalize names from the original demo seed before assigning products.
+UPDATE categories
+SET name = 'Phones', description = 'Smartphones and mobile devices'
+WHERE name = 'Phones and Tablets'
+  AND NOT EXISTS (SELECT 1 FROM categories c WHERE c.name = 'Phones');
+
+UPDATE categories
+SET name = 'Accessories', description = 'Keyboards, mice and USB accessories'
+WHERE name = 'Computer Accessories'
+  AND NOT EXISTS (SELECT 1 FROM categories c WHERE c.name = 'Accessories');
+
+UPDATE categories
+SET name = 'Phones', description = 'Smartphones and mobile devices'
+WHERE LOWER(name) = 'mobile phones'
+  AND NOT EXISTS (SELECT 1 FROM categories c WHERE c.name = 'Phones');
 
 UPDATE products
 SET category_id = CASE
     WHEN name IN ('Laptop Pro 14', 'Laptop Air 15')
         THEN (SELECT category_id FROM categories WHERE name = 'Laptops')
-    WHEN name IN ('Smartphone Max', 'Tablet Mini')
-        THEN (SELECT category_id FROM categories WHERE name = 'Phones and Tablets')
+    WHEN name = 'Smartphone Max'
+        THEN (SELECT category_id FROM categories WHERE name = 'Phones')
+    WHEN name = 'Tablet Mini'
+        THEN (SELECT category_id FROM categories WHERE name = 'Tablets')
     WHEN name IN ('Wireless Mouse', 'Mechanical Keyboard', 'USB-C Hub')
-        THEN (SELECT category_id FROM categories WHERE name = 'Computer Accessories')
+        THEN (SELECT category_id FROM categories WHERE name = 'Accessories')
     WHEN name = 'Wi-Fi Access Point'
         THEN (SELECT category_id FROM categories WHERE name = 'Networking')
     ELSE category_id
@@ -72,6 +91,45 @@ WHERE name IN (
     'Laptop Pro 14', 'Laptop Air 15', 'Smartphone Max', 'Tablet Mini',
     'Wireless Mouse', 'Mechanical Keyboard', 'USB-C Hub', 'Wi-Fi Access Point'
 );
+
+-- The demo-only bucket is no longer a product category after reassignment.
+DELETE FROM categories c
+WHERE c.name = 'RetailCare Demo Products'
+  AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.category_id);
+
+-- Remove obsolete empty names left by older seed versions.
+DELETE FROM categories c
+WHERE c.name IN ('Phones and Tablets', 'Computer Accessories')
+  AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.category_id);
+
+UPDATE products
+SET category_id = NULL
+WHERE category_id IN (SELECT category_id FROM categories WHERE LOWER(name) IN ('television', 'televisions'));
+
+UPDATE products
+SET category_id = (SELECT category_id FROM categories WHERE name = 'Phones')
+WHERE category_id IN (
+    SELECT category_id FROM categories
+    WHERE LOWER(name) IN ('mobile phones', 'phones and tablets')
+);
+
+UPDATE products
+SET category_id = (SELECT category_id FROM categories WHERE name = 'Accessories')
+WHERE category_id IN (
+    SELECT category_id FROM categories
+    WHERE LOWER(name) = 'computer accessories'
+);
+
+UPDATE products
+SET category_id = NULL
+WHERE category_id IN (
+    SELECT category_id FROM categories
+    WHERE LOWER(name) = 'retailcare demo products'
+);
+
+DELETE FROM categories c
+WHERE LOWER(c.name) IN ('television', 'televisions', 'mobile phones', 'retailcare demo products')
+   OR c.name IN ('Phones and Tablets', 'Computer Accessories');
 
 INSERT INTO product_variants (
     variant_id,

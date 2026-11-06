@@ -4,6 +4,27 @@ info:
   version: 1.0.0
   description: API quản lý nhà cung cấp và đơn nhập hàng.
 paths:
+  /suppliers:
+    get:
+      summary: List suppliers
+      operationId: getSuppliers
+      responses:
+        '200':
+          description: Suppliers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SupplierResponse' }
+    post:
+      summary: Create a supplier
+      operationId: createSupplier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierRequest' }
+      responses: { '201': { description: Supplier created } }
   /purchase-orders:
     post:
       summary: Tạo đơn đặt hàng với nhà cung cấp
@@ -37,6 +58,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PurchaseOrderItemRequest'
+    SupplierRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        phone: { type: string }
+        email: { type: string, format: email }
+        address: { type: string }
+    SupplierResponse:
+      allOf:
+        - $ref: '#/components/schemas/SupplierRequest'
+        - type: object
+          properties:
+            supplier_id: { type: integer }
+            status: { type: string }
     PurchaseOrderItemRequest:
       type: object
       properties:

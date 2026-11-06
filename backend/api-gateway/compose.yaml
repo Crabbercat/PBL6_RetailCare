@@ -7,6 +7,8 @@ services:
       dockerfile: Dockerfile
     image: retailcare/api-gateway:local
     environment:
-      SERVER_PORT: 8083
+      SERVER_PORT: 8081
+      JWT_SECRET: ${JWT_SECRET:-retailcare-local-secret-change-me}
+      GATEWAY_AUTH_REQUIRED: ${GATEWAY_AUTH_REQUIRED:-true}
     ports:
-      - '${API_GATEWAY_PORT:-8083}:8083'
+      - '${API_GATEWAY_PORT:-8081}:8081'

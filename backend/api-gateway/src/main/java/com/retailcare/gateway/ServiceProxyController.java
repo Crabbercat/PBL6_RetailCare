@@ -52,7 +52,8 @@ public class ServiceProxyController {
             case "catalog" -> "/api" + requestPath;
             case "sales" -> "/api" + requestPath;
             case "identity" -> requestPath.startsWith("/auth/") ? requestPath : "/api" + requestPath;
-            case "inventory", "repair" -> requestPath;
+            case "inventory" -> requestPath.isBlank() ? "/api/inventory" : "/api/inventory" + requestPath;
+            case "repair" -> requestPath;
             default -> throw new IllegalArgumentException("Unknown gateway service: " + service);
         };
         String baseUrl = switch (service) {

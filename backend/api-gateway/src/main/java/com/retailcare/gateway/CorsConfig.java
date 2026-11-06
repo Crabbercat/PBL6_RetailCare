@@ -7,6 +7,12 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
 public class CorsConfig {
+    private final GatewayAuthInterceptor authInterceptor;
+
+    public CorsConfig(GatewayAuthInterceptor authInterceptor) {
+        this.authInterceptor = authInterceptor;
+    }
+
     @Bean
     WebMvcConfigurer developmentCorsConfiguration() {
         return new WebMvcConfigurer() {
@@ -16,6 +22,11 @@ public class CorsConfig {
                         .allowedOriginPatterns("http://localhost:*", "http://127.0.0.1:*")
                         .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                         .allowedHeaders("*");
+            }
+
+            @Override
+            public void addInterceptors(org.springframework.web.servlet.config.annotation.InterceptorRegistry registry) {
+                registry.addInterceptor(authInterceptor);
             }
         };
     }

@@ -2,7 +2,7 @@ import { lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import AuthLayout from './layouts/AuthLayout';
-import ProtectedRoute from './auth/ProtectedRoute';
+import { AdminRoute } from './auth/ProtectedRoute';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 
@@ -22,6 +22,8 @@ const Checkout = lazy(() => import('./pages/cart/Checkout'));
 const Profile = lazy(() => import('./pages/account/Profile'));
 const Notifications = lazy(() => import('./pages/account/Notifications'));
 const Assets = lazy(() => import('./pages/account/Assets'));
+const OrderDetail = lazy(() => import('./pages/account/OrderDetail'));
+const Repair = lazy(() => import('./pages/account/Repair'));
 const Inventory = lazy(() => import('./pages/admin/Inventory'));
 
 export default function App() {
@@ -39,6 +41,8 @@ export default function App() {
 				<Route path="profile" element={<Profile />} />
 				<Route path="notifications" element={<Notifications />} />
 				<Route path="assets" element={<Assets />} />
+				<Route path="orders/:orderId" element={<OrderDetail />} />
+				<Route path="repair" element={<Repair />} />
 				<Route index element={<Home />} />
 				<Route path="shop" element={<Shop />} />
 				<Route path="categories" element={<Categories />} />
@@ -46,8 +50,8 @@ export default function App() {
 				<Route path="deals" element={<Deals />} />
 				<Route path="support" element={<About />} />
 				<Route path="retail" element={<Retail />} />
-				<Route path="admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
-				<Route path="admin/inventory" element={<ProtectedRoute><Inventory /></ProtectedRoute>} />
+				<Route path="admin" element={<AdminRoute><Admin /></AdminRoute>} />
+				<Route path="admin/inventory" element={<AdminRoute><Inventory /></AdminRoute>} />
 				<Route path="*" element={<Placeholder title="Page not found" />} />
 			</Route>
 		</Routes>

@@ -1,7 +1,9 @@
-const gatewayApiBaseUrl = import.meta.env.VITE_API_GATEWAY_URL ?? 'http://localhost:8083';
+const gatewayApiBaseUrl = import.meta.env.VITE_API_GATEWAY_URL ?? 'http://localhost:8081';
 
 function appendPath(baseUrl: string, path: string) {
-	return `${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
+	const base = baseUrl.replace(/\/+$/, '');
+	const suffix = path.replace(/^\/+/, '');
+	return suffix ? `${base}/${suffix}` : base;
 }
 
 export function salesApiUrl(path: string) {
@@ -9,7 +11,8 @@ export function salesApiUrl(path: string) {
 }
 
 export function inventoryApiUrl(path: string) {
-	return appendPath(gatewayApiBaseUrl, `api/inventory/${path.replace(/^\/+/, '')}`);
+	const suffix = path.replace(/^\/+/, '');
+	return appendPath(gatewayApiBaseUrl, suffix ? `api/inventory/${suffix}` : 'api/inventory');
 }
 
 export function catalogApiUrl(path: string) {

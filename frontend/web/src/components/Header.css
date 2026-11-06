@@ -59,6 +59,7 @@
 }
 
 .actions { justify-self: end; display: flex; gap: 4px; }
+.actions > a[aria-label="Search products"] { display: none; }
 
 .icon-btn {
     position: relative;
@@ -77,6 +78,9 @@
 .icon-btn:active { background: var(--color-border); }
 
 .sign-in-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
     min-height: 40px;
     padding: 0 16px;
     border: 0;
@@ -85,6 +89,8 @@
     color: var(--color-on-primary);
     font: inherit;
     font-weight: 600;
+	line-height: 1;
+	text-decoration: none;
     cursor: pointer;
     transition: background-color 0.15s;
 }

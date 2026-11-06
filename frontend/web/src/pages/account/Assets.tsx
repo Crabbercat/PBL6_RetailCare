@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listCustomers, listProductUnits, listWarranties, type ProductUnit, type Warranty } from '../../api/sales';
 import { useAuth } from '../../auth/AuthContext';
-const date = (value: string | null) => value ? new Date(value).toLocaleDateString('vi-VN') : '—';
+const date = (value: string | null) => value ? new Date(value).toLocaleDateString('en-US') : '—';
 export default function Assets() { const { user } = useAuth(); const [units, setUnits] = useState<ProductUnit[]>([]); const [warranties, setWarranties] = useState<Warranty[]>([]); const [error, setError] = useState('');
   useEffect(() => { if (!user) return; listCustomers().then((customers) => { const customer = customers.find((item) => item.userId === user.userId); if (!customer) throw new Error('No customer profile is linked to this account'); return Promise.all([listProductUnits(customer.customerId), listWarranties(customer.customerId)] as const); }).then(([nextUnits, nextWarranties]) => { setUnits(nextUnits); setWarranties(nextWarranties); }).catch((e) => setError(e instanceof Error ? e.message : 'Unable to load assets')); }, [user]);
   if (!user) return <div className="container page"><p>Please sign in to view your assets.</p><Link to="/auth/login" className="btn btn--primary">Sign in</Link></div>;

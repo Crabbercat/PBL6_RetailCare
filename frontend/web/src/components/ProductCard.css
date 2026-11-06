@@ -5,7 +5,12 @@
   border-radius: 14px;
   background: var(--color-surface);
   overflow: hidden;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
 }
+.product-card:hover,
+.product-card:focus-visible { border-color: var(--color-primary); box-shadow: 0 14px 30px #162b4212; transform: translateY(-4px); }
+.product-card:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 
 .product-card__media {
   position: relative;

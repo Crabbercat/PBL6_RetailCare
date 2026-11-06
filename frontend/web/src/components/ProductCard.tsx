@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Star } from 'lucide-react';
 import { useCart } from '../cart/CartContext';
 import type { CatalogProduct } from '../api/catalog';
@@ -20,18 +20,30 @@ type ProductCardProps = {
   onAddToCart?: (product: CatalogProduct & { price: number }) => void;
 };
 
-const money = (n: number) => new Intl.NumberFormat('vi-VN', {
+const money = (n: number) => new Intl.NumberFormat('en-US', {
   style: 'currency', currency: 'VND', maximumFractionDigits: 0,
 }).format(n);
 
 export default function ProductCard({ product, onAddToCart }: ProductCardProps) {
   const { add } = useCart();
+  const navigate = useNavigate();
   const { name, price, oldPrice, rating, reviews, image, badge } = product;
   const discount = oldPrice ? Math.round((1 - price / oldPrice) * 100) : 0;
   const label = discount > 0 ? `-${discount}%` : badge;
 
   return (
-    <article className="product-card">
+    <article
+      className="product-card"
+      role="link"
+      tabIndex={0}
+      onClick={() => navigate(`/products/${product.id}`)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          navigate(`/products/${product.id}`);
+        }
+      }}
+    >
       <Link to={`/products/${product.id}`} className="product-card__media" aria-label={name}>
         {image ? <img src={image} alt="" loading="lazy" decoding="async" /> : <span className="product-card__placeholder" aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>}
         {label && (
@@ -58,7 +70,10 @@ export default function ProductCard({ product, onAddToCart }: ProductCardProps) 
           type="button"
           className="btn btn--primary btn--sm btn--block"
           disabled={product.price === null || product.quantity <= 0}
-          onClick={() => { if (onAddToCart) onAddToCart(product); else add(product); }}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (onAddToCart) onAddToCart(product); else add(product);
+          }}
         >
           Add to cart
         </button>

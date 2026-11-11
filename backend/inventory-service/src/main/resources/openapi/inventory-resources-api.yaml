@@ -1,0 +1,228 @@
+openapi: 3.0.3
+info:
+  title: Inventory Resource CRUD API
+  version: 1.0.0
+  description: CRUD operations for warehouses, inventory rows, and recorded transactions.
+servers:
+  - url: http://localhost:8102
+    description: Direct Inventory Service (local development)
+security: []
+tags:
+  - name: warehouses
+  - name: inventory
+  - name: transactions
+paths:
+  /api/v1/warehouses:
+    get:
+      tags: [warehouses]
+      operationId: listWarehouses
+      summary: List warehouses
+      responses:
+        '200':
+          description: Warehouse records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ResourceRecord'
+    post:
+      tags: [warehouses]
+      operationId: createWarehouse
+      summary: Create a warehouse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceValues'
+      responses:
+        '201':
+          description: Warehouse created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRecord'
+  /api/v1/warehouses/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      tags: [warehouses]
+      operationId: getWarehouse
+      summary: Get a warehouse
+      responses:
+        '200':
+          description: Warehouse record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRecord'
+        '404':
+          description: Warehouse not found
+    put:
+      tags: [warehouses]
+      operationId: updateWarehouse
+      summary: Update a warehouse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceValues'
+      responses:
+        '200':
+          description: Updated warehouse
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRecord'
+    delete:
+      tags: [warehouses]
+      operationId: deleteWarehouse
+      summary: Delete a warehouse
+      responses:
+        '204':
+          description: Warehouse deleted
+  /api/v1/inventory:
+    post:
+      tags: [inventory]
+      operationId: createInventoryRecord
+      summary: Create an inventory record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceValues'
+      responses:
+        '201':
+          description: Inventory record created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRecord'
+  /api/v1/inventory/{inventoryId}:
+    parameters:
+      - name: inventoryId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int32
+    get:
+      tags: [inventory]
+      operationId: getInventoryById
+      summary: Get an inventory record
+      responses:
+        '200':
+          description: Inventory record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRecord'
+        '404':
+          description: Inventory record not found
+    put:
+      tags: [inventory]
+      operationId: updateInventory
+      summary: Update an inventory record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceValues'
+      responses:
+        '200':
+          description: Updated inventory record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRecord'
+    delete:
+      tags: [inventory]
+      operationId: deleteInventory
+      summary: Delete an inventory record
+      responses:
+        '204':
+          description: Inventory record deleted
+  /api/v1/inventory/transactions/{transactionId}:
+    parameters:
+      - name: transactionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int32
+    get:
+      tags: [transactions]
+      operationId: getInventoryTransaction
+      summary: Get a recorded inventory transaction
+      responses:
+        '200':
+          description: Transaction record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryTransaction'
+        '404':
+          description: Transaction not found
+    put:
+      tags: [transactions]
+      operationId: updateInventoryTransaction
+      summary: Update a recorded inventory transaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceValues'
+      responses:
+        '200':
+          description: Updated transaction
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryTransaction'
+    delete:
+      tags: [transactions]
+      operationId: deleteInventoryTransaction
+      summary: Delete a recorded inventory transaction
+      responses:
+        '204':
+          description: Transaction deleted
+components:
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+  schemas:
+    ResourceValues:
+      type: object
+      additionalProperties: true
+      description: Resource fields accepted by the CRUD endpoint.
+    ResourceRecord:
+      type: object
+      additionalProperties: true
+      description: Resource fields returned by the CRUD endpoint.
+    InventoryTransaction:
+      type: object
+      required: [transaction_id, warehouse_id, variant_id, quantity, type]
+      properties:
+        transaction_id:
+          type: integer
+        warehouse_id:
+          type: integer
+        variant_id:
+          type: integer
+        quantity:
+          type: integer
+        type:
+          type: string
+          enum: [IN, OUT]
+        created_by:
+          type: integer

@@ -2,12 +2,11 @@ spring:
   application:
     name: service-repair
 
-  # Shared PostgreSQL of infrastructure/docker-compose.yml. infrastructure/docker-compose.yml sets DB_* inside Docker;
-  # the defaults reach it from the host (published on localhost:5432).
+  # infrastructure/docker-compose.yml injects the service-specific REPAIR_DB_* values as DB_*.
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/retailcare}
-    username: ${DB_USERNAME:retailcare}
-    password: ${DB_PASSWORD:retailcare}
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
 
   # The database is shared with other services: keep a separate history table, and baseline instead of
   # failing when the schema already holds other services' tables. Migrations: src/main/resources/db/migration.

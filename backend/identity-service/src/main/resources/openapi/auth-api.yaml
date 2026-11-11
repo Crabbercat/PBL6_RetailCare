@@ -1,0 +1,106 @@
+openapi: 3.0.3
+info:
+  title: Identity Authentication API
+  version: 1.0.0
+  description: Authentication and customer registration endpoints implemented by AuthController.
+servers:
+  - url: http://localhost:8101
+    description: Direct Identity Service (local development)
+  - url: http://localhost:8100/api/v1/identity
+    description: API Gateway
+security: []
+tags:
+  - name: authentication
+    description: Login and customer registration
+paths:
+  /auth/register:
+    post:
+      tags: [authentication]
+      operationId: registerCustomer
+      summary: Register a customer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Customer account created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationResult'
+        '400':
+          description: Invalid username, email, or password
+          content:
+            text/plain:
+              schema:
+                type: string
+        '409':
+          description: Username or email already exists
+          content:
+            text/plain:
+              schema:
+                type: string
+  /auth/login:
+    post:
+      tags: [authentication]
+      operationId: login
+      summary: Authenticate a user with username and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: User authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationResult'
+        '401':
+          description: Credentials are invalid or the account is inactive
+components:
+  schemas:
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+    RegisterRequest:
+      type: object
+      required: [username, email, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+        email:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 8
+          format: password
+    AuthenticationResult:
+      type: object
+      required: [userId, roleId, username, email, status]
+      properties:
+        userId:
+          type: integer
+          format: int32
+        roleId:
+          type: integer
+          format: int32
+        username:
+          type: string
+        email:
+          type: string
+        status:
+          type: string

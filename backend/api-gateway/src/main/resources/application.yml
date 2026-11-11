@@ -11,4 +11,4 @@ services:
   procurement-url: ${PROCUREMENT_SERVICE_URL:http://localhost:8082}
   sales-url: ${SALES_SERVICE_URL:http://localhost:8084}
   identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
-  repair-url: ${REPAIR_SERVICE_URL:http://localhost:8085}
+  repair-url: ${REPAIR_SERVICE_URL:http://localhost:20052}

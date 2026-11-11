@@ -14,12 +14,11 @@
     <artifactId>inventory-service</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>inventory-service</name>
-    <description>Initial scaffold for inventory-service</description>
+    <description>Contract-first inventory service</description>
 
     <properties>
         <java.version>21</java.version>
-        <!-- Thêm dòng này để Spring Boot biết phải chạy file nào -->
-        <start-class>com.retailcare.inventory.Application</start-class>
+        <openapi-generator.version>7.25.0</openapi-generator.version>
     </properties>
 
     <dependencies>
@@ -37,7 +36,6 @@
             <version>2.6.0</version>
         </dependency>
 
-        <!-- 3 Thư viện mới cần thiết cho code sinh ra từ OpenAPI -->
         <dependency>
             <groupId>org.openapitools</groupId>
             <artifactId>jackson-databind-nullable</artifactId>
@@ -46,7 +44,7 @@
         <dependency>
             <groupId>io.swagger.core.v3</groupId>
             <artifactId>swagger-annotations</artifactId>
-            <version>2.2.20</version>
+            <version>2.2.36</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -73,39 +71,39 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>com.retailcare.inventory.Application</mainClass>
+                </configuration>
             </plugin>
 
-            <!-- Plugin 1: OpenAPI Generator để đọc file YAML và sinh code -->
             <plugin>
                 <groupId>org.openapitools</groupId>
                 <artifactId>openapi-generator-maven-plugin</artifactId>
-                <version>7.4.0</version>
+                <version>${openapi-generator.version}</version>
                 <executions>
                     <execution>
                         <goals>
                             <goal>generate</goal>
                         </goals>
                         <configuration>
-                            <!-- Đường dẫn trỏ đến file inventory-api.yaml -->
                             <inputSpec>${project.basedir}/src/main/resources/openapi/inventory-api.yaml</inputSpec>
                             <generatorName>spring</generatorName>
                             
-                            <!-- Khai báo package đích cho code sinh ra -->
                             <apiPackage>com.retailcare.inventory.api</apiPackage>
                             <modelPackage>com.retailcare.inventory.dto</modelPackage>
                             
                             <configOptions>
                                 <interfaceOnly>true</interfaceOnly>
+                                <useTags>true</useTags>
                                 <useSpringBoot3>true</useSpringBoot3>
-                                <useResponseEntity>true</useResponseEntity>
-                                <skipDefaultInterface>true</skipDefaultInterface>
+                                <useBeanValidation>true</useBeanValidation>
+                                <useJakartaEe>true</useJakartaEe>
                             </configOptions>
                         </configuration>
                     </execution>
                 </executions>
             </plugin>
 
-            <!-- Plugin 2: Giúp VS Code tự động nhận diện thư mục code vừa sinh ra -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>build-helper-maven-plugin</artifactId>

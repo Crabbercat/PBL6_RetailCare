@@ -75,7 +75,7 @@ export async function getProducts(
 		getJson<Category[]>('/categories', signal),
 		getJson<VariantRow[]>('/product_variants', signal),
 		getJson<PriceRow[]>('/product_prices', signal),
-		fetch(inventoryApiUrl('/inventory'), { signal }).then(async (response) => {
+		fetch(inventoryApiUrl('/api/v1/inventory'), { signal }).then(async (response) => {
 			if (!response.ok) throw new Error(`Inventory API failed with status ${response.status}`);
 			return response.json() as Promise<InventoryRow[]>;
 		}),

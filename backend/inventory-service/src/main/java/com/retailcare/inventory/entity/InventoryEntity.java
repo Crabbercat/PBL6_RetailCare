@@ -1,9 +1,10 @@
 package com.retailcare.inventory.entity;
 
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "inventory") // Tên bảng phải khớp 100% với pgAdmin
+@Table(name = "inventory")
 public class InventoryEntity {
     
     @Id
@@ -20,7 +21,19 @@ public class InventoryEntity {
     @Column(name = "quantity")
     private Integer quantity;
 
-    // Các hàm Getter và Setter để lấy/nhập dữ liệu
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    protected InventoryEntity() {
+    }
+
+    public InventoryEntity(Integer warehouseId, Integer variantId, Integer quantity) {
+        this.warehouseId = warehouseId;
+        this.variantId = variantId;
+        this.quantity = quantity;
+        this.updatedAt = LocalDateTime.now();
+    }
+
     public Integer getInventoryId() { return inventoryId; }
     public void setInventoryId(Integer inventoryId) { this.inventoryId = inventoryId; }
     
@@ -31,5 +44,10 @@ public class InventoryEntity {
     public void setVariantId(Integer variantId) { this.variantId = variantId; }
     
     public Integer getQuantity() { return quantity; }
-    public void setQuantity(Integer quantity) { this.quantity = quantity; }
+    public void setQuantity(Integer quantity) {
+        this.quantity = quantity;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
 }

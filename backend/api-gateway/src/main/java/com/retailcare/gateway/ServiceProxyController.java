@@ -22,6 +22,7 @@ public class ServiceProxyController {
     private final RestClient client;
     private final String catalogUrl;
     private final String inventoryUrl;
+    private final String procurementUrl;
     private final String salesUrl;
     private final String identityUrl;
     private final String repairUrl;
@@ -30,12 +31,14 @@ public class ServiceProxyController {
             RestClient.Builder builder,
             @Value("${services.catalog-url:http://localhost:8082}") String catalogUrl,
             @Value("${services.inventory-url:http://localhost:8082}") String inventoryUrl,
+            @Value("${services.procurement-url:http://localhost:8082}") String procurementUrl,
             @Value("${services.sales-url:http://localhost:8084}") String salesUrl,
             @Value("${services.identity-url:http://localhost:8081}") String identityUrl,
             @Value("${services.repair-url:http://localhost:8085}") String repairUrl) {
         this.client = builder.build();
         this.catalogUrl = catalogUrl;
         this.inventoryUrl = inventoryUrl;
+        this.procurementUrl = procurementUrl;
         this.salesUrl = salesUrl;
         this.identityUrl = identityUrl;
         this.repairUrl = repairUrl;
@@ -53,11 +56,13 @@ public class ServiceProxyController {
             case "sales" -> "/api" + requestPath;
             case "identity" -> requestPath.startsWith("/auth/") ? requestPath : "/api" + requestPath;
             case "inventory", "repair" -> requestPath;
+            case "procurement" -> "/api" + requestPath;
             default -> throw new IllegalArgumentException("Unknown gateway service: " + service);
         };
         String baseUrl = switch (service) {
             case "catalog" -> catalogUrl;
             case "inventory" -> inventoryUrl;
+            case "procurement" -> procurementUrl;
             case "sales" -> salesUrl;
             case "identity" -> identityUrl;
             case "repair" -> repairUrl;

@@ -12,6 +12,10 @@ export function inventoryApiUrl(path: string) {
 	return appendPath(gatewayApiBaseUrl, `api/inventory/${path.replace(/^\/+/, '')}`);
 }
 
+export function procurementApiUrl(path: string) {
+	return appendPath(gatewayApiBaseUrl, `api/procurement/${path.replace(/^\/+/, '')}`);
+}
+
 export function catalogApiUrl(path: string) {
 	return appendPath(gatewayApiBaseUrl, `api/catalog/${path.replace(/^\/+/, '')}`);
 }

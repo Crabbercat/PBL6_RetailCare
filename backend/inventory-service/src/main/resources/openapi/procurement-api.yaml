@@ -3,9 +3,30 @@ info:
   title: Procurement Service API
   version: 1.0.0
   description: API quản lý nhà cung cấp và đơn nhập hàng.
+servers:
+  - url: http://localhost:8082
+tags:
+  - name: procurement
+    description: Supplier and purchase order resources
 paths:
-  /purchase-orders:
+  /api/suppliers:
+    get:
+      tags: [procurement]
+      summary: Lấy danh sách nhà cung cấp
+      operationId: listSuppliers
+      responses:
+        '200':
+          description: Thành công
     post:
+      tags: [procurement]
+      summary: Tạo nhà cung cấp
+      operationId: createSupplier
+      responses:
+        '201':
+          description: Đã tạo
+  /api/purchase_orders:
+    post:
+      tags: [procurement]
       summary: Tạo đơn đặt hàng với nhà cung cấp
       operationId: createPurchaseOrder
       requestBody:
@@ -18,6 +39,7 @@ paths:
         '201':
           description: Tạo đơn hàng thành công
     get:
+      tags: [procurement]
       summary: Lấy danh sách đơn nhập hàng
       operationId: getPurchaseOrders
       responses:

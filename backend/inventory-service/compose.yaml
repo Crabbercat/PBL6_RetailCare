@@ -11,7 +11,7 @@ services:
       - '${INVENTORY_DB_HOST_PORT:-5434}:5432'
     volumes:
       - inventory_postgres_data:/var/lib/postgresql/data
-      - ../../docs/database/inventory/inventoryschema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ../../docs/database/inventory/inventory-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s

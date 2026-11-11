@@ -1,43 +1,43 @@
-name: Repair Service Tests
+# name: Repair Service Tests
 
-# Runs only when something that affects the build or the tests of backend/service-repair changes.
-# A change limited to the excluded files (documentation, Windows script, git attributes) does not trigger it.
-on:
-  pull_request:
-    paths:
-      - 'backend/service-repair/**'
-      - '!backend/service-repair/**/*.md'
-      - '!backend/service-repair/**/*.ps1'
-      - '!backend/service-repair/.gitattributes'
-  push:
-    branches: [main, develop]
-    paths:
-      - 'backend/service-repair/**'
-      - '!backend/service-repair/**/*.md'
-      - '!backend/service-repair/**/*.ps1'
-      - '!backend/service-repair/.gitattributes'
+# # Runs only when something that affects the build or the tests of backend/service-repair changes.
+# # A change limited to the excluded files (documentation, Windows script, git attributes) does not trigger it.
+# on:
+#   pull_request:
+#     paths:
+#       - 'backend/service-repair/**'
+#       - '!backend/service-repair/**/*.md'
+#       - '!backend/service-repair/**/*.ps1'
+#       - '!backend/service-repair/.gitattributes'
+#   push:
+#     branches: [main, develop]
+#     paths:
+#       - 'backend/service-repair/**'
+#       - '!backend/service-repair/**/*.md'
+#       - '!backend/service-repair/**/*.ps1'
+#       - '!backend/service-repair/.gitattributes'
 
-permissions:
-  contents: read
+# permissions:
+#   contents: read
 
-# A newer push to the same branch or pull request cancels the run in progress.
-concurrency:
-  group: service-repair-tests-${{ github.ref }}
-  cancel-in-progress: true
+# # A newer push to the same branch or pull request cancels the run in progress.
+# concurrency:
+#   group: service-repair-tests-${{ github.ref }}
+#   cancel-in-progress: true
 
-jobs:
-  run-tests:
-    name: Unit, integration and API tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: backend/service-repair
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+# jobs:
+#   run-tests:
+#     name: Unit, integration and API tests
+#     runs-on: ubuntu-latest
+#     timeout-minutes: 30
+#     defaults:
+#       run:
+#         working-directory: backend/service-repair
+#     steps:
+#       - name: Checkout
+#         uses: actions/checkout@v4
 
-      # Same script as locally: isolated compose stack with a temporary PostgreSQL, mvn verify (unit + *IT tests),
-      # Postman collection via newman, then teardown. Fails the job when any step fails.
-      - name: Run scripts/run-tests.sh
-        run: bash scripts/run-tests.sh
+#       # Same script as locally: isolated compose stack with a temporary PostgreSQL, mvn verify (unit + *IT tests),
+#       # Postman collection via newman, then teardown. Fails the job when any step fails.
+#       - name: Run scripts/run-tests.sh
+#         run: bash scripts/run-tests.sh

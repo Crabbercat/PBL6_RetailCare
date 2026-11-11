@@ -4,12 +4,18 @@ info:
   version: 1.0.0
   description: API quản lý kho hàng và giao dịch xuất/nhập kho.
 servers:
-  - url: http://localhost:8083/api
+  - url: http://localhost:8083
+tags:
+  - name: inventory
+    description: Inventory management operations
+  - name: warehouses
+    description: Warehouse management operations
 paths:
-  /inventory:
+  /api/v1/inventory:
     get:
       summary: Tra cứu tồn kho hiện tại
       operationId: getInventory
+      tags: [inventory]
       parameters:
         - name: warehouse_id
           in: query
@@ -24,10 +30,24 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/InventoryResponse'
-  /inventory/transactions:
+  /api/v1/inventory/transactions:
+    get:
+      summary: Liệt kê lịch sử giao dịch tồn kho
+      operationId: listInventoryTransactions
+      tags: [inventory]
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryTransactionResponse'
     post:
       summary: Tạo giao dịch xuất/nhập kho mới
       operationId: createTransaction
+      tags: [inventory]
       requestBody:
         required: true
         content:
@@ -67,3 +87,18 @@ components:
         type:
           type: string
           enum: [IN, OUT]
+    InventoryTransactionResponse:
+      type: object
+      properties:
+        transaction_id:
+          type: integer
+        warehouse_id:
+          type: integer
+        variant_id:
+          type: integer
+        quantity:
+          type: integer
+        type:
+          type: string
+        created_by:
+          type: integer

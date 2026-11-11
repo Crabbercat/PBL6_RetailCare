@@ -135,12 +135,44 @@ npm test
 Sau khi Docker Compose đã chạy, có thể kiểm tra:
 
 ```powershell
-Invoke-WebRequest http://localhost:8082/api/tables
 Invoke-WebRequest http://localhost:8083/api/catalog/products
 Invoke-WebRequest http://localhost:8083/api/catalog/product_variants
 Invoke-WebRequest http://localhost:8083/api/catalog/product_prices
-Invoke-WebRequest http://localhost:8083/api/inventory/inventory
+Invoke-WebRequest http://localhost:8083/api/inventory/api/v1/warehouses
+Invoke-WebRequest http://localhost:8083/api/inventory/api/v1/inventory
+Invoke-WebRequest http://localhost:8083/api/inventory/api/v1/inventory/transactions
 ```
+
+Các resource của Inventory Service được chia thành ba nhóm endpoint cố định:
+
+**Catalog**
+
+```text
+/api/catalog/categories
+/api/catalog/products
+/api/catalog/product_variants
+/api/catalog/product_prices
+```
+
+**Inventory**
+
+```text
+/api/inventory/api/v1/warehouses
+/api/inventory/api/v1/inventory
+/api/inventory/api/v1/inventory/transactions
+```
+
+**Procurement**
+
+```text
+/api/procurement/suppliers
+/api/procurement/purchase_orders
+/api/procurement/purchase_order_items
+```
+
+Mỗi resource hỗ trợ `GET collection`, `GET /{id}`, `POST`, `PUT /{id}` và
+`DELETE /{id}`. Riêng `POST /api/v1/inventory/transactions` là nghiệp vụ
+nhập/xuất kho, tự động cập nhật tồn kho và ghi lịch sử giao dịch.
 
 Swagger UI của Inventory:
 

@@ -3,6 +3,11 @@ info:
   title: Catalog Service API
   version: 1.0.0
   description: API quản lý danh mục, sản phẩm, biến thể và giá bán.
+servers:
+  - url: http://localhost:8082
+tags:
+  - name: catalog
+    description: Catalog resources
 paths:
   /categories:
     get:
@@ -42,6 +47,7 @@ paths:
                 items: { $ref: '#/components/schemas/PriceResponse' }
   /products:
     get:
+      tags: [catalog]
       summary: Lấy danh sách sản phẩm
       operationId: getProducts
       responses:
@@ -54,6 +60,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/ProductResponse'
     post:
+      tags: [catalog]
       summary: Tạo sản phẩm mới kèm theo biến thể và giá
       operationId: createProduct
       requestBody:

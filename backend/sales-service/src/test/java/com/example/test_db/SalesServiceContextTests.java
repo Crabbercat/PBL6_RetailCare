@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.util.List;
 
 import com.example.test_db.dto.CustomerRequest;
@@ -12,6 +16,7 @@ import com.example.test_db.dto.OrderItemRequest;
 import com.example.test_db.dto.OrderRequest;
 import com.example.test_db.dto.PaymentRequest;
 import com.example.test_db.dto.PaymentStatusRequest;
+import com.example.test_db.dto.MockPaymentWebhookRequest;
 import com.example.test_db.dto.ProductUnitRequest;
 import com.example.test_db.dto.ProductUnitStatusRequest;
 import com.example.test_db.dto.WarrantyRequest;
@@ -29,7 +34,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 		"spring.datasource.password=",
 		"spring.datasource.driver-class-name=org.h2.Driver",
 		"spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
-		"spring.jpa.hibernate.ddl-auto=create-drop"
+		"spring.jpa.hibernate.ddl-auto=create-drop",
+		"payment.mock.enabled=true"
 })
 class SalesServiceContextTests {
 	@Autowired
@@ -73,8 +79,12 @@ class SalesServiceContextTests {
 		assertThat(payment.paidAt()).isNull();
 		assertThat(salesService.getPayment(payment.paymentId()).status()).isEqualTo("PENDING");
 		var paymentId = payment.paymentId();
-		payment = salesService.updatePaymentStatus(paymentId,
-				new PaymentStatusRequest("SUCCESS", false));
+		assertThatThrownBy(() -> salesService.updatePaymentStatus(paymentId,
+				new PaymentStatusRequest("SUCCESS", false)))
+				.isInstanceOf(InvalidRequestException.class);
+		var eventId = "evt-1";
+		payment = salesService.processMockWebhook(new MockPaymentWebhookRequest(
+				paymentId, eventId, "SUCCESS", sign(eventId + ":" + paymentId + ":SUCCESS")));
 		assertThat(payment.paidAt()).isNotNull();
 		assertThatThrownBy(() -> salesService.updateOrderStatus(order.orderId(), "CANCELLED"))
 				.isInstanceOf(ResourceConflictException.class);
@@ -86,7 +96,7 @@ class SalesServiceContextTests {
 		assertThat(payment.status()).isEqualTo("REFUNDED");
 		assertThatThrownBy(() -> salesService.updatePaymentStatus(paymentId,
 				new PaymentStatusRequest("SUCCESS", false)))
-				.isInstanceOf(ResourceConflictException.class);
+				.isInstanceOf(InvalidRequestException.class);
 		assertThat(salesService.updateOrderStatus(order.orderId(), "COMPLETED").status())
 				.isEqualTo("COMPLETED");
 		assertThatThrownBy(() -> salesService.updateOrderStatus(order.orderId(), "CANCELLED"))
@@ -95,7 +105,8 @@ class SalesServiceContextTests {
 				.extracting("paymentId")
 				.contains(payment.paymentId());
 
-		var cancellableOrder = salesService.createOrder(new OrderRequest(customer.customerId(), List.of()));
+		var cancellableOrder = salesService.createOrder(new OrderRequest(customer.customerId(),
+				List.of(new OrderItemRequest(13, 1, new BigDecimal("1.00")))));
 		var pendingPayment = salesService.createPayment(
 				new PaymentRequest(cancellableOrder.orderId(), new BigDecimal("10.00"), "CASH", "PENDING"));
 		assertThatThrownBy(() -> salesService.updateOrderStatus(cancellableOrder.orderId(), "CANCELLED"))
@@ -170,5 +181,15 @@ class SalesServiceContextTests {
 				null));
 		assertThat(salesService.getWarranty(expiredWarranty.warrantyId()).status())
 				.isEqualTo("EXPIRED");
+	}
+
+	private static String sign(String payload) {
+		try {
+			var mac = Mac.getInstance("HmacSHA256");
+			mac.init(new SecretKeySpec("retailcare-local-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+			return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+		} catch (Exception exception) {
+			throw new IllegalStateException(exception);
+		}
 	}
 }

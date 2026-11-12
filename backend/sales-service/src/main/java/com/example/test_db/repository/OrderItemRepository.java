@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query;
 import com.example.test_db.entity.OrderItem;
 
 public interface OrderItemRepository extends JpaRepository<OrderItem, Integer> {
+    java.util.List<OrderItem> findByOrderOrderId(Integer orderId);
+
 	@Query("""
 			select orderItem from OrderItem orderItem
 			join fetch orderItem.order salesOrder

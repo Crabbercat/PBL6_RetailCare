@@ -1,7 +1,13 @@
-const gatewayApiBaseUrl = import.meta.env.VITE_API_GATEWAY_URL ?? 'http://localhost:8100';
+// Production can use a same-origin reverse proxy (`/api/...`). Local development
+// keeps the existing Gateway port unless VITE_API_GATEWAY_URL overrides it.
+const gatewayApiBaseUrl = import.meta.env.VITE_API_GATEWAY_URL
+	?? (import.meta.env.PROD ? '' : 'http://localhost:8100');
 
 function appendPath(baseUrl: string, path: string) {
-	return `${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
+	const base = baseUrl.replace(/\/+$/, '');
+	const suffix = path.replace(/^\/+/, '');
+	if (!base) return suffix ? `/${suffix}` : '/';
+	return suffix ? `${base}/${suffix}` : base;
 }
 
 export function salesApiUrl(path: string) {

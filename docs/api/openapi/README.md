@@ -23,3 +23,7 @@ Local direct-service and Gateway URLs are documented by each contract.
 Inventory's `inventory-api.yaml` is the input to OpenAPI Generator; the other
 Inventory resource contracts document the existing manually implemented CRUD
 controllers.
+- [`inventory-reservation-api.yaml`](./inventory-reservation-api.yaml): internal
+  inventory reservation, commit, and release contract used by Sales.
+- [`repair-payment-api.yaml`](./repair-payment-api.yaml): internal mock payment
+  contract for repair quotes.

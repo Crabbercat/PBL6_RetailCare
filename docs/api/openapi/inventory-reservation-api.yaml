@@ -1,0 +1,68 @@
+openapi: 3.0.3
+info:
+  title: Inventory Reservation API
+  version: 1.0.0
+  description: API nội bộ để giữ, commit và giải phóng tồn kho theo order.
+servers:
+  - url: http://localhost:8083
+paths:
+  /api/inventory/reservations:
+    post:
+      operationId: reserveInventory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationRequest'
+      responses:
+        '201':
+          description: Đã giữ tồn kho
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+        '409':
+          description: Không đủ tồn kho
+  /api/inventory/reservations/{orderId}/commit:
+    post:
+      operationId: commitInventoryReservation
+      parameters:
+        - $ref: '#/components/parameters/orderId'
+      responses:
+        '204':
+          description: Đã commit tồn kho
+  /api/inventory/reservations/{orderId}:
+    delete:
+      operationId: releaseInventoryReservation
+      parameters:
+        - $ref: '#/components/parameters/orderId'
+      responses:
+        '204':
+          description: Đã giải phóng reservation
+components:
+  parameters:
+    orderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  schemas:
+    ReservationRequest:
+      type: object
+      required: [orderId, warehouseId, variantId, quantity]
+      properties:
+        orderId: { type: integer, minimum: 1 }
+        warehouseId: { type: integer, minimum: 1 }
+        variantId: { type: integer, minimum: 1 }
+        quantity: { type: integer, minimum: 1 }
+    ReservationResponse:
+      allOf:
+        - $ref: '#/components/schemas/ReservationRequest'
+        - type: object
+          properties:
+            reservationId: { type: integer }
+            status: { type: string, enum: [RESERVED, COMMITTED, RELEASED, EXPIRED] }
+            expiresAt: { type: string, format: date-time }

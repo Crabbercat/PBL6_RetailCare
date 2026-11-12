@@ -70,10 +70,14 @@ export default function Admin() {
 	}, [loadAll]);
 
 	const entity = getAdminEntity(selectedCollection);
-	const formFields = entity.collection === 'orders'
+	const statusOnlyCollections = ['orders', 'payments', 'payment_cases', 'product_units'];
+	const createFields = entity.collection === 'payments'
+		? entity.fields
+		: entity.fields.filter((field) => field.name !== 'status');
+	const formFields = statusOnlyCollections.includes(entity.collection)
 		? editing
 			? entity.fields.filter((field) => field.name === 'status')
-			: entity.fields.filter((field) => field.name !== 'status')
+			: createFields
 		: entity.fields;
 	const records = recordsByCollection[selectedCollection] ?? [];
 	const visibleRecords = useMemo(() => {
@@ -86,10 +90,10 @@ export default function Admin() {
 
 	const openForm = (record?: AdminRecord) => {
 		setEditing(record ?? null);
-		const fields = entity.collection === 'orders'
+		const fields = statusOnlyCollections.includes(entity.collection)
 			? record
 				? entity.fields.filter((field) => field.name === 'status')
-				: entity.fields.filter((field) => field.name !== 'status')
+				: createFields
 			: entity.fields;
 		setFormValues(record
 			? Object.fromEntries(fields.map((field) => [field.name, getFieldValue(record, field)]))
@@ -370,7 +374,7 @@ export default function Admin() {
 									</div>
 									{mutationError && <p className="admin-alert" role="alert">{mutationError}</p>}
 									<p className="admin-form-note">
-										{entity.collection === 'orders'
+										{statusOnlyCollections.includes(entity.collection)
 											? editing
 												? 'Orders can be updated through the backend status endpoint; order deletion is not supported.'
 												: 'Create an order with one item. Product variants are managed by Inventory Service.'

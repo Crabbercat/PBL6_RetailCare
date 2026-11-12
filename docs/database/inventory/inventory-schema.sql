@@ -65,6 +65,24 @@ CREATE TABLE inventory_transactions (
   created_by      INT
 );
 
+CREATE TABLE inventory_reservations (
+  reservation_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id      INT NOT NULL,
+  warehouse_id  INT NOT NULL,
+  variant_id    INT NOT NULL,
+  quantity      INT NOT NULL CHECK (quantity > 0),
+  status        VARCHAR(20) NOT NULL,
+  expires_at    TIMESTAMP NOT NULL,
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  released_at   TIMESTAMP
+);
+
+CREATE INDEX idx_inventory_reservation_lookup
+  ON inventory_reservations (warehouse_id, variant_id, status, expires_at);
+
+ALTER TABLE inventory_transactions
+  ADD COLUMN order_id INT;
+
 
 -- ==========================================
 -- 7. PROCUREMENT SERVICE

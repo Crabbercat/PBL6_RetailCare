@@ -1,6 +1,8 @@
 package com.retailcare.repair.repairrecord;
 
 import com.retailcare.repair.IntegrationTest;
+import com.retailcare.repair.api.model.CompleteRepairCommand;
+import com.retailcare.repair.api.model.CustomerDecisionCommand;
 import com.retailcare.repair.api.model.RecordDiagnosisCommand;
 import com.retailcare.repair.api.model.UpdateRepairStatusCommand;
 import org.junit.jupiter.api.Test;
@@ -9,7 +11,9 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /** Persistence behaviour that only a real PostgreSQL shows: cascading inserts, row locking and rollback. */
@@ -54,6 +58,31 @@ class RepairRecordIT extends IntegrationTest {
                 .isEqualTo("DIAGNOSING");
         assertThat(history(repairId)).containsExactly("RECEIVED", "DIAGNOSING");
         assertThat(count("repair_service_idempotency_keys")).isEqualTo(keys);
+    }
+
+    @Test
+    void customerCannotReadAnotherCustomersRepairRecord() throws Exception {
+        long repairId = createRequest(1).getItems().getFirst().getRepairId();
+
+        int status = mvc.perform(get(BASE + "/repair-records/" + repairId + "?customer_id=43"))
+                .andReturn().getResponse().getStatus();
+
+        assertThat(status).isEqualTo(403);
+    }
+
+    @Test
+    void approvedRepairCompletesAndPersistsTheFullHistory() throws Exception {
+        long repairId = createRequest(1).getItems().getFirst().getRepairId();
+
+        assertThat(takeJob(repairId)).isEqualTo(200);
+        assertThat(send(put(BASE + "/repair-records/" + repairId + "/diagnosis"), new RecordDiagnosisCommand(
+                repairId, TECHNICIAN, "Nguồn lỗi", RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("1500000")))
+                .getResponse().getStatus()).isEqualTo(200);
+        assertThat(send(post(BASE + "/repair-records/" + repairId + "/decision"), new CustomerDecisionCommand(
+                repairId, CUSTOMER, CustomerDecisionCommand.DecisionEnum.APPROVE)).getResponse().getStatus()).isEqualTo(200);
+        assertThat(send(put(BASE + "/repair-records/" + repairId + "/completion"), new CompleteRepairCommand(
+                repairId, TECHNICIAN, "Đã hoàn tất sửa chữa")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(history(repairId)).containsExactly("RECEIVED", "DIAGNOSING", "WAITING_FOR_CUSTOMER_APPROVAL", "REPAIRING", "COMPLETED");
     }
 
     private int takeJob(long repairId) throws Exception {

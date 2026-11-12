@@ -43,4 +43,16 @@ public class Payment {
 
 	@Column(name = "paid_at")
 	private LocalDateTime paidAt;
+
+	@Column(length = 50)
+	private String provider;
+
+	@Column(name = "provider_transaction_id", length = 100)
+	private String providerTransactionId;
+
+	@Column(name = "idempotency_key", length = 100)
+	private String idempotencyKey;
+
+	@Column(name = "updated_at")
+	private LocalDateTime updatedAt;
 }

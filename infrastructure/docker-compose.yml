@@ -93,6 +93,9 @@ services:
       DB_URL: ${IDENTITY_DB_URL:?Set IDENTITY_DB_URL in .env}
       DB_USERNAME: ${IDENTITY_DB_USERNAME:?Set IDENTITY_DB_USERNAME in .env}
       DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:-retailcare-local-secret-change-me}
+      AUTH_EXPOSE_DEV_TOKENS: ${AUTH_EXPOSE_DEV_TOKENS:-true}
+      NOTIFICATION_INTERNAL_TOKEN: ${NOTIFICATION_INTERNAL_TOKEN:-}
     depends_on:
       identity-db:
         condition: service_healthy
@@ -131,6 +134,8 @@ services:
       DB_URL: ${SALES_DB_URL:?Set SALES_DB_URL in .env}
       DB_USERNAME: ${SALES_DB_USERNAME:?Set SALES_DB_USERNAME in .env}
       DB_PASSWORD: ${SALES_DB_PASSWORD:?Set SALES_DB_PASSWORD in .env}
+      INVENTORY_SERVICE_URL: http://inventory-service:8082
+      SQL_INIT_MODE: always
     depends_on:
       sales-db:
         condition: service_healthy
@@ -150,6 +155,9 @@ services:
       DB_URL: ${REPAIR_DB_URL:?Set REPAIR_DB_URL in .env}
       DB_USERNAME: ${REPAIR_DB_USERNAME:?Set REPAIR_DB_USERNAME in .env}
       DB_PASSWORD: ${REPAIR_DB_PASSWORD:?Set REPAIR_DB_PASSWORD in .env}
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+      REPAIR_NOTIFICATIONS_ENABLED: 'true'
+      NOTIFICATION_INTERNAL_TOKEN: ${NOTIFICATION_INTERNAL_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -172,6 +180,9 @@ services:
       PROCUREMENT_SERVICE_URL: http://inventory-service:8082
       SALES_SERVICE_URL: http://sales-service:8084
       REPAIR_SERVICE_URL: http://service-repair:20052
+      JWT_SECRET: ${JWT_SECRET:-retailcare-local-secret-change-me}
+      GATEWAY_AUTH_REQUIRED: ${GATEWAY_AUTH_REQUIRED:-true}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:*,http://127.0.0.1:*}
     depends_on:
       identity-service:
         condition: service_healthy

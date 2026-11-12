@@ -42,6 +42,7 @@ CREATE TABLE notifications (
     notification_id SERIAL PRIMARY KEY,
     user_id INT NOT NULL,
     message TEXT NOT NULL,
+    event_key VARCHAR(200),
     is_read BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -50,3 +51,7 @@ CREATE TABLE notifications (
         REFERENCES users(user_id)
         ON DELETE CASCADE
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_notifications_user_event_key
+    ON notifications (user_id, event_key)
+    WHERE event_key IS NOT NULL;

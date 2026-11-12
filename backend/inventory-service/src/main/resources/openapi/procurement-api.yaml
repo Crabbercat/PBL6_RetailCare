@@ -31,6 +31,33 @@ paths:
       responses:
         '201':
           $ref: '#/components/responses/CreatedRecord'
+  /purchase-orders:
+    get:
+      tags: [purchase-orders]
+      operationId: listWorkflowPurchaseOrders
+      summary: List purchase orders through the procurement workflow API
+      responses:
+        '200':
+          description: Purchase orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ResourceRecord'
+    post:
+      tags: [purchase-orders]
+      operationId: createWorkflowPurchaseOrder
+      summary: Create a purchase order with the procurement workflow API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseOrderRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/CreatedRecord'
   /suppliers/{id}:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
@@ -205,3 +232,32 @@ components:
       type: object
       additionalProperties: true
       description: Fields returned by the resource CRUD endpoint.
+    PurchaseOrderRequest:
+      type: object
+      required: [supplierId, items]
+      properties:
+        supplierId:
+          type: integer
+          description: Supplier identifier; `supplier_id` is also accepted.
+        createdBy:
+          type: integer
+          nullable: true
+          description: Creator identifier; `created_by` is also accepted.
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [variantId, quantity, unitPrice]
+            properties:
+              variantId:
+                type: integer
+                description: Variant identifier; `variant_id` is also accepted.
+              quantity:
+                type: integer
+                minimum: 1
+              unitPrice:
+                type: number
+                format: double
+                minimum: 0
+                description: Unit price; `unit_price` is also accepted.

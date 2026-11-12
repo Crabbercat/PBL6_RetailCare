@@ -22,8 +22,113 @@ tags:
     description: Role and permission assignments
   - name: notifications
     description: User notification operations
+  - name: authentication
+    description: Login, token, password, and email verification operations
 
 paths:
+  /auth/register:
+    post:
+      operationId: register
+      summary: Register a customer and issue tokens
+      tags: [authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201': { description: Registered, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '409': { description: Username or email already exists }
+  /auth/login:
+    post:
+      operationId: login
+      summary: Login and issue access and refresh tokens
+      tags: [authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200': { description: Authenticated, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '401': { description: Invalid credentials }
+  /auth/refresh:
+    post:
+      operationId: refresh
+      summary: Rotate a refresh token
+      tags: [authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200': { description: Refreshed, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '401': { description: Invalid or revoked refresh token }
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke a refresh token
+      tags: [authentication]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses: { '204': { description: Logged out } }
+  /auth/revoke:
+    post:
+      operationId: revoke
+      summary: Revoke all sessions for a user
+      tags: [authentication]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { userId: { type: integer } } }
+      responses: { '204': { description: Sessions revoked } }
+  /auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      summary: Request a password reset token
+      tags: [authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [email], properties: { email: { type: string, format: email } } }
+      responses: { '200': { description: Generic response to avoid account enumeration } }
+  /auth/reset-password:
+    post:
+      operationId: resetPassword
+      summary: Reset a password with a one-time token
+      tags: [authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [token, newPassword], properties: { token: { type: string }, newPassword: { type: string, format: password, minLength: 8 } } }
+      responses: { '200': { description: Password reset }, '401': { description: Invalid or expired token } }
+  /auth/request-email-verification:
+    post:
+      operationId: requestEmailVerification
+      summary: Issue an email verification token
+      tags: [authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [email], properties: { email: { type: string, format: email } } }
+      responses: { '200': { description: Generic response } }
+  /auth/verify-email:
+    post:
+      operationId: verifyEmail
+      summary: Consume an email verification token
+      tags: [authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [token], properties: { token: { type: string } } }
+      responses: { '200': { description: Email verified }, '401': { description: Invalid or expired token } }
   /api/v1/users:
     get:
       operationId: listUsers
@@ -394,6 +499,33 @@ components:
         format: int32
 
   schemas:
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+    RegisterRequest:
+      type: object
+      required: [username, email, password]
+      properties:
+        username: { type: string, minLength: 3 }
+        email: { type: string, format: email }
+        password: { type: string, format: password, minLength: 8 }
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    AuthResponse:
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          required: [accessToken, refreshToken, expiresIn]
+          properties:
+            accessToken: { type: string }
+            refreshToken: { type: string }
+            expiresIn: { type: integer, format: int64, description: Access-token lifetime in seconds }
     User:
       type: object
       required:
@@ -529,3 +661,7 @@ components:
         message:
           type: string
           minLength: 1
+        eventKey:
+          type: string
+          maxLength: 200
+          description: Optional idempotency key supplied by a business event producer.

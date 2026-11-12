@@ -56,3 +56,8 @@ logbook:
 logging:
   level:
     org.zalando.logbook.Logbook: TRACE
+
+repair:
+  notifications:
+    url: ${IDENTITY_SERVICE_URL:}
+    enabled: ${REPAIR_NOTIFICATIONS_ENABLED:false}

@@ -69,7 +69,7 @@ services:
       - run
       - collection-v1.json
       - --env-var
-      - baseUrl=http://service-repair:20052/api/repair-service/v1
+      - baseUrl=http://service-repair:8085/api/repair-service/v1
       - --color
       - 'on'
 

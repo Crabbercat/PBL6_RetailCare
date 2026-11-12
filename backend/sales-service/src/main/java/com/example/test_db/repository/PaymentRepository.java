@@ -12,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 import com.example.test_db.entity.Payment;
 
 public interface PaymentRepository extends JpaRepository<Payment, Integer> {
+	java.util.Optional<Payment> findByIdempotencyKey(String idempotencyKey);
+
 	List<Payment> findByOrderOrderIdOrderByPaidAtDesc(Integer orderId);
 
 	boolean existsByOrderOrderIdAndStatusIn(Integer orderId, Collection<String> statuses);

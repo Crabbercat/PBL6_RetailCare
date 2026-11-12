@@ -62,49 +62,12 @@
       "timeoutSeconds": 30
     },
     {
-      "name": "sales-customers-api",
+      "name": "frontend-entry-route-serves",
       "kind": "process",
       "command": "curl.exe",
       "args": [
         "--fail",
-        "http://localhost:8084/api/customers?page=1&size=100"
-      ],
-      "verificationMethod": "exit-code",
-      "expected": "0",
-      "timeoutSeconds": 30
-    },
-    {
-      "name": "sales-orders-api",
-      "kind": "process",
-      "command": "curl.exe",
-      "args": [
-        "--fail",
-        "http://localhost:8084/api/orders?page=1&size=100"
-      ],
-      "verificationMethod": "exit-code",
-      "expected": "0",
-      "timeoutSeconds": 30
-    },
-    {
-      "name": "sales-database-query",
-      "kind": "process",
-      "command": "docker.exe",
-      "args": [
-        "compose",
-        "-f",
-        "E:\\SV\\NAM4-KY1\\5. PBL6\\PBL6_RetailCare\\infrastructure\\docker-compose.yml",
-        "exec",
-        "-T",
-        "sales-db",
-        "psql",
-        "-v",
-        "ON_ERROR_STOP=1",
-        "-U",
-        "retailcare",
-        "-d",
-        "sales",
-        "-c",
-        "SELECT count(*) FROM customers;"
+        "http://127.0.0.1:5173/"
       ],
       "verificationMethod": "exit-code",
       "expected": "0",

@@ -35,6 +35,9 @@ public class SalesOrder {
 	@Column(name = "created_by")
 	private Integer createdBy;
 
+	@Column(name = "warehouse_id")
+	private Integer warehouseId;
+
 	@Column(name = "total_amount", precision = 12, scale = 2)
 	private BigDecimal totalAmount;
 
@@ -43,4 +46,7 @@ public class SalesOrder {
 
 	@Column(name = "created_at")
 	private LocalDateTime createdAt;
+
+	@Column(name = "idempotency_key", length = 100, unique = true)
+	private String idempotencyKey;
 }

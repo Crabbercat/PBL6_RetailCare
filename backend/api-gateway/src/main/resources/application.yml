@@ -3,12 +3,22 @@ spring:
     name: api-gateway
 
 server:
-  port: ${SERVER_PORT:8083}
+  port: ${SERVER_PORT:8081}
 
 services:
-  catalog-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
-  inventory-url: ${INVENTORY_SERVICE_URL:http://localhost:8082}
-  procurement-url: ${PROCUREMENT_SERVICE_URL:http://localhost:8082}
+  catalog-url: ${CATALOG_SERVICE_URL:http://localhost:8083}
+  inventory-url: ${INVENTORY_SERVICE_URL:http://localhost:8083}
   sales-url: ${SALES_SERVICE_URL:http://localhost:8084}
-  identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+  identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8082}
   repair-url: ${REPAIR_SERVICE_URL:http://localhost:8085}
+
+security:
+  required: ${GATEWAY_AUTH_REQUIRED:true}
+  jwt-secret: ${JWT_SECRET:retailcare-local-secret-change-me}
+
+gateway:
+  connect-timeout-ms: ${GATEWAY_CONNECT_TIMEOUT_MS:2000}
+  read-timeout-ms: ${GATEWAY_READ_TIMEOUT_MS:10000}
+
+cors:
+  allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*}

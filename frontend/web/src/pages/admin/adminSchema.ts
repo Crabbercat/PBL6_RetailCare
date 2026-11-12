@@ -1,6 +1,10 @@
 export type AdminCollection =
 	| 'customers'
-	| 'orders';
+	| 'orders'
+	| 'payments'
+	| 'payment_cases'
+	| 'product_units'
+	| 'warranties';
 
 export type AdminRecord = Record<string, string | number | boolean | null | undefined>;
 
@@ -30,7 +34,7 @@ const field = (
 ): AdminField => ({ name, label, type, ...options });
 
 export const ADMIN_GROUPS: Array<{ label: string; collections: AdminCollection[] }> = [
-	{ label: 'Sales', collections: ['customers', 'orders'] },
+	{ label: 'Sales', collections: ['customers', 'orders', 'payments', 'payment_cases', 'product_units', 'warranties'] },
 ];
 
 export const ADMIN_ENTITIES: AdminEntity[] = [
@@ -54,6 +58,26 @@ export const ADMIN_ENTITIES: AdminEntity[] = [
 			field('status', 'Status', 'text', { required: true }),
 		],
 		columns: ['order_id', 'customer_id', 'created_by', 'total_amount', 'status', 'created_at'],
+	},
+	{
+		collection: 'payments', label: 'Payment', plural: 'Payments', idField: 'payment_id',
+		fields: [field('order_id', 'Order ID', 'number', { required: true }), field('amount', 'Amount', 'number', { required: true }), field('method', 'Method', 'text', { required: true }), field('status', 'Status', 'text', { required: true })],
+		columns: ['payment_id', 'order_id', 'amount', 'method', 'status', 'paid_at'],
+	},
+	{
+		collection: 'payment_cases', label: 'Payment case', plural: 'Payment cases', idField: 'case_id',
+		fields: [field('status', 'Decision', 'text', { required: true }), field('decision_reason', 'Decision reason', 'textarea')],
+		columns: ['case_id', 'order_id', 'payment_id', 'type', 'status', 'amount', 'reason', 'decision_reason', 'restocked_at', 'created_at', 'approved_at'],
+	},
+	{
+		collection: 'product_units', label: 'Product unit', plural: 'Product units', idField: 'unit_id',
+		fields: [field('order_item_id', 'Order item ID', 'number', { required: true }), field('customer_id', 'Customer ID', 'number'), field('serial_number', 'Serial number', 'text', { required: true }), field('status', 'Status', 'text', { required: true })],
+		columns: ['unit_id', 'order_item_id', 'customer_id', 'serial_number', 'sold_at', 'status'],
+	},
+	{
+		collection: 'warranties', label: 'Warranty', plural: 'Warranties', idField: 'warranty_id',
+		fields: [field('unit_id', 'Unit ID', 'number', { required: true }), field('type', 'Type'), field('start_date', 'Start date', 'datetime-local'), field('end_date', 'End date', 'datetime-local'), field('status', 'Status')],
+		columns: ['warranty_id', 'unit_id', 'type', 'start_date', 'end_date', 'status'],
 	},
 ];
 

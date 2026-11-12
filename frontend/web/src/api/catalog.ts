@@ -1,5 +1,6 @@
 import type { Product } from '../components/ProductCard';
 import { catalogApiUrl, inventoryApiUrl } from './baseUrls';
+import { authFetch } from './authFetch';
 
 export type Category = {
 	category_id: number;
@@ -54,8 +55,27 @@ type InventoryRow = {
 	quantity: number;
 };
 
+const hiddenCategoryNames = new Set(['phones and tablets', 'retailcare demo products', 'television', 'televisions']);
+const categoryAliases: Record<string, string> = {
+	'mobile phones': 'Phones',
+	'computer accessories': 'Accessories',
+};
+
+function normalizeCategories(categories: Category[]) {
+	const normalized = new Map<string, Category>();
+	for (const category of categories) {
+		const lowerName = category.name.trim().toLocaleLowerCase();
+		if (hiddenCategoryNames.has(lowerName)) continue;
+		const name = categoryAliases[lowerName] ?? category.name.trim();
+		const next = { ...category, name };
+		const existing = normalized.get(name.toLocaleLowerCase());
+		if (!existing || existing.name !== name) normalized.set(name.toLocaleLowerCase(), next);
+	}
+	return [...normalized.values()];
+}
+
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-	const response = await fetch(catalogApiUrl(path), { signal });
+	const response = await authFetch(catalogApiUrl(path), { signal });
 	if (!response.ok) {
 		throw new Error(`Catalog API ${path} failed with status ${response.status}`);
 	}
@@ -63,7 +83,7 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export function getCategories(signal?: AbortSignal) {
-	return getJson<Category[]>('/categories', signal);
+	return getJson<Category[]>('/categories', signal).then(normalizeCategories);
 }
 
 export async function getProducts(
@@ -75,12 +95,12 @@ export async function getProducts(
 		getJson<Category[]>('/categories', signal),
 		getJson<VariantRow[]>('/product_variants', signal),
 		getJson<PriceRow[]>('/product_prices', signal),
-		fetch(inventoryApiUrl('/api/v1/inventory'), { signal }).then(async (response) => {
+		authFetch(inventoryApiUrl(''), { signal }).then(async (response) => {
 			if (!response.ok) throw new Error(`Inventory API failed with status ${response.status}`);
 			return response.json() as Promise<InventoryRow[]>;
 		}),
 	]);
-	const categoryNames = new Map(categories.map((category) => [category.category_id, category.name]));
+	const categoryNames = new Map(normalizeCategories(categories).map((category) => [category.category_id, category.name]));
 	const now = Date.now();
 	const eligiblePrices = prices
 		.filter((price) => {

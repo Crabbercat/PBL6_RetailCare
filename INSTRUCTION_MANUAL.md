@@ -6,19 +6,19 @@ Tài liệu này mô tả cách chạy đúng theo cấu hình hiện tại củ
 
 RetailCare hiện có các thành phần chính:
 
-| Thành phần | Cổng host | Ghi chú |
-|---|---:|---|
-| PostgreSQL dùng chung cho Repair | `5432` | Database `retailcare` |
-| Identity PostgreSQL | `5433` | Database `retailcare` |
-| Inventory PostgreSQL | `5434` | Database `inventory` |
-| Sales PostgreSQL | `5435` | Database `sales` |
-| Identity Service | `8081` | Authentication và user |
-| Inventory Service | `8082` | Catalog và inventory |
-| API Gateway | `8083` | Entry point cho frontend |
-| Sales Service | `8084` | Orders và sales |
-| Service Repair | `20052` | Repair và warranty |
-| Nginx scaffold | `8080` | Hiện chỉ trả về text, chưa serve frontend |
-| Frontend Vite | `5173` | Chạy riêng bằng `npm run dev` |
+| Thành phần                      | Cổng host | Ghi chú                                       |
+| --------------------------------- | ---------: | ---------------------------------------------- |
+| PostgreSQL dùng chung cho Repair |   `5432` | Database `retailcare`                        |
+| Identity PostgreSQL               |   `5433` | Database `retailcare`                        |
+| Inventory PostgreSQL              |   `5434` | Database `inventory`                         |
+| Sales PostgreSQL                  |   `5435` | Database `sales`                             |
+| Identity Service                  |   `8081` | Authentication và user                        |
+| Inventory Service                 |   `8082` | Catalog và inventory                          |
+| API Gateway                       |   `8083` | Entry point cho frontend                       |
+| Sales Service                     |   `8084` | Orders và sales                               |
+| Service Repair                    |  `20052` | Repair và warranty                            |
+| Nginx scaffold                    |   `8080` | Hiện chỉ trả về text, chưa serve frontend |
+| Frontend Vite                     |   `5173` | Chạy riêng bằng `npm run dev`             |
 
 Frontend web không gọi trực tiếp Sales hoặc Inventory. Frontend gọi API Gateway qua:
 

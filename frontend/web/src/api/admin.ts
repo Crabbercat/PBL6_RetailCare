@@ -1,10 +1,11 @@
 import type { AdminCollection, AdminRecord } from '../pages/admin/adminSchema';
 import { salesApiUrl } from './baseUrls';
+import { authFetch } from './authFetch';
 
 type ApiRecord = Record<string, unknown>;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-	const response = await fetch(salesApiUrl(path), {
+	const response = await authFetch(salesApiUrl(path), {
 		...init,
 		headers: {
 			'Content-Type': 'application/json',
@@ -43,13 +44,35 @@ function orderRecord(record: ApiRecord): AdminRecord {
 	};
 }
 
+function mapRecord(record: ApiRecord, fields: string[]): AdminRecord {
+	const mapped: AdminRecord = {};
+	for (const field of fields) {
+		mapped[field] = record[field.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())] as AdminRecord[string];
+	}
+	return mapped;
+}
+
+const endpointByCollection: Record<Exclude<AdminCollection, 'customers' | 'orders'>, string> = {
+	payments: '/payments', payment_cases: '/payment-cases', product_units: '/product-units', warranties: '/warranties',
+};
+const recordFields: Record<Exclude<AdminCollection, 'customers' | 'orders'>, string[]> = {
+	payments: ['payment_id', 'order_id', 'amount', 'method', 'status', 'paid_at'],
+	payment_cases: ['case_id', 'order_id', 'payment_id', 'type', 'status', 'amount', 'reason', 'decision_reason', 'restocked_at', 'created_at', 'approved_at'],
+	product_units: ['unit_id', 'order_item_id', 'customer_id', 'serial_number', 'sold_at', 'status'],
+	warranties: ['warranty_id', 'unit_id', 'type', 'start_date', 'end_date', 'status'],
+};
+
 export async function listAdminRecords(collection: AdminCollection): Promise<AdminRecord[]> {
 	if (collection === 'customers') {
 		const records = await request<ApiRecord[]>('/customers?page=1&size=100');
 		return records.map(customerRecord);
 	}
-	const records = await request<ApiRecord[]>('/orders?page=1&size=100');
-	return records.map(orderRecord);
+	if (collection === 'orders') {
+		const records = await request<ApiRecord[]>('/orders?page=1&size=100');
+		return records.map(orderRecord);
+	}
+	const records = await request<ApiRecord[]>(`${endpointByCollection[collection]}?page=1&size=100`);
+	return records.map((record) => mapRecord(record, recordFields[collection]));
 }
 
 export function createAdminRecord(collection: AdminCollection, record: AdminRecord) {
@@ -65,7 +88,7 @@ export function createAdminRecord(collection: AdminCollection, record: AdminReco
 		}).then(customerRecord);
 	}
 
-	return request<ApiRecord>('/orders', {
+	if (collection === 'orders') return request<ApiRecord>('/orders', {
 		method: 'POST',
 		body: JSON.stringify({
 			customerId: record.customer_id,
@@ -76,6 +99,10 @@ export function createAdminRecord(collection: AdminCollection, record: AdminReco
 			}],
 		}),
 	}).then(orderRecord);
+
+	const endpoint = endpointByCollection[collection];
+	const payload = Object.fromEntries(Object.entries(record).map(([key, value]) => [key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), value]));
+	return request<ApiRecord>(endpoint, { method: 'POST', body: JSON.stringify(payload) }).then((created) => mapRecord(created, recordFields[collection]));
 }
 
 export function updateAdminRecord(collection: AdminCollection, id: string, record: AdminRecord) {
@@ -91,10 +118,20 @@ export function updateAdminRecord(collection: AdminCollection, id: string, recor
 		}).then(customerRecord);
 	}
 
-	return request<ApiRecord>(`/orders/${encodeURIComponent(id)}/status`, {
+	if (collection === 'orders') return request<ApiRecord>(`/orders/${encodeURIComponent(id)}/status`, {
 		method: 'PATCH',
 		body: JSON.stringify({ status: record.status }),
 	}).then(orderRecord);
+
+	const endpoint = endpointByCollection[collection];
+	const payload = Object.fromEntries(Object.entries(record).map(([key, value]) => [key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), value]));
+	if (collection === 'payment_cases') {
+		return request<ApiRecord>(`${endpoint}/${encodeURIComponent(id)}/approval`, { method: 'PATCH', body: JSON.stringify({ approved: payload.status === 'APPROVED', decisionReason: payload.decisionReason ?? null }) }).then((updated) => mapRecord(updated, recordFields[collection]));
+	}
+	if (collection === 'payments' || collection === 'product_units') {
+		return request<ApiRecord>(`${endpoint}/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status: payload.status }) }).then((updated) => mapRecord(updated, recordFields[collection]));
+	}
+	return request<ApiRecord>(`${endpoint}/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }).then((updated) => mapRecord(updated, recordFields[collection]));
 }
 
 export function deleteAdminRecord(collection: AdminCollection, id: string) {

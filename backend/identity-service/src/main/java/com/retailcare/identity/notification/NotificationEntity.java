@@ -30,6 +30,9 @@ public class NotificationEntity {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String message;
 
+    @Column(name = "event_key", length = 200)
+    private String eventKey;
+
     @Column(name = "is_read", nullable = false)
     private boolean isRead;
 
@@ -40,9 +43,10 @@ public class NotificationEntity {
     protected NotificationEntity() {
     }
 
-    public NotificationEntity(UserEntity user, String message) {
+    public NotificationEntity(UserEntity user, String message, String eventKey) {
         this.user = user;
         this.message = message;
+        this.eventKey = eventKey;
     }
 
     public Integer getNotificationId() {
@@ -55,6 +59,10 @@ public class NotificationEntity {
 
     public String getMessage() {
         return message;
+    }
+
+    public String getEventKey() {
+        return eventKey;
     }
 
     public boolean isRead() {

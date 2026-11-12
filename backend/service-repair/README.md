@@ -10,7 +10,7 @@ Hướng dẫn chạy Repair Service và test. Các lệnh `scripts/...` chạy 
 
   | Biến | Mặc định | Ý nghĩa |
   |---|---|---|
-  | `REPAIR_SERVICE_PORT` | `20052` | Port trên máy của service thật (trong container luôn là 20052) |
+  | `REPAIR_SERVICE_PORT` | `8085` | Port trên máy và trong container của service thật |
   | `REPAIR_DB_NAME` / `REPAIR_DB_USER` / `REPAIR_DB_PASSWORD` | `retailcare` | Database dùng chung, phải khớp với `postgres` của `infrastructure` |
 
 - Mỗi script có 2 bản, chọn theo hệ điều hành:
@@ -28,7 +28,7 @@ Các ví dụ bên dưới dùng bản `.sh`.
 
 | Mục đích | Bật | Tắt | Port |
 |---|---|---|---|
-| Chạy service thật | `docker compose -f infrastructure/docker-compose.yml up --build -d` | `docker compose -f infrastructure/docker-compose.yml down` | 20052 |
+| Chạy service thật | `docker compose -f infrastructure/docker-compose.yml up --build -d` | `docker compose -f infrastructure/docker-compose.yml down` | 8085 |
 | Chạy toàn bộ test | `scripts/run-tests.sh` | tự tắt khi chạy xong | không mở port |
 | Xóa dữ liệu Repair trong database dùng chung | `scripts/reset-db.sh` | | |
 
@@ -46,10 +46,10 @@ docker compose -f infrastructure/docker-compose.yml up --build -d
 docker compose -f infrastructure/docker-compose.yml up --build -d service-repair
 ```
 
-- API: `http://localhost:20052/api/repair-service/v1`
-- Health: `http://localhost:20052/actuator/health`
-- Swagger UI (hiển thị chính contract `openapi-v1.yaml`): `http://localhost:20052/swagger-ui/index.html`
-- Contract: `http://localhost:20052/v1/openapi-v1.yaml`; tài liệu springdoc sinh từ code: `http://localhost:20052/v3/api-docs`
+- API: `http://localhost:8085/api/repair-service/v1`
+- Health: `http://localhost:8085/actuator/health`
+- Swagger UI (hiển thị chính contract `openapi-v1.yaml`): `http://localhost:8085/swagger-ui/index.html`
+- Contract: `http://localhost:8085/v1/openapi-v1.yaml`; tài liệu springdoc sinh từ code: `http://localhost:8085/v3/api-docs`
 - Xem log: `docker compose -f infrastructure/docker-compose.yml logs -f service-repair`
 - Build lại sau khi sửa code: chạy lại lệnh `up --build -d service-repair`
 - Tắt riêng service: `docker compose -f infrastructure/docker-compose.yml stop service-repair`

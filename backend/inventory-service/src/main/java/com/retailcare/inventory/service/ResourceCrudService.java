@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.math.BigDecimal;
 
 @Service
 public class ResourceCrudService {
@@ -39,7 +40,7 @@ public class ResourceCrudService {
     }
 
     public Map<String, Object> create(Resource resource, Map<String, Object> values) {
-        List<String> columns = validate(resource, values);
+        List<String> columns = validate(resource, values, -1);
         String sql = "INSERT INTO " + resource.table + " ("
                 + String.join(", ", columns) + ") VALUES ("
                 + columns.stream().map(column -> "?").collect(Collectors.joining(", "))
@@ -54,7 +55,7 @@ public class ResourceCrudService {
 
     public Map<String, Object> update(Resource resource, long id,
                                       Map<String, Object> values) {
-        List<String> columns = validate(resource, values);
+        List<String> columns = validate(resource, values, id);
         String assignments = columns.stream()
                 .map(column -> column + " = ?")
                 .collect(Collectors.joining(", "));
@@ -87,7 +88,7 @@ public class ResourceCrudService {
         }
     }
 
-    private List<String> validate(Resource resource, Map<String, Object> values) {
+    private List<String> validate(Resource resource, Map<String, Object> values, long resourceId) {
         if (values == null || values.isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Request phải có ít nhất một trường dữ liệu.");
@@ -96,7 +97,79 @@ public class ResourceCrudService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Request chứa trường dữ liệu không hợp lệ.");
         }
+        validateValues(resource, values, resourceId);
         return new ArrayList<>(values.keySet());
+    }
+
+    private void validateValues(Resource resource, Map<String, Object> values, long resourceId) {
+        if (values.containsKey("quantity") && nonNegativeInteger(values.get("quantity")) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "quantity must be a non-negative integer.");
+        }
+        if (values.containsKey("price") && nonNegativeDecimal(values.get("price")) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "price must be a non-negative number.");
+        }
+        if (resource == Resource.PRODUCT_VARIANT) {
+            boolean creating = resourceId < 0;
+            String sku = text(values.get("sku"));
+            String name = text(values.get("name"));
+            Integer productId = positiveInteger(values.get("product_id"));
+            if (creating && (sku == null || name == null || productId == null)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "product_id, sku and name are required for a product variant.");
+            }
+            if (values.containsKey("sku") && sku == null || values.containsKey("name") && name == null
+                    || values.containsKey("product_id") && productId == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Variant fields cannot be blank or non-positive.");
+            }
+            if (productId != null && !exists("products", "product_id", productId)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product does not exist.");
+            }
+            if (sku != null) {
+                Boolean duplicate = jdbcTemplate.queryForObject(
+                        "SELECT EXISTS (SELECT 1 FROM product_variants WHERE lower(sku) = lower(?) AND variant_id <> ?)",
+                        Boolean.class, sku, resourceId);
+                if (Boolean.TRUE.equals(duplicate)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU already exists: " + sku);
+                }
+            }
+        }
+        if (resource == Resource.PRODUCT_PRICE && values.containsKey("variant_id")
+                && positiveInteger(values.get("variant_id")) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "variant_id must be positive.");
+        }
+    }
+
+    private boolean exists(String table, String idColumn, Integer id) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE " + idColumn + " = ?)", Boolean.class, id));
+    }
+
+    private String text(Object value) {
+        if (value == null || value.toString().isBlank()) return null;
+        return value.toString().trim();
+    }
+
+    private Integer positiveInteger(Object value) {
+        Integer parsed = nonNegativeInteger(value);
+        return parsed != null && parsed > 0 ? parsed : null;
+    }
+
+    private Integer nonNegativeInteger(Object value) {
+        try {
+            int parsed = value instanceof Number number ? number.intValue() : Integer.parseInt(String.valueOf(value));
+            return parsed >= 0 ? parsed : null;
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private BigDecimal nonNegativeDecimal(Object value) {
+        try {
+            BigDecimal parsed = value instanceof BigDecimal decimal ? decimal : new BigDecimal(String.valueOf(value));
+            return parsed.signum() >= 0 ? parsed : null;
+        } catch (RuntimeException exception) {
+            return null;
+        }
     }
 
     private ResponseStatusException notFound(Resource resource, long id) {

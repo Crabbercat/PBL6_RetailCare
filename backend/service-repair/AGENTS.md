@@ -66,9 +66,9 @@
 - Environment variables follow the other services: compose files use `${REPAIR_*:-default}` (overridable from the
   shell or a `.env` file, no config file of our own), the container gets `SERVER_PORT` / `DB_URL` / `DB_USERNAME`
   / `DB_PASSWORD`, and `application.yml` reads them as `${DB_URL:<localhost default>}`. Variables:
-  `REPAIR_SERVICE_PORT` (20052), `REPAIR_DB_NAME` / `REPAIR_DB_USER` / `REPAIR_DB_PASSWORD` (retailcare, must match
+  `REPAIR_SERVICE_PORT` (8085), `REPAIR_DB_NAME` / `REPAIR_DB_USER` / `REPAIR_DB_PASSWORD` (retailcare, must match
   the shared postgres).
-- The service listens on 20052 inside the container too (`Dockerfile` `SERVER_PORT`), like the other services
+- The service listens on 8085 inside the container too (`Dockerfile` `SERVER_PORT`), like the other services
   (`8081:8081`, ...).
 - The real service has no compose file here: it is declared directly as `service-repair` in
   `infrastructure/docker-compose.yml`, next to the other services and the shared `postgres`, and starts and stops

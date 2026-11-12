@@ -1,4 +1,5 @@
 import { salesApiUrl } from './baseUrls';
+import { authFetch } from './authFetch';
 
 export type Customer = {
   customerId: number;
@@ -19,11 +20,15 @@ export type Order = {
 };
 
 export type OrderItemRequest = { variantId: number; quantity: number; unitPrice: number };
-export type ProductUnit = { unitId: number; orderItemId: number; customerId: number | null; serialNumber: string; soldAt: string | null; status: string };
+export type OrderItem = { orderItemId: number; orderId: number; variantId: number; quantity: number; unitPrice: number; subtotal: number };
+export type OrderStatusHistory = { historyId: number; orderId: number; status: string; changedAt: string };
+export type Payment = { paymentId: number; orderId: number; amount: number; method: string; status: string; paidAt: string | null };
+export type PaymentCase = { caseId: number; orderId: number; paymentId: number | null; type: 'RETURN' | 'REFUND' | 'DISPUTE'; status: string; amount: number; reason: string; createdAt: string; approvedAt: string | null; decisionReason: string | null; restockedAt: string | null };
+export type ProductUnit = { unitId: number; orderItemId: number; variantId: number | null; customerId: number | null; serialNumber: string; soldAt: string | null; status: string };
 export type Warranty = { warrantyId: number; unitId: number; type: string; startDate: string | null; endDate: string | null; status: string };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(salesApiUrl(path), {
+  const response = await authFetch(salesApiUrl(path), {
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,
   });
@@ -40,8 +45,28 @@ export function updateCustomer(customerId: number, customer: Omit<Customer, 'cus
   return request<Customer>(`/customers/${customerId}`, { method: 'PUT', body: JSON.stringify(customer) });
 }
 export function listOrders(customerId: number) { return request<Order[]>(`/orders?customerId=${customerId}&size=100`); }
-export function createOrder(customerId: number, items: OrderItemRequest[]) {
-  return request<Order>('/orders', { method: 'POST', body: JSON.stringify({ customerId, items }) });
+export function createOrder(customerId: number, items: OrderItemRequest[], idempotencyKey?: string) {
+  return request<Order>('/orders', { method: 'POST', body: JSON.stringify({ customerId, items, idempotencyKey }) });
+}
+export function updateOrderStatus(orderId: number, status: 'CONFIRMED' | 'CANCELLED') {
+  return request<Order>(`/orders/${orderId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+}
+export function getOrder(orderId: number) { return request<Order>(`/orders/${orderId}`); }
+export function getOrderItems(orderId: number) { return request<OrderItem[]>(`/orders/${orderId}/items`); }
+export function getOrderStatusHistory(orderId: number) { return request<OrderStatusHistory[]>(`/orders/${orderId}/status-history`); }
+export function listOrderPayments(orderId: number) { return request<Payment[]>(`/orders/${orderId}/payments`); }
+export function listPaymentCases(orderId: number, paymentId?: number) {
+  return request<PaymentCase[]>(`/payment-cases/order/${orderId}${paymentId ? `?paymentId=${paymentId}` : ''}`);
+}
+export function createPaymentCase(paymentId: number, type: PaymentCase['type'], amount: number, reason: string) {
+  return request<PaymentCase>('/payment-cases', { method: 'POST', body: JSON.stringify({ paymentId, type, amount, reason }) });
+}
+export function createPayment(orderId: number, amount: number, method: string, idempotencyKey?: string) {
+  return request<Payment>('/payments', { method: 'POST', body: JSON.stringify({ orderId, amount, method, status: 'PENDING', idempotencyKey: idempotencyKey ?? crypto.randomUUID() }) });
+}
+export function updatePaymentStatus(paymentId: number, status: 'SUCCESS' | 'FAILED' | 'CANCELLED') {
+  return request<Payment>(`/payments/${paymentId}/status`, { method: 'PATCH', body: JSON.stringify({ status, refundConfirmed: false }) });
 }
 export function listProductUnits(customerId: number) { return request<ProductUnit[]>(`/product-units?customerId=${customerId}&size=100`); }
 export function listWarranties(customerId: number) { return request<Warranty[]>(`/warranties?customerId=${customerId}&size=100`); }
+export function getWarrantyBySerial(serialNumber: string) { return request<Warranty>(`/product-units/${encodeURIComponent(serialNumber)}/warranty`); }

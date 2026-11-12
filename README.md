@@ -84,7 +84,7 @@ docker compose up -d
 ### Backend services
 
 Each backend domain is an independent Spring Boot project under `backend/`. The identity service generates its REST interfaces and models from [`backend/identity-service/src/main/resources/openapi/api.yaml`](./backend/identity-service/src/main/resources/openapi/api.yaml). The Sales API contract is maintained in [`docs/api/openapi/sales-service.yaml`](./docs/api/openapi/sales-service.yaml); the Sales service exposes its live generated API description through Springdoc.
-The local defaults are Identity on port `8081`, Sales on `8080`, and Inventory on `8082`; configure each service's own database and port when deploying them to separate hosts.
+The local defaults are Gateway on port `8081`, Identity on `8082`, Inventory on `8083`, Sales on `8084`, and Repair on `8085`; configure each service's own database and port when deploying them to separate hosts.
 
 Example:
 
@@ -105,7 +105,7 @@ npm run dev
 During local development, the frontend calls Sales and Inventory directly from
 the browser; the API Gateway is not used yet. Set `VITE_SALES_API_URL` and
 `VITE_INVENTORY_API_URL` in `frontend/web/.env` to the backend origin URLs
-(defaults: `http://localhost:8080` and `http://localhost:8082`). The backends
+(defaults: `http://localhost:8084` and `http://localhost:8083`). The backends
 allow local Vite origins for this development setup. The web shop reads
 categories, products, variants, prices, and stock from Inventory Service. The
 admin page uses the implemented

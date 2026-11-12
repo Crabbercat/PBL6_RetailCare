@@ -1,0 +1,23 @@
+.shop-categories {
+	display: flex;
+	align-items: flex-start;
+	gap: clamp(14px, 2.5vw, 26px);
+	margin: 6px 0 30px;
+	overflow-x: auto;
+	padding: 8px 4px 14px;
+}
+.shop-category { display: inline-flex; flex: 0 0 auto; width: 70px; flex-direction: column; align-items: center; gap: 7px; color: var(--color-text-secondary); text-decoration: none; }
+.shop-category__icon { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid transparent; border-radius: 50%; background: #eef1f4; color: #626b76; transition: background-color .2s, border-color .2s, color .2s, transform .2s; }
+.shop-category__name { max-width: 100%; overflow: hidden; font-size: .72rem; font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.shop-category:hover .shop-category__icon, .shop-category:focus-visible .shop-category__icon, .shop-category.is-selected .shop-category__icon { border-color: var(--color-primary); }
+.shop-category:hover .shop-category__icon::after, .shop-category:focus-visible .shop-category__icon::after, .shop-category.is-selected .shop-category__icon::after { position: absolute; content: ''; inset: -6px; border: 1px solid var(--color-primary); border-radius: 50%; }
+.shop-category:hover .shop-category__icon { transform: translateY(-2px); }
+.shop-category.is-selected { color: var(--color-primary); }
+.shop-category.is-selected .shop-category__icon { background: var(--color-primary); color: var(--color-on-primary); }
+.shop-category:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: 8px; }
+.page > .page__title { display: none; }
+.shop-category-intro { margin: 8px 0 26px; }
+.shop-category-intro h1 { margin: 0; font-size: clamp(1.8rem, 3vw, 2.6rem); line-height: 1.05; letter-spacing: -.055em; }
+.shop-category-intro p { max-width: 62ch; margin: 10px 0 0; color: var(--color-text-secondary); line-height: 1.6; }
+.shop-search { width: min(100%, 620px); margin: 0 auto 24px; }
+@media (max-width: 600px) { .shop-categories { gap: 16px; margin-right: -20px; padding-right: 20px; } }

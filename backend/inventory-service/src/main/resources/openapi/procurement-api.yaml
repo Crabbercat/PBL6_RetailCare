@@ -3,30 +3,30 @@ info:
   title: Procurement Service API
   version: 1.0.0
   description: API quản lý nhà cung cấp và đơn nhập hàng.
-servers:
-  - url: http://localhost:8082
-tags:
-  - name: procurement
-    description: Supplier and purchase order resources
 paths:
-  /api/suppliers:
+  /suppliers:
     get:
-      tags: [procurement]
-      summary: Lấy danh sách nhà cung cấp
-      operationId: listSuppliers
+      summary: List suppliers
+      operationId: getSuppliers
       responses:
         '200':
-          description: Thành công
+          description: Suppliers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SupplierResponse' }
     post:
-      tags: [procurement]
-      summary: Tạo nhà cung cấp
+      summary: Create a supplier
       operationId: createSupplier
-      responses:
-        '201':
-          description: Đã tạo
-  /api/purchase_orders:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierRequest' }
+      responses: { '201': { description: Supplier created } }
+  /purchase-orders:
     post:
-      tags: [procurement]
       summary: Tạo đơn đặt hàng với nhà cung cấp
       operationId: createPurchaseOrder
       requestBody:
@@ -39,7 +39,6 @@ paths:
         '201':
           description: Tạo đơn hàng thành công
     get:
-      tags: [procurement]
       summary: Lấy danh sách đơn nhập hàng
       operationId: getPurchaseOrders
       responses:
@@ -59,6 +58,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PurchaseOrderItemRequest'
+    SupplierRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        phone: { type: string }
+        email: { type: string, format: email }
+        address: { type: string }
+    SupplierResponse:
+      allOf:
+        - $ref: '#/components/schemas/SupplierRequest'
+        - type: object
+          properties:
+            supplier_id: { type: integer }
+            status: { type: string }
     PurchaseOrderItemRequest:
       type: object
       properties:

@@ -77,15 +77,17 @@ services:
       dockerfile: Dockerfile
     image: retailcare/identity-service:local
     environment:
-      SERVER_PORT: 8081
+      SERVER_PORT: 8082
       DB_URL: jdbc:postgresql://identity-db:5432/${IDENTITY_DB_NAME:-retailcare}
       DB_USERNAME: ${IDENTITY_DB_USER:-retailcare}
       DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-retailcare}
+      JWT_SECRET: ${JWT_SECRET:-retailcare-local-secret-change-me}
+      AUTH_EXPOSE_DEV_TOKENS: ${AUTH_EXPOSE_DEV_TOKENS:-true}
     depends_on:
       identity-db:
         condition: service_healthy
     ports:
-      - '${IDENTITY_SERVICE_PORT:-8081}:8081'
+      - '${IDENTITY_SERVICE_PORT:-8082}:8082'
 
   inventory-service:
     build:
@@ -93,7 +95,7 @@ services:
       dockerfile: Dockerfile
     image: retailcare/inventory-service:local
     environment:
-      SERVER_PORT: 8082
+      SERVER_PORT: 8083
       DB_URL: jdbc:postgresql://inventory-db:5432/${INVENTORY_DB_NAME:-inventory}
       DB_USERNAME: ${INVENTORY_DB_USER:-retailcare}
       DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-retailcare}
@@ -101,7 +103,7 @@ services:
       inventory-db:
         condition: service_healthy
     ports:
-      - '${INVENTORY_SERVICE_PORT:-8082}:8082'
+      - '${INVENTORY_SERVICE_PORT:-8083}:8083'
 
   sales-service:
     build:
@@ -113,6 +115,8 @@ services:
       DB_URL: jdbc:postgresql://sales-db:5432/${SALES_DB_NAME:-sales}
       DB_USERNAME: ${SALES_DB_USER:-retailcare}
       DB_PASSWORD: ${SALES_DB_PASSWORD:-retailcare}
+      INVENTORY_SERVICE_URL: http://inventory-service:8083
+      SQL_INIT_MODE: always
     depends_on:
       sales-db:
         condition: service_healthy
@@ -125,15 +129,17 @@ services:
       dockerfile: Dockerfile
     image: retailcare/service-repair:local
     environment:
-      SERVER_PORT: 20052
+      SERVER_PORT: 8085
       DB_URL: jdbc:postgresql://postgres:5432/${REPAIR_DB_NAME:-retailcare}
       DB_USERNAME: ${REPAIR_DB_USER:-retailcare}
       DB_PASSWORD: ${REPAIR_DB_PASSWORD:-retailcare}
+      IDENTITY_SERVICE_URL: http://identity-service:8082
+      REPAIR_NOTIFICATIONS_ENABLED: 'true'
     depends_on:
       postgres:
         condition: service_healthy
     ports:
-      - '${REPAIR_SERVICE_PORT:-20052}:20052'
+      - '${REPAIR_SERVICE_PORT:-8085}:8085'
 
   api-gateway:
     build:
@@ -141,14 +147,16 @@ services:
       dockerfile: Dockerfile
     image: retailcare/api-gateway:local
     environment:
-      SERVER_PORT: 8083
-      CATALOG_SERVICE_URL: http://inventory-service:8082
-      INVENTORY_SERVICE_URL: http://inventory-service:8082
+      SERVER_PORT: 8081
+      CATALOG_SERVICE_URL: http://inventory-service:8083
+      INVENTORY_SERVICE_URL: http://inventory-service:8083
       SALES_SERVICE_URL: http://sales-service:8084
-      IDENTITY_SERVICE_URL: http://identity-service:8081
-      REPAIR_SERVICE_URL: http://service-repair:8080
+      IDENTITY_SERVICE_URL: http://identity-service:8082
+      REPAIR_SERVICE_URL: http://service-repair:8085
+      JWT_SECRET: ${JWT_SECRET:-retailcare-local-secret-change-me}
+      GATEWAY_AUTH_REQUIRED: ${GATEWAY_AUTH_REQUIRED:-true}
     ports:
-      - '${API_GATEWAY_PORT:-8083}:8083'
+      - '${API_GATEWAY_PORT:-8081}:8081'
 
   nginx:
     image: nginx:1.27-alpine

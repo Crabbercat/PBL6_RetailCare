@@ -54,6 +54,12 @@ public class OrderController {
 		return salesService.getOrder(orderId);
 	}
 
+	@GetMapping("/{orderId}/status-history")
+	public List<com.example.test_db.dto.OrderStatusHistoryResponse> getOrderStatusHistory(
+			@PathVariable @Min(1) Integer orderId) {
+		return salesService.getOrderStatusHistory(orderId);
+	}
+
 	@PatchMapping("/{orderId}/status")
 	public OrderResponse updateOrderStatus(
 			@PathVariable @Min(1) Integer orderId,

@@ -9,6 +9,42 @@ tags:
   - name: catalog
     description: Catalog resources
 paths:
+  /categories:
+    get:
+      summary: List catalog categories
+      operationId: getCategories
+      responses:
+        '200':
+          description: Categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CategoryResponse' }
+  /product_variants:
+    get:
+      summary: List product variants
+      operationId: getProductVariants
+      responses:
+        '200':
+          description: Product variants
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/VariantResponse' }
+  /product_prices:
+    get:
+      summary: List product prices
+      operationId: getProductPrices
+      responses:
+        '200':
+          description: Product prices
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PriceResponse' }
   /products:
     get:
       tags: [catalog]
@@ -40,6 +76,7 @@ components:
   schemas:
     ProductRequest:
       type: object
+      required: [name, variants]
       properties:
         category_id:
           type: integer
@@ -51,6 +88,31 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VariantRequest'
+    CategoryResponse:
+      type: object
+      properties:
+        category_id: { type: integer }
+        parent_id: { type: integer, nullable: true }
+        name: { type: string }
+        description: { type: string, nullable: true }
+    VariantResponse:
+      type: object
+      properties:
+        variant_id: { type: integer }
+        product_id: { type: integer }
+        sku: { type: string }
+        name: { type: string }
+        specifications: { type: string, nullable: true }
+        status: { type: string }
+        image_url: { type: string, nullable: true }
+    PriceResponse:
+      type: object
+      properties:
+        price_id: { type: integer }
+        variant_id: { type: integer }
+        price: { type: number, format: double }
+        start_at: { type: string, format: date-time, nullable: true }
+        end_at: { type: string, format: date-time, nullable: true }
     VariantRequest:
       type: object
       properties:

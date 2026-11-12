@@ -5,12 +5,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.client.RestClient;
 
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -45,15 +43,39 @@ class ServiceProxyControllerTest {
     }
 
     @Test
-    void rejectsUnknownGatewayServiceAsNotFound() {
+    void rewritesProcurementRoute() {
         RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ServiceProxyController controller = new ServiceProxyController(builder.build(),
                 "http://catalog.test", "http://inventory.test", "http://sales.test",
                 "http://identity.test", "http://repair.test");
+        MockHttpServletRequest request = new MockHttpServletRequest(
+                HttpMethod.GET.name(), "/api/v1/procurement/suppliers");
 
-        assertThatThrownBy(() -> controller.proxy("procurement",
-                new MockHttpServletRequest(HttpMethod.GET.name(), "/api/procurement/suppliers"), null))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Unknown gateway service");
+        server.expect(requestTo("http://inventory.test/api/procurement/suppliers"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+
+        assertThat(controller.proxy("procurement", request, null).getStatusCode().value()).isEqualTo(200);
+        server.verify();
+    }
+
+    @Test
+    void rewritesVersionedInventoryReservationsToControllerRoute() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ServiceProxyController controller = new ServiceProxyController(builder.build(),
+                "http://catalog.test", "http://inventory.test", "http://sales.test",
+                "http://identity.test", "http://repair.test");
+        MockHttpServletRequest request = new MockHttpServletRequest(
+                HttpMethod.POST.name(), "/api/v1/inventory/reservations");
+
+        server.expect(requestTo("http://inventory.test/api/inventory/reservations"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+        assertThat(controller.proxy("inventory", request, "{}".getBytes()).getStatusCode().value())
+                .isEqualTo(200);
+        server.verify();
     }
 }

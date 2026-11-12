@@ -2,133 +2,252 @@ openapi: 3.0.3
 info:
   title: Catalog Service API
   version: 1.0.0
-  description: API quản lý danh mục, sản phẩm, biến thể và giá bán.
+  description: CRUD API for categories, products, variants, and prices in Inventory Service.
 servers:
-  - url: http://localhost:8082
+  - url: http://localhost:8102/api
+    description: Direct Inventory Service (local development)
+  - url: http://localhost:8100/api/v1/catalog
+    description: API Gateway
+security: []
 tags:
-  - name: catalog
-    description: Catalog resources
+  - name: categories
+  - name: products
+  - name: variants
+  - name: prices
 paths:
   /categories:
     get:
-      summary: List catalog categories
-      operationId: getCategories
+      tags: [categories]
+      operationId: listCategories
+      summary: List categories
       responses:
         '200':
-          description: Categories
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/CategoryResponse' }
-  /product_variants:
-    get:
-      summary: List product variants
-      operationId: getProductVariants
-      responses:
-        '200':
-          description: Product variants
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/VariantResponse' }
-  /product_prices:
-    get:
-      summary: List product prices
-      operationId: getProductPrices
-      responses:
-        '200':
-          description: Product prices
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/PriceResponse' }
-  /products:
-    get:
-      tags: [catalog]
-      summary: Lấy danh sách sản phẩm
-      operationId: getProducts
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ProductResponse'
+          $ref: '#/components/responses/RecordList'
     post:
-      tags: [catalog]
-      summary: Tạo sản phẩm mới kèm theo biến thể và giá
-      operationId: createProduct
+      tags: [categories]
+      operationId: createCategory
+      summary: Create a category
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ProductRequest'
+        $ref: '#/components/requestBodies/ResourceValues'
       responses:
         '201':
-          description: Đã tạo thành công
+          $ref: '#/components/responses/CreatedRecord'
+  /categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      tags: [categories]
+      operationId: getCategory
+      summary: Get a category
+      responses:
+        '200':
+          $ref: '#/components/responses/Record'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [categories]
+      operationId: updateCategory
+      summary: Update a category
+      requestBody:
+        $ref: '#/components/requestBodies/ResourceValues'
+      responses:
+        '200':
+          $ref: '#/components/responses/UpdatedRecord'
+    delete:
+      tags: [categories]
+      operationId: deleteCategory
+      summary: Delete a category
+      responses:
+        '204':
+          $ref: '#/components/responses/Deleted'
+  /products:
+    get:
+      tags: [products]
+      operationId: listProducts
+      summary: List products
+      responses:
+        '200':
+          $ref: '#/components/responses/RecordList'
+    post:
+      tags: [products]
+      operationId: createProduct
+      summary: Create a product
+      requestBody:
+        $ref: '#/components/requestBodies/ResourceValues'
+      responses:
+        '201':
+          $ref: '#/components/responses/CreatedRecord'
+  /products/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      tags: [products]
+      operationId: getProduct
+      summary: Get a product
+      responses:
+        '200':
+          $ref: '#/components/responses/Record'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [products]
+      operationId: updateProduct
+      summary: Update a product
+      requestBody:
+        $ref: '#/components/requestBodies/ResourceValues'
+      responses:
+        '200':
+          $ref: '#/components/responses/UpdatedRecord'
+    delete:
+      tags: [products]
+      operationId: deleteProduct
+      summary: Delete a product
+      responses:
+        '204':
+          $ref: '#/components/responses/Deleted'
+  /product_variants:
+    get:
+      tags: [variants]
+      operationId: listProductVariants
+      summary: List product variants
+      responses:
+        '200':
+          $ref: '#/components/responses/RecordList'
+    post:
+      tags: [variants]
+      operationId: createProductVariant
+      summary: Create a product variant
+      requestBody:
+        $ref: '#/components/requestBodies/ResourceValues'
+      responses:
+        '201':
+          $ref: '#/components/responses/CreatedRecord'
+  /product_variants/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      tags: [variants]
+      operationId: getProductVariant
+      summary: Get a product variant
+      responses:
+        '200':
+          $ref: '#/components/responses/Record'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [variants]
+      operationId: updateProductVariant
+      summary: Update a product variant
+      requestBody:
+        $ref: '#/components/requestBodies/ResourceValues'
+      responses:
+        '200':
+          $ref: '#/components/responses/UpdatedRecord'
+    delete:
+      tags: [variants]
+      operationId: deleteProductVariant
+      summary: Delete a product variant
+      responses:
+        '204':
+          $ref: '#/components/responses/Deleted'
+  /product_prices:
+    get:
+      tags: [prices]
+      operationId: listProductPrices
+      summary: List product prices
+      responses:
+        '200':
+          $ref: '#/components/responses/RecordList'
+    post:
+      tags: [prices]
+      operationId: createProductPrice
+      summary: Create a product price
+      requestBody:
+        $ref: '#/components/requestBodies/ResourceValues'
+      responses:
+        '201':
+          $ref: '#/components/responses/CreatedRecord'
+  /product_prices/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      tags: [prices]
+      operationId: getProductPrice
+      summary: Get a product price
+      responses:
+        '200':
+          $ref: '#/components/responses/Record'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [prices]
+      operationId: updateProductPrice
+      summary: Update a product price
+      requestBody:
+        $ref: '#/components/requestBodies/ResourceValues'
+      responses:
+        '200':
+          $ref: '#/components/responses/UpdatedRecord'
+    delete:
+      tags: [prices]
+      operationId: deleteProductPrice
+      summary: Delete a product price
+      responses:
+        '204':
+          $ref: '#/components/responses/Deleted'
 components:
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+  requestBodies:
+    ResourceValues:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ResourceValues'
+  responses:
+    RecordList:
+      description: Resource records
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/ResourceRecord'
+    Record:
+      description: Resource record
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ResourceRecord'
+    CreatedRecord:
+      description: Resource created
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ResourceRecord'
+    UpdatedRecord:
+      description: Resource updated
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ResourceRecord'
+    Deleted:
+      description: Resource deleted
+    NotFound:
+      description: Resource not found
   schemas:
-    ProductRequest:
+    ResourceValues:
       type: object
-      required: [name, variants]
-      properties:
-        category_id:
-          type: integer
-        name:
-          type: string
-        brand:
-          type: string
-        variants:
-          type: array
-          items:
-            $ref: '#/components/schemas/VariantRequest'
-    CategoryResponse:
+      additionalProperties: true
+      description: Fields accepted by the resource CRUD endpoint.
+    ResourceRecord:
       type: object
-      properties:
-        category_id: { type: integer }
-        parent_id: { type: integer, nullable: true }
-        name: { type: string }
-        description: { type: string, nullable: true }
-    VariantResponse:
-      type: object
-      properties:
-        variant_id: { type: integer }
-        product_id: { type: integer }
-        sku: { type: string }
-        name: { type: string }
-        specifications: { type: string, nullable: true }
-        status: { type: string }
-        image_url: { type: string, nullable: true }
-    PriceResponse:
-      type: object
-      properties:
-        price_id: { type: integer }
-        variant_id: { type: integer }
-        price: { type: number, format: double }
-        start_at: { type: string, format: date-time, nullable: true }
-        end_at: { type: string, format: date-time, nullable: true }
-    VariantRequest:
-      type: object
-      properties:
-        sku:
-          type: string
-        name:
-          type: string
-        price:
-          type: number
-          format: double
-    ProductResponse:
-      type: object
-      properties:
-        product_id:
-          type: integer
-        name:
-          type: string
-        status:
-          type: string
+      additionalProperties: true
+      description: Fields returned by the resource CRUD endpoint.

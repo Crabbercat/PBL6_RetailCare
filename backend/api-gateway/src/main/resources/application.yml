@@ -3,14 +3,15 @@ spring:
     name: api-gateway
 
 server:
-  port: ${SERVER_PORT:8081}
+  port: ${SERVER_PORT:8083}
 
 services:
-  catalog-url: ${CATALOG_SERVICE_URL:http://localhost:8083}
-  inventory-url: ${INVENTORY_SERVICE_URL:http://localhost:8083}
+  catalog-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
+  inventory-url: ${INVENTORY_SERVICE_URL:http://localhost:8082}
+  procurement-url: ${PROCUREMENT_SERVICE_URL:http://localhost:8082}
   sales-url: ${SALES_SERVICE_URL:http://localhost:8084}
-  identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8082}
-  repair-url: ${REPAIR_SERVICE_URL:http://localhost:8085}
+  identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+  repair-url: ${REPAIR_SERVICE_URL:http://localhost:20052}
 
 security:
   required: ${GATEWAY_AUTH_REQUIRED:true}

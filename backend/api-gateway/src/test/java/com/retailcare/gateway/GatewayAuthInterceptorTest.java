@@ -24,6 +24,26 @@ class GatewayAuthInterceptorTest {
     }
 
     @Test
+    void allowsVersionedPublicLoginWithoutBearerToken() throws Exception {
+        GatewayAuthInterceptor interceptor = new GatewayAuthInterceptor(verifier, true);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThat(interceptor.preHandle(
+                request("/api/v1/identity/auth/login", "POST"), response, new Object())).isTrue();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+    }
+
+    @Test
+    void protectsVersionedPrivateRoutesWithoutBearerToken() throws Exception {
+        GatewayAuthInterceptor interceptor = new GatewayAuthInterceptor(verifier, true);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThat(interceptor.preHandle(
+                request("/api/v1/sales/orders", "GET"), response, new Object())).isFalse();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+    }
+
+    @Test
     void rejectsExpiredOrInvalidTokenWith401() throws Exception {
         when(verifier.verifyAccess("expired")).thenReturn(null);
         GatewayAuthInterceptor interceptor = new GatewayAuthInterceptor(verifier, true);
@@ -39,7 +59,7 @@ class GatewayAuthInterceptorTest {
     void deniesCustomerFromIdentityAdministrationWith403() throws Exception {
         when(verifier.verifyAccess("customer")).thenReturn(Map.of("sub", "42", "role_id", 4, "type", "access"));
         GatewayAuthInterceptor interceptor = new GatewayAuthInterceptor(verifier, true);
-        MockHttpServletRequest request = request("/api/identity/v1/users", "GET");
+        MockHttpServletRequest request = request("/api/v1/identity/users", "GET");
         request.addHeader("Authorization", "Bearer customer");
         MockHttpServletResponse response = new MockHttpServletResponse();
 

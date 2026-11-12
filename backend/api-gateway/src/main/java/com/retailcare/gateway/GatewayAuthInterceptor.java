@@ -31,8 +31,11 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
         // Treat `/api/inventory` and `/api/inventory/` identically. The frontend
         // URL builder currently emits a trailing slash for the collection URL.
         String path = request.getRequestURI().replaceFirst("/+$", "");
-        if (!required || !path.startsWith("/api/") || PUBLIC_IDENTITY_AUTH_PATHS.contains(path)
-                || isPublicRead(request)
+        String canonicalPath = path.startsWith("/api/v1/")
+                ? path.replaceFirst("^/api/v1/", "/api/")
+                : path;
+        if (!required || !canonicalPath.startsWith("/api/") || PUBLIC_IDENTITY_AUTH_PATHS.contains(canonicalPath)
+                || isPublicRead(request, canonicalPath)
                 || "OPTIONS".equalsIgnoreCase(request.getMethod())) return true;
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header == null || !header.startsWith("Bearer ")) return reject(response, "Bearer token is required");
@@ -50,19 +53,18 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
         }
         request.setAttribute("retailcare.userId", userId);
         request.setAttribute("retailcare.roleId", roleId);
-        if (path.startsWith("/api/identity/v1/") && roleId != 1) return reject(response, "Administrator permission is required", 403);
-        if (path.startsWith("/api/catalog/admin/") && roleId == 4) return reject(response, "Staff permission is required", 403);
-        if (path.startsWith("/api/catalog/") && !"GET".equalsIgnoreCase(request.getMethod()) && roleId > 3) {
+        if (canonicalPath.startsWith("/api/identity/users") && roleId != 1) return reject(response, "Administrator permission is required", 403);
+        if (canonicalPath.startsWith("/api/catalog/admin/") && roleId == 4) return reject(response, "Staff permission is required", 403);
+        if (canonicalPath.startsWith("/api/catalog/") && !"GET".equalsIgnoreCase(request.getMethod()) && roleId > 3) {
             return reject(response, "Staff permission is required", 403);
         }
-        if (path.startsWith("/api/catalog/purchase-orders") && roleId > 2) return reject(response, "Manager permission is required", 403);
-        if (path.startsWith("/api/catalog/suppliers") && !Set.of(1, 2, 3).contains(roleId)) return reject(response, "Staff permission is required", 403);
+        if (canonicalPath.startsWith("/api/catalog/purchase-orders") && roleId > 2) return reject(response, "Manager permission is required", 403);
+        if (canonicalPath.startsWith("/api/catalog/suppliers") && !Set.of(1, 2, 3).contains(roleId)) return reject(response, "Staff permission is required", 403);
         return true;
     }
 
-    private boolean isPublicRead(HttpServletRequest request) {
+    private boolean isPublicRead(HttpServletRequest request, String path) {
         if (!"GET".equalsIgnoreCase(request.getMethod())) return false;
-        String path = request.getRequestURI();
         return path.equals("/api/inventory")
                 || path.startsWith("/api/catalog/categories")
                 || path.startsWith("/api/catalog/products")

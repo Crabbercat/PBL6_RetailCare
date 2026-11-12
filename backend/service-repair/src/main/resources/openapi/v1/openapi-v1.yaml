@@ -31,8 +31,10 @@ info:
   version: 1.0.0
 
 servers:
-  - url: /api/repair-service/v1
-    description: Repair Service Base Path
+  - url: http://localhost:8104/api/repair-service/v1
+    description: Direct Repair Service (local development)
+  - url: http://localhost:8100/api/v1/repair
+    description: API Gateway
 
 # Repair Service chỉ nhận request nội bộ từ Orchestrator; xác thực thực hiện tại Orchestrator (mục 5.5, 6.2)
 security: []

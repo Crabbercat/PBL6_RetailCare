@@ -14,6 +14,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
-export function listNotifications(userId: number) { return request<Notification[]>(`/v1/users/${userId}/notifications`); }
-export function markNotificationRead(id: number) { return request<Notification>(`/v1/notifications/${id}/read`, { method: 'PATCH' }); }
-export function deleteNotification(id: number) { return request<void>(`/v1/notifications/${id}`, { method: 'DELETE' }); }
+export function listNotifications(userId: number) { return request<Notification[]>(`/users/${userId}/notifications`); }
+export function markNotificationRead(id: number) { return request<Notification>(`/notifications/${id}/read`, { method: 'PATCH' }); }
+export function deleteNotification(id: number) { return request<void>(`/notifications/${id}`, { method: 'DELETE' }); }

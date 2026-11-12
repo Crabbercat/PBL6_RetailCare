@@ -17,6 +17,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -381,9 +383,19 @@ public class SalesManagementService {
 		if (request.amount().compareTo(payment.getAmount()) > 0) {
 			throw new InvalidRequestException("Case amount cannot exceed payment amount");
 		}
-		var caseId = jdbcTemplate.queryForObject(
-				"INSERT INTO payment_cases (order_id, payment_id, type, status, amount, reason) VALUES (?, ?, ?, 'REQUESTED', ?, ?) RETURNING case_id",
-				Integer.class, payment.getOrder().getOrderId(), payment.getPaymentId(), type, request.amount(), request.reason().trim());
+		KeyHolder keyHolder = new GeneratedKeyHolder();
+		jdbcTemplate.update(connection -> {
+			var statement = connection.prepareStatement(
+					"INSERT INTO payment_cases (order_id, payment_id, type, status, amount, reason) VALUES (?, ?, ?, 'REQUESTED', ?, ?)",
+					new String[]{"case_id"});
+			statement.setInt(1, payment.getOrder().getOrderId());
+			statement.setInt(2, payment.getPaymentId());
+			statement.setString(3, type);
+			statement.setBigDecimal(4, request.amount());
+			statement.setString(5, request.reason().trim());
+			return statement;
+		}, keyHolder);
+		var caseId = keyHolder.getKey().intValue();
 		return getPaymentCase(caseId);
 	}
 

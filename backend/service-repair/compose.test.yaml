@@ -37,7 +37,7 @@ services:
 
   # mvn verify against the mounted source. The source is copied first so target/ on the host is untouched.
   repair-verify:
-    image: maven:3.9.9-eclipse-temurin-21
+    image: maven:3.9.16-eclipse-temurin-25
     depends_on:
       repair-test-db:
         condition: service_healthy

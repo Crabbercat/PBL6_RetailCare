@@ -7,3 +7,6 @@ Dockerfile
 .idea/
 .vscode/
 *.iml
+.env
+.env.*
+!.env.example

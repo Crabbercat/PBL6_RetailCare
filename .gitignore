@@ -27,6 +27,9 @@ replay_pid*
 node_modules/
 frontend/web/dist/
 frontend/web/.env
+.env
+.env.*
+!.env.example
 
 # Maven build output
 target/

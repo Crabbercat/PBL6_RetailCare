@@ -4,7 +4,11 @@ info:
   version: 1.0.0
   description: API quản lý kho hàng và giao dịch xuất/nhập kho.
 servers:
-  - url: http://localhost:8083
+  - url: http://localhost:8102
+    description: Direct Inventory Service (local development)
+  - url: http://localhost:8100
+    description: API Gateway
+security: []
 tags:
   - name: inventory
     description: Inventory management operations

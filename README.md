@@ -47,7 +47,7 @@ The system follows a domain-oriented SOA architecture. Each domain service is de
 
 ## Technology stack
 
-- Backend: Java 21 + Spring Boot
+- Backend: Java 25 LTS + Spring Boot
 - Database: PostgreSQL
 - Web frontend: React + TypeScript (Vite)
 - Mobile: Flutter + Dart
@@ -67,24 +67,37 @@ The system follows a domain-oriented SOA architecture. Each domain service is de
 
 ### Prerequisites
 
-- Java 21
+- Java 25 LTS
 - Maven 3.9+
 - Node.js 20+
 - npm 10+
 - Flutter SDK 3.4+
 - Docker & Docker Compose
 
-### Start infrastructure dependencies
+### Start the complete local stack
+
+The canonical deployment is [`infrastructure/docker-compose.yml`](./infrastructure/docker-compose.yml).
+It includes PostgreSQL, all four domain services, the API Gateway, and Nginx.
+Default host ports are Nginx `8080`, Gateway `8100`, Identity `8101`, Inventory
+`8102`, Sales `8103`, and Repair `8104`.
 
 ```bash
-cd infrastructure
-docker compose up -d
+if [ ! -f .env ]; then cp .env.example .env; fi
+docker compose -f infrastructure/docker-compose.yml up -d --build
 ```
+
+The Docker configuration and database/route details are documented in
+[`infrastructure/docker/README.md`](./infrastructure/docker/README.md). The
+separate PostgreSQL instances and named volumes are retained to preserve
+existing local data.
 
 ### Backend services
 
 Each backend domain is an independent Spring Boot project under `backend/`. The identity service generates its REST interfaces and models from [`backend/identity-service/src/main/resources/openapi/api.yaml`](./backend/identity-service/src/main/resources/openapi/api.yaml). The Sales API contract is maintained in [`docs/api/openapi/sales-service.yaml`](./docs/api/openapi/sales-service.yaml); the Sales service exposes its live generated API description through Springdoc.
-The local defaults are Gateway on port `8081`, Identity on `8082`, Inventory on `8083`, Sales on `8084`, and Repair on `8085`; configure each service's own database and port when deploying them to separate hosts.
+The host ports when running the full stack are Identity `8101`, Inventory
+`8102`, Sales `8103`, Repair `8104`, and Gateway `8100`. Direct service ports
+are intended for local development; applications should normally use the
+Gateway.
 
 Example:
 
@@ -98,15 +111,13 @@ mvn spring-boot:run
 ```bash
 cd frontend/web
 npm install
-Copy-Item .env.example .env
+if [ ! -f .env ]; then cp .env.example .env; fi
 npm run dev
 ```
 
-During local development, the frontend calls Sales and Inventory directly from
-the browser; the API Gateway is not used yet. Set `VITE_SALES_API_URL` and
-`VITE_INVENTORY_API_URL` in `frontend/web/.env` to the backend origin URLs
-(defaults: `http://localhost:8084` and `http://localhost:8083`). The backends
-allow local Vite origins for this development setup. The web shop reads
+During local development, the frontend calls the API Gateway at
+`http://localhost:8100` by default. Set `VITE_API_GATEWAY_URL` in
+`frontend/web/.env` to override it. The web shop reads
 categories, products, variants, prices, and stock from Inventory Service. The
 admin page uses the implemented
 Sales endpoints to list/create/update/delete customers and list/create/update
@@ -115,10 +126,9 @@ units, and warranties are available to other clients, but are not exposed as
 generic CRUD screens because the backend does not provide those list/update/
 delete operations.
 
-This direct-to-backend setup is for local testing. Before deploying a static
-frontend, configure the API Gateway or a hosting reverse proxy and update the
-frontend API base URLs. Do not rely on development CORS settings in production.
-The current Vite configuration does not proxy API requests.
+Nginx is available at `http://localhost:8080` as an alternative reverse proxy
+to the Gateway. Do not rely on development CORS settings in production. The
+current Vite configuration does not proxy API requests.
 
 Promotions, reviews, and newsletter subscriptions do not have backend APIs in
 this repository. The home page therefore uses local informational copy and does

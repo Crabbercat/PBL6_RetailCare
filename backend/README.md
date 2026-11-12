@@ -1,6 +1,6 @@
 # Backend Services
 
-This folder contains independent Spring Boot services organized by business domain boundaries. Each service targets Java 21.
+This folder contains independent Spring Boot services organized by business domain boundaries. Each service targets Java 25 LTS.
 
 - `api-gateway`: API gateway and edge concerns.
 - `identity-service`: Identity, authentication, authorization, and customer domain.
@@ -13,37 +13,34 @@ This folder contains independent Spring Boot services organized by business doma
 From the repository root:
 
 ```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose -f infrastructure/docker-compose.yml up --build -d
 ```
 
-The common stack exposes Gateway `8081`, Identity `8082`, Inventory `8083`,
-Sales `8084`, and Repair `8085`. PostgreSQL ports are `5432` (Repair/shared),
-`5433` (Identity), `5434` (Inventory), and `5435` (Sales). Schema SQL files
-are applied when the corresponding database volumes are created for the first
-time.
+The common stack exposes Nginx `8080`, Gateway `8100`, Identity `8101`,
+Inventory `8102`, Sales `8103`, and Repair `8104`. PostgreSQL host ports are
+`5432` (Repair), `5433` (Identity), `5434` (Inventory), and `5435` (Sales).
+Schema SQL files are applied only when the corresponding database volumes are
+created for the first time.
 
 Swagger UI is available at:
 
-- Inventory: `http://localhost:8083/swagger-ui/index.html`
-- Repair: `http://localhost:8085/swagger-ui/index.html`
+- Inventory: `http://localhost:8102/swagger-ui/index.html`
+- Repair: `http://localhost:8104/swagger-ui/index.html`
 
 The generated OpenAPI documents are available at `/v3/api-docs` on each
 service.
 
-## Run Identity Service with Docker
+## Run one service and its dependencies
 
 From the repository root:
 
 ```powershell
-docker compose -f backend/identity-service/compose.yaml up --build -d
+docker compose -f infrastructure/docker-compose.yml up --build -d inventory-service
 ```
 
-The stack exposes Identity Service at `http://localhost:8082` and PostgreSQL at
-`localhost:5433`. The schema and seed scripts are applied automatically when the
-PostgreSQL volume is created for the first time.
-
-To stop the stack:
+To stop the centralized stack without removing database volumes:
 
 ```powershell
-docker compose -f backend/identity-service/compose.yaml down
+docker compose -f infrastructure/docker-compose.yml down
 ```

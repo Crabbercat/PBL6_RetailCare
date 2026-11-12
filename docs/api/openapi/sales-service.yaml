@@ -13,8 +13,11 @@ info:
   version: 1.0.0
 
 servers:
-  - url: http://localhost:8084
-    description: Local server
+  - url: http://localhost:8103/api
+    description: Direct Sales Service (local development)
+  - url: http://localhost:8100/api/v1/sales
+    description: API Gateway
+security: []
 
 tags:
   - name: Customers
@@ -36,7 +39,7 @@ paths:
 # CUSTOMER
 # =========================
 
-  /api/customers:
+  /customers:
     get:
       tags:
         - Customers
@@ -86,7 +89,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Customer'
 
-  /api/customers/{customerId}:
+  /customers/{customerId}:
     get:
       tags:
         - Customers
@@ -141,7 +144,7 @@ paths:
         '204':
           description: Deleted
 
-  /api/customers/{customerId}/product-units:
+  /customers/{customerId}/product-units:
     get:
       tags:
         - Customers
@@ -166,7 +169,7 @@ paths:
 # ORDERS
 # =========================
 
-  /api/orders:
+  /orders:
     get:
       tags:
         - Orders
@@ -217,7 +220,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Order'
 
-  /api/orders/{orderId}:
+  /orders/{orderId}:
     get:
       tags:
         - Orders
@@ -236,7 +239,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Order'
 
-  /api/orders/{orderId}/status:
+  /orders/{orderId}/status:
     patch:
       tags:
         - Orders
@@ -278,7 +281,7 @@ paths:
         '409':
           description: Invalid transition or outstanding payment prevents cancellation
 
-  /api/orders/{orderId}/payments:
+  /orders/{orderId}/payments:
     get:
       tags:
         - Payments
@@ -303,7 +306,7 @@ paths:
 # PAYMENTS
 # =========================
 
-  /api/payments:
+  /payments:
     post:
       tags:
         - Payments
@@ -322,7 +325,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Payment'
 
-  /api/payments/{paymentId}:
+  /payments/{paymentId}:
     get:
       tags:
         - Payments
@@ -343,7 +346,7 @@ paths:
         '404':
           description: Payment not found
 
-  /api/payments/{paymentId}/status:
+  /payments/{paymentId}/status:
     patch:
       tags:
         - Payments
@@ -379,7 +382,7 @@ paths:
 # PRODUCT UNITS
 # =========================
 
-  /api/product-units:
+  /product-units:
     get:
       tags:
         - Product Units
@@ -436,7 +439,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProductUnit'
 
-  /api/product-units/{serialNumber}/status:
+  /product-units/{serialNumber}/status:
     patch:
       tags:
         - Product Units
@@ -471,7 +474,7 @@ paths:
         '409':
           description: Invalid product unit status transition
 
-  /api/order-items/{orderItemId}:
+  /order-items/{orderItemId}:
     get:
       tags:
         - Order Items
@@ -492,7 +495,7 @@ paths:
         '404':
           description: Order item not found
 
-  /api/product-units/{serialNumber}:
+  /product-units/{serialNumber}:
     get:
       tags:
         - Product Units
@@ -511,7 +514,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProductUnit'
 
-  /api/product-units/{serialNumber}/warranty:
+  /product-units/{serialNumber}/warranty:
     get:
       tags:
         - Product Units
@@ -534,7 +537,7 @@ paths:
 # WARRANTIES
 # =========================
 
-  /api/warranties:
+  /warranties:
     get:
       tags:
         - Warranties
@@ -595,7 +598,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Warranty'
 
-  /api/warranties/{warrantyId}:
+  /warranties/{warrantyId}:
     get:
       tags:
         - Warranties
@@ -639,7 +642,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Warranty'
 
-  /api/warranties/{warrantyId}/status:
+  /warranties/{warrantyId}/status:
     patch:
       tags:
         - Warranties

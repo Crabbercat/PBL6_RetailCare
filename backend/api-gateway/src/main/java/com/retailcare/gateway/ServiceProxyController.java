@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Set;
 
 @RestController
@@ -82,7 +83,10 @@ public class ServiceProxyController {
         RestClient.RequestBodySpec spec = client.method(HttpMethod.valueOf(request.getMethod()))
                 .uri(target);
         java.util.Collections.list(request.getHeaderNames()).forEach(name -> {
-            if (!HOP_BY_HOP_HEADERS.contains(name.toLowerCase())) {
+            String normalizedName = name.toLowerCase(Locale.ROOT);
+            if (!HOP_BY_HOP_HEADERS.contains(normalizedName)
+                    && !normalizedName.equals("origin")
+                    && !normalizedName.startsWith("access-control-request-")) {
                 spec.header(name, java.util.Collections.list(request.getHeaders(name)).toArray(String[]::new));
             }
         });
@@ -91,7 +95,11 @@ public class ServiceProxyController {
             return spec.exchange((ignoredRequest, response) -> {
                 HttpHeaders headers = new HttpHeaders();
                 response.getHeaders().forEach((name, values) -> {
-                    if (!HOP_BY_HOP_HEADERS.contains(name.toLowerCase())) headers.put(name, values);
+                    String normalizedName = name.toLowerCase(Locale.ROOT);
+                    if (!HOP_BY_HOP_HEADERS.contains(normalizedName)
+                            && !normalizedName.startsWith("access-control-")) {
+                        headers.put(name, values);
+                    }
                 });
                 if (!headers.containsKey(HttpHeaders.CONTENT_TYPE)) {
                     headers.setContentType(MediaType.APPLICATION_JSON);

@@ -34,7 +34,7 @@ Các API được proxy qua `/api/v1/identity`, `/api/v1/inventory`,
 
 - Docker Desktop đang chạy.
 - Node.js 20 trở lên và npm 10 trở lên.
-- Java 21 và Maven 3.9 trở lên chỉ cần khi chạy backend bằng Maven thay vì Docker.
+- Java 25 LTS và Maven 3.9 trở lên chỉ cần khi chạy backend bằng Maven thay vì Docker.
 
 Kiểm tra Node.js và npm:
 
@@ -302,7 +302,7 @@ docker compose -f infrastructure\docker-compose.yml down -v
 - **Gateway trả `503`:** kiểm tra trạng thái health và log của upstream trước khi thử lại.
 - **Database không có bảng sau khi sửa schema:** kiểm tra volume cũ. Init script chỉ chạy tự động khi volume được tạo lần đầu. Không dùng `down -v` nếu cần giữ dữ liệu; hãy migrate schema riêng.
 - **Docker không khởi động:** kiểm tra Docker Desktop, sau đó chạy `docker compose -f infrastructure\docker-compose.yml ps` và xem log bằng `docker compose -f infrastructure\docker-compose.yml logs`.
-- **`mvn` không được nhận diện:** cài Java 21 và Maven 3.9+, thêm Maven `bin` vào `PATH`, rồi mở PowerShell mới.
+- **`mvn` không được nhận diện:** cài Java 25 LTS và Maven 3.9+, thêm Maven `bin` vào `PATH`, rồi mở PowerShell mới.
 
 ## 9. Tài khoản và dữ liệu mẫu
 

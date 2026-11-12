@@ -47,7 +47,7 @@ The system follows a domain-oriented SOA architecture. Each domain service is de
 
 ## Technology stack
 
-- Backend: Java 21 + Spring Boot
+- Backend: Java 25 LTS + Spring Boot
 - Database: PostgreSQL
 - Web frontend: React + TypeScript (Vite)
 - Mobile: Flutter + Dart
@@ -67,7 +67,7 @@ The system follows a domain-oriented SOA architecture. Each domain service is de
 
 ### Prerequisites
 
-- Java 21
+- Java 25 LTS
 - Maven 3.9+
 - Node.js 20+
 - npm 10+

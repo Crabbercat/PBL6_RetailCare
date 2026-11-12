@@ -1,6 +1,6 @@
 # Backend Services
 
-This folder contains independent Spring Boot services organized by business domain boundaries. Each service targets Java 21.
+This folder contains independent Spring Boot services organized by business domain boundaries. Each service targets Java 25 LTS.
 
 - `api-gateway`: API gateway and edge concerns.
 - `identity-service`: Identity, authentication, authorization, and customer domain.

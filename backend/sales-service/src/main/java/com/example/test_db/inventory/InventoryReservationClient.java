@@ -1,12 +1,15 @@
 package com.example.test_db.inventory;
 
 import java.util.List;
+import java.net.http.HttpClient;
+import java.time.Duration;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 
 import com.example.test_db.dto.OrderItemRequest;
 import com.example.test_db.exception.ResourceConflictException;
@@ -16,9 +19,16 @@ public class InventoryReservationClient {
     private final RestClient client;
     private final boolean enabled;
 
-    public InventoryReservationClient(@Value("${inventory.service.url}") String baseUrl) {
+    public InventoryReservationClient(
+            @Value("${inventory.service.url}") String baseUrl,
+            @Value("${inventory.connect-timeout-ms:2000}") long connectTimeoutMs,
+            @Value("${inventory.read-timeout-ms:5000}") long readTimeoutMs) {
         this.enabled = baseUrl != null && !baseUrl.isBlank();
-        this.client = RestClient.builder().baseUrl(this.enabled ? baseUrl : "http://localhost").build();
+        var requestFactory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofMillis(connectTimeoutMs)).build());
+        requestFactory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
+        this.client = RestClient.builder().requestFactory(requestFactory)
+                .baseUrl(this.enabled ? baseUrl : "http://localhost").build();
     }
 
     public void reserve(Integer orderId, Integer warehouseId, List<OrderItemRequest> items) {

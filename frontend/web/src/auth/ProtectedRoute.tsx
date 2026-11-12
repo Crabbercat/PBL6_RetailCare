@@ -14,3 +14,7 @@ export function AdminRoute({ children }: { children: ReactNode }) {
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return isAdminUser(user) ? <>{children}</> : <Navigate to="/" replace />;
 }
+
+export function hasRole(user: ReturnType<typeof useAuth>['user'], ...roleIds: number[]) {
+  return user !== null && roleIds.includes(user.roleId);
+}

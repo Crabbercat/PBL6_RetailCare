@@ -46,4 +46,7 @@ public class SalesOrder {
 
 	@Column(name = "created_at")
 	private LocalDateTime createdAt;
+
+	@Column(name = "idempotency_key", length = 100, unique = true)
+	private String idempotencyKey;
 }

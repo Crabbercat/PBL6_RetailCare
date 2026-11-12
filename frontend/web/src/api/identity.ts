@@ -1,4 +1,5 @@
 import { identityApiUrl } from './baseUrls';
+import { apiRequest } from './apiTransport';
 
 export type SessionUser = {
   userId: number;
@@ -11,7 +12,7 @@ export type SessionUser = {
 export type AuthSession = SessionUser & { accessToken: string; refreshToken: string; expiresIn: number };
 
 export async function login(username: string, password: string): Promise<AuthSession> {
-  const response = await fetch(identityApiUrl('/auth/login'), {
+  const response = await apiRequest(identityApiUrl('/auth/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
@@ -21,7 +22,7 @@ export async function login(username: string, password: string): Promise<AuthSes
 }
 
 export async function register(username: string, email: string, password: string): Promise<AuthSession> {
-  const response = await fetch(identityApiUrl('/auth/register'), {
+  const response = await apiRequest(identityApiUrl('/auth/register'), {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, email, password }),
   });
@@ -33,11 +34,11 @@ export async function register(username: string, email: string, password: string
 }
 
 export async function refresh(refreshToken: string): Promise<AuthSession> {
-  const response = await fetch(identityApiUrl('/auth/refresh'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }) });
+  const response = await apiRequest(identityApiUrl('/auth/refresh'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }) });
   if (!response.ok) throw new Error('Session expired');
   return response.json() as Promise<AuthSession>;
 }
 
 export async function logout(refreshToken?: string) {
-  await fetch(identityApiUrl('/auth/logout'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }) });
+  await apiRequest(identityApiUrl('/auth/logout'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }) });
 }

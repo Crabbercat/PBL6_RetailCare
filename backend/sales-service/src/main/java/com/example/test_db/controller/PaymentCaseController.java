@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import java.util.List;
 
 import com.example.test_db.dto.PaymentCaseApprovalRequest;
 import com.example.test_db.dto.PaymentCaseRequest;
@@ -34,14 +35,24 @@ public class PaymentCaseController {
         return ResponseEntity.status(HttpStatus.CREATED).body(salesService.createPaymentCase(request));
     }
 
+    @GetMapping
+    public List<PaymentCaseResponse> list() {
+        return salesService.getPaymentCases();
+    }
+
     @GetMapping("/{caseId}")
     public PaymentCaseResponse get(@PathVariable @Min(1) Integer caseId) {
         return salesService.getPaymentCase(caseId);
     }
 
+    @GetMapping("/order/{orderId}")
+    public List<PaymentCaseResponse> listForOrder(@PathVariable @Min(1) Integer orderId) {
+        return salesService.getPaymentCasesForOrder(orderId);
+    }
+
     @PatchMapping("/{caseId}/approval")
     public PaymentCaseResponse approve(@PathVariable @Min(1) Integer caseId,
             @Valid @RequestBody PaymentCaseApprovalRequest request) {
-        return salesService.approvePaymentCase(caseId, request.approved());
+        return salesService.approvePaymentCase(caseId, request.approved(), request.decisionReason());
     }
 }

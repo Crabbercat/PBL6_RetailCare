@@ -19,10 +19,13 @@ import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/auth")
 public class AuthController {
+    private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final RoleRepository roleRepository;
@@ -43,26 +46,27 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<?> register(@RequestBody RegisterRequest request) {
-        if (request.username() == null || request.username().trim().length() < 3
-                || request.email() == null || request.email().isBlank()
-                || request.password() == null || request.password().length() < 8) {
+        if (request == null || request.username() == null || request.username().trim().length() < 3
+                || request.email() == null || !EMAIL.matcher(request.email().trim()).matches()
+                || request.password() == null || request.password().trim().length() < 8) {
             return ResponseEntity.badRequest().body("Username, email and password are invalid");
         }
-        if (userRepository.existsByUsername(request.username().trim())
-                || userRepository.existsByEmail(request.email().trim())) {
+        String username = request.username().trim();
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        if (userRepository.existsByUsername(username) || userRepository.existsByEmail(email)) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body("Username or email already exists");
         }
         RoleEntity customerRole = roleRepository.findByRoleName("CUSTOMER")
                 .orElseThrow(() -> new IllegalStateException("CUSTOMER role is not configured"));
-        UserEntity user = userRepository.save(new UserEntity(customerRole, request.username().trim(),
-                request.email().trim(), passwordEncoder.encode(request.password())));
+        UserEntity user = userRepository.save(new UserEntity(customerRole, username,
+                email, passwordEncoder.encode(request.password())));
         return ResponseEntity.status(HttpStatus.CREATED).body(issue(user));
     }
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest request) {
         if (request == null || request.username() == null || request.password() == null) return ResponseEntity.badRequest().build();
-        UserEntity user = userRepository.findByUsername(request.username())
+        UserEntity user = userRepository.findByUsername(request.username().trim())
                 .filter(candidate -> "ACTIVE".equalsIgnoreCase(candidate.getStatus()))
                 .orElse(null);
         if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
@@ -75,12 +79,16 @@ public class AuthController {
     public ResponseEntity<?> refresh(@RequestBody RefreshRequest request) {
         if (request == null || request.refreshToken() == null) return ResponseEntity.badRequest().build();
         var claims = tokens.verify(request.refreshToken(), "refresh");
-        var stored = tokenStore.findRefresh(JwtTokenService.hash(request.refreshToken()));
-        if (claims == null || stored.isEmpty() || stored.get().revokedAt() != null || stored.get().expiresAt().isBefore(LocalDateTime.now())) {
+        var stored = claims == null ? Optional.<AuthTokenStore.RefreshToken>empty()
+                : tokenStore.consumeRefresh(JwtTokenService.hash(request.refreshToken()));
+        if (claims == null || stored.isEmpty() || !stored.get().jti().equals(String.valueOf(claims.get("jti")))) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Refresh token is invalid or revoked"));
         }
-        tokenStore.revokeRefresh(JwtTokenService.hash(request.refreshToken()));
-        return ResponseEntity.ok(issue(userRepository.findById(stored.get().userId()).orElseThrow()));
+        UserEntity user = userRepository.findById(stored.get().userId()).orElse(null);
+        if (user == null || !"ACTIVE".equalsIgnoreCase(user.getStatus())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Account is inactive"));
+        }
+        return ResponseEntity.ok(issue(user));
     }
 
     @PostMapping("/logout")

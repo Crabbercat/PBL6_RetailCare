@@ -14,7 +14,10 @@ const PRIMARY_KEYS: Record<InventoryTable, string> = {
   inventory: 'inventory_id', inventory_transactions: 'transaction_id', suppliers: 'supplier_id', purchase_orders: 'purchase_order_id', purchase_order_items: 'item_id',
 };
 const IMMUTABLE_COLUMNS = new Set(['updated_at', 'created_at', 'created_by']);
-const EDITABLE_TABLES = new Set<InventoryTable>(['categories', 'products', 'product_variants', 'product_prices', 'warehouses', 'suppliers', 'purchase_orders', 'purchase_order_items']);
+// Purchase orders are read-only in the generic grid. Creation must use the
+// typed procurement endpoint so the backend can calculate totals and validate
+// all items atomically; it must not accept arbitrary total_amount writes.
+const EDITABLE_TABLES = new Set<InventoryTable>(['categories', 'products', 'product_variants', 'product_prices', 'warehouses', 'suppliers']);
 
 function inputType(column: string) {
   if (column.endsWith('_at')) return 'datetime-local';

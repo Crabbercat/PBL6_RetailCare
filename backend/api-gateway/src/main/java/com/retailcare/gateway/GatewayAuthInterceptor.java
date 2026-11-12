@@ -24,7 +24,7 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
     );
     private final JwtTokenVerifier verifier;
     private final boolean required;
-    public GatewayAuthInterceptor(JwtTokenVerifier verifier, @Value("${security.required:false}") boolean required) { this.verifier = verifier; this.required = required; }
+    public GatewayAuthInterceptor(JwtTokenVerifier verifier, @Value("${security.required:true}") boolean required) { this.verifier = verifier; this.required = required; }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
@@ -36,13 +36,25 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
                 || "OPTIONS".equalsIgnoreCase(request.getMethod())) return true;
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header == null || !header.startsWith("Bearer ")) return reject(response, "Bearer token is required");
-        Map<String, Object> claims = verifier.verifyAccess(header.substring(7).trim());
+        String rawToken = header.substring(7).trim();
+        if (rawToken.isBlank()) return reject(response, "Bearer token is required");
+        Map<String, Object> claims = verifier.verifyAccess(rawToken);
         if (claims == null) return reject(response, "Bearer token is invalid or expired");
-        request.setAttribute("retailcare.userId", Integer.valueOf(claims.get("sub").toString()));
-        request.setAttribute("retailcare.roleId", Integer.valueOf(claims.get("role_id").toString()));
-        int roleId = Integer.parseInt(claims.get("role_id").toString());
+        Integer userId;
+        Integer roleId;
+        try {
+            userId = Integer.valueOf(String.valueOf(claims.get("sub")));
+            roleId = Integer.valueOf(String.valueOf(claims.get("role_id")));
+        } catch (RuntimeException invalidClaims) {
+            return reject(response, "Bearer token claims are invalid");
+        }
+        request.setAttribute("retailcare.userId", userId);
+        request.setAttribute("retailcare.roleId", roleId);
         if (path.startsWith("/api/identity/v1/") && roleId != 1) return reject(response, "Administrator permission is required", 403);
         if (path.startsWith("/api/catalog/admin/") && roleId == 4) return reject(response, "Staff permission is required", 403);
+        if (path.startsWith("/api/catalog/") && !"GET".equalsIgnoreCase(request.getMethod()) && roleId > 3) {
+            return reject(response, "Staff permission is required", 403);
+        }
         if (path.startsWith("/api/catalog/purchase-orders") && roleId > 2) return reject(response, "Manager permission is required", 403);
         if (path.startsWith("/api/catalog/suppliers") && !Set.of(1, 2, 3).contains(roleId)) return reject(response, "Staff permission is required", 403);
         return true;
@@ -60,6 +72,8 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
 
     private boolean reject(HttpServletResponse response, String message) throws Exception { return reject(response, message, 401); }
     private boolean reject(HttpServletResponse response, String message, int status) throws Exception {
-        response.setStatus(status); response.setContentType("application/json"); response.getWriter().write("{\"message\":\"" + message + "\"}"); return false;
+        response.setStatus(status); response.setContentType("application/json");
+        response.getWriter().write("{\"message\":\"" + message.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}");
+        return false;
     }
 }

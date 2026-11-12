@@ -31,6 +31,9 @@ services:
       DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-retailcare}
       JWT_SECRET: ${JWT_SECRET:-retailcare-local-secret-change-me}
       AUTH_EXPOSE_DEV_TOKENS: ${AUTH_EXPOSE_DEV_TOKENS:-true}
+      # Existing local volumes may predate event_key; allow Hibernate to add
+      # backward-compatible columns before schema validation runs.
+      SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-update}
     depends_on:
       identity-db:
         condition: service_healthy

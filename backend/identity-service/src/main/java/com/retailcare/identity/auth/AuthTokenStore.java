@@ -54,6 +54,21 @@ public class AuthTokenStore {
                 tokenHash);
     }
 
+    /** Atomically consumes an active refresh token so concurrent requests cannot both rotate it. */
+    public Optional<RefreshToken> consumeRefresh(String tokenHash) {
+        return jdbc.query("""
+                UPDATE auth_refresh_tokens
+                   SET revoked_at = CURRENT_TIMESTAMP
+                 WHERE token_hash = ?
+                   AND revoked_at IS NULL
+                   AND expires_at > CURRENT_TIMESTAMP
+                RETURNING jti, user_id, expires_at
+                """, rs -> rs.next()
+                ? Optional.of(new RefreshToken(rs.getString("jti"), rs.getInt("user_id"),
+                        rs.getTimestamp("expires_at").toLocalDateTime(), null))
+                : Optional.empty(), tokenHash);
+    }
+
     public void revokeRefresh(String tokenHash) {
         jdbc.update("UPDATE auth_refresh_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = ? AND revoked_at IS NULL", tokenHash);
     }
@@ -68,14 +83,15 @@ public class AuthTokenStore {
     }
 
     public Optional<Integer> consumeAction(String purpose, String tokenHash) {
-        return jdbc.query("SELECT token_id,user_id FROM auth_action_tokens WHERE purpose = ? AND token_hash = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP",
-                rs -> {
-                    if (!rs.next()) return Optional.empty();
-                    int id = rs.getInt("token_id");
-                    int userId = rs.getInt("user_id");
-                    jdbc.update("UPDATE auth_action_tokens SET consumed_at = CURRENT_TIMESTAMP WHERE token_id = ?", id);
-                    return Optional.of(userId);
-                }, purpose, tokenHash);
+        return jdbc.query("""
+                UPDATE auth_action_tokens
+                   SET consumed_at = CURRENT_TIMESTAMP
+                 WHERE purpose = ?
+                   AND token_hash = ?
+                   AND consumed_at IS NULL
+                   AND expires_at > CURRENT_TIMESTAMP
+                RETURNING user_id
+                """, rs -> rs.next() ? Optional.of(rs.getInt("user_id")) : Optional.empty(), purpose, tokenHash);
     }
 
     public record RefreshToken(String jti, int userId, LocalDateTime expiresAt, LocalDateTime revokedAt) { }

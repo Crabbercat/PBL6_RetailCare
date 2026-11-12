@@ -1,4 +1,6 @@
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS warehouse_id INT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(100);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_order_idempotency ON orders (idempotency_key);
 
 CREATE TABLE IF NOT EXISTS order_status_history (
     history_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -18,7 +20,9 @@ CREATE TABLE IF NOT EXISTS payment_cases (
     amount NUMERIC(12,2),
     reason VARCHAR(500),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    approved_at TIMESTAMP
+    approved_at TIMESTAMP,
+    decision_reason VARCHAR(500),
+    restocked_at TIMESTAMP
 );
 
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider VARCHAR(50) DEFAULT 'MOCK';

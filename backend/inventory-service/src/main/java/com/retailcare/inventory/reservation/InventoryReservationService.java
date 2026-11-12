@@ -22,21 +22,24 @@ public class InventoryReservationService {
 
     @Transactional
     public ReservationResponse reserve(ReservationRequest request) {
+        validate(request);
         expireReservations();
-        var existing = findExisting(request);
-        if (existing != null) {
-            if (existing.quantity().equals(request.quantity()) && "RESERVED".equals(existing.status())) {
-                return existing;
-            }
-            throw conflict("An active reservation already exists for this order item");
-        }
         Map<String, Object> row;
         try {
             row = jdbcTemplate.queryForMap(
-                    "SELECT inventory_id, quantity FROM inventory WHERE warehouse_id = ? AND variant_id = ? FOR UPDATE",
+                    // Serialize reservations for the same stock row before checking existing reservations.
+                    "SELECT inventory_id, quantity FROM inventory WHERE warehouse_id = ? AND variant_id = ? " +
+                            "ORDER BY inventory_id LIMIT 1 FOR UPDATE",
                     request.warehouseId(), request.variantId());
         } catch (EmptyResultDataAccessException exception) {
             throw conflict("Inventory item does not exist");
+        }
+        var existing = findExisting(request);
+        if (existing != null) {
+            if (existing.quantity().equals(request.quantity())) {
+                return existing;
+            }
+            throw conflict("An active reservation already exists for this order item");
         }
         int available = ((Number) row.get("quantity")).intValue()
                 - activeQuantity(request.warehouseId(), request.variantId());
@@ -44,11 +47,15 @@ public class InventoryReservationService {
             throw conflict("Insufficient available inventory");
         }
         var expiresAt = LocalDateTime.now().plusMinutes(RESERVATION_MINUTES);
-        Integer id = jdbcTemplate.queryForObject(
+        jdbcTemplate.update(
                 "INSERT INTO inventory_reservations (order_id, warehouse_id, variant_id, quantity, status, expires_at, created_at) " +
-                        "VALUES (?, ?, ?, ?, 'RESERVED', ?, CURRENT_TIMESTAMP) RETURNING reservation_id",
-                Integer.class, request.orderId(), request.warehouseId(), request.variantId(),
+                        "VALUES (?, ?, ?, ?, 'RESERVED', ?, CURRENT_TIMESTAMP)",
+                request.orderId(), request.warehouseId(), request.variantId(),
                 request.quantity(), Timestamp.valueOf(expiresAt));
+        Integer id = jdbcTemplate.queryForObject(
+                "SELECT reservation_id FROM inventory_reservations WHERE order_id = ? AND warehouse_id = ? " +
+                        "AND variant_id = ? AND status = 'RESERVED' ORDER BY reservation_id DESC LIMIT 1",
+                Integer.class, request.orderId(), request.warehouseId(), request.variantId());
         return new ReservationResponse(id, request.orderId(), request.warehouseId(), request.variantId(),
                 request.quantity(), "RESERVED", expiresAt);
     }
@@ -66,8 +73,12 @@ public class InventoryReservationService {
         expireReservations();
         var reservations = jdbcTemplate.queryForList(
                 "SELECT reservation_id, warehouse_id, variant_id, quantity FROM inventory_reservations " +
-                        "WHERE order_id = ? AND status = 'RESERVED' FOR UPDATE", orderId);
+                        "WHERE order_id = ? AND status = 'RESERVED' " +
+                        "ORDER BY warehouse_id, variant_id, reservation_id FOR UPDATE", orderId);
         if (reservations.isEmpty()) {
+            if (hasReservationWithStatus(orderId, "COMMITTED")) {
+                return;
+            }
             throw conflict("No active inventory reservation exists for this order");
         }
         for (var reservation : reservations) {
@@ -122,6 +133,22 @@ public class InventoryReservationService {
         jdbcTemplate.update(
                 "UPDATE inventory_reservations SET status = 'EXPIRED', released_at = CURRENT_TIMESTAMP " +
                         "WHERE status = 'RESERVED' AND expires_at <= CURRENT_TIMESTAMP");
+    }
+
+    private boolean hasReservationWithStatus(Integer orderId, String status) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM inventory_reservations WHERE order_id = ? AND status = ?)",
+                Boolean.class, orderId, status));
+    }
+
+    private void validate(ReservationRequest request) {
+        if (request == null || request.orderId() == null || request.orderId() < 1
+                || request.warehouseId() == null || request.warehouseId() < 1
+                || request.variantId() == null || request.variantId() < 1
+                || request.quantity() == null || request.quantity() < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "orderId, warehouseId, variantId and quantity must be positive");
+        }
     }
 
     private ResponseStatusException conflict(String message) {

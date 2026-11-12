@@ -70,7 +70,7 @@ export default function Admin() {
 	}, [loadAll]);
 
 	const entity = getAdminEntity(selectedCollection);
-	const statusOnlyCollections = ['orders', 'payments', 'product_units'];
+	const statusOnlyCollections = ['orders', 'payments', 'payment_cases', 'product_units'];
 	const createFields = entity.collection === 'payments'
 		? entity.fields
 		: entity.fields.filter((field) => field.name !== 'status');

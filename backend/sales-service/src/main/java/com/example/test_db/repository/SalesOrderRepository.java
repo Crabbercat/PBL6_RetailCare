@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 import com.example.test_db.entity.SalesOrder;
 
 public interface SalesOrderRepository extends JpaRepository<SalesOrder, Integer> {
+	java.util.Optional<SalesOrder> findByIdempotencyKey(String idempotencyKey);
+
 	@Query("""
 			select salesOrder from SalesOrder salesOrder
 			where (:customerId is null or salesOrder.customer.customerId = :customerId)

@@ -2,6 +2,7 @@ package com.retailcare.gateway;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -10,13 +11,25 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Set;
 
 @RestController
 public class ServiceProxyController {
+    private static final Logger log = LoggerFactory.getLogger(ServiceProxyController.class);
     private static final Set<String> HOP_BY_HOP_HEADERS = Set.of(
-            "connection", "host", "content-length", "transfer-encoding"
+            "connection", "host", "content-length", "transfer-encoding",
+            "x-retailcare-user-id", "x-retailcare-role-id"
+    );
+    private static final Set<String> CORS_HEADERS = Set.of(
+            "access-control-allow-origin", "access-control-allow-credentials",
+            "access-control-allow-methods", "access-control-allow-headers",
+            "access-control-expose-headers", "access-control-max-age"
     );
 
     private final RestClient client;
@@ -26,14 +39,30 @@ public class ServiceProxyController {
     private final String identityUrl;
     private final String repairUrl;
 
+    @Autowired
     public ServiceProxyController(
             RestClient.Builder builder,
             @Value("${services.catalog-url:http://localhost:8082}") String catalogUrl,
             @Value("${services.inventory-url:http://localhost:8082}") String inventoryUrl,
             @Value("${services.sales-url:http://localhost:8084}") String salesUrl,
             @Value("${services.identity-url:http://localhost:8081}") String identityUrl,
-            @Value("${services.repair-url:http://localhost:8085}") String repairUrl) {
-        this.client = builder.build();
+            @Value("${services.repair-url:http://localhost:8085}") String repairUrl,
+            @Value("${gateway.connect-timeout-ms:2000}") long connectTimeoutMs,
+            @Value("${gateway.read-timeout-ms:10000}") long readTimeoutMs) {
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofMillis(connectTimeoutMs)).build());
+        requestFactory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
+        this.client = builder.requestFactory(requestFactory).build();
+        this.catalogUrl = catalogUrl;
+        this.inventoryUrl = inventoryUrl;
+        this.salesUrl = salesUrl;
+        this.identityUrl = identityUrl;
+        this.repairUrl = repairUrl;
+    }
+
+    ServiceProxyController(RestClient client, String catalogUrl, String inventoryUrl, String salesUrl,
+                           String identityUrl, String repairUrl) {
+        this.client = client;
         this.catalogUrl = catalogUrl;
         this.inventoryUrl = inventoryUrl;
         this.salesUrl = salesUrl;
@@ -52,9 +81,12 @@ public class ServiceProxyController {
             case "catalog" -> "/api" + requestPath;
             case "sales" -> "/api" + requestPath;
             case "identity" -> requestPath.startsWith("/auth/") ? requestPath : "/api" + requestPath;
-            case "inventory" -> requestPath.isBlank() ? "/api/inventory" : "/api/inventory" + requestPath;
+            case "inventory" -> requestPath.startsWith("/reservations")
+                    ? "/api/inventory" + requestPath
+                    : "/api/v1/inventory" + requestPath;
             case "repair" -> requestPath;
-            default -> throw new IllegalArgumentException("Unknown gateway service: " + service);
+            default -> throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.NOT_FOUND, "Unknown gateway service");
         };
         String baseUrl = switch (service) {
             case "catalog" -> catalogUrl;
@@ -62,7 +94,8 @@ public class ServiceProxyController {
             case "sales" -> salesUrl;
             case "identity" -> identityUrl;
             case "repair" -> repairUrl;
-            default -> throw new IllegalArgumentException("Unknown gateway service: " + service);
+            default -> throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.NOT_FOUND, "Unknown gateway service");
         };
 
         String query = request.getQueryString();
@@ -74,14 +107,30 @@ public class ServiceProxyController {
                 spec.header(name, java.util.Collections.list(request.getHeaders(name)).toArray(String[]::new));
             }
         });
+        // These headers are created only after GatewayAuthInterceptor verifies the
+        // bearer token. Strip client-supplied copies above to prevent identity spoofing.
+        Object userId = request.getAttribute("retailcare.userId");
+        Object roleId = request.getAttribute("retailcare.roleId");
+        if (userId != null) spec.header("X-RetailCare-User-Id", String.valueOf(userId));
+        if (roleId != null) spec.header("X-RetailCare-Role-Id", String.valueOf(roleId));
+        Object requestId = request.getAttribute(CorrelationIdFilter.REQUEST_ID_ATTRIBUTE);
+        if (requestId != null) spec.header("X-Request-ID", String.valueOf(requestId));
         if (body != null && body.length > 0) spec.body(body);
+        long startedAt = System.nanoTime();
         return spec.exchange((ignoredRequest, response) -> {
             HttpHeaders headers = new HttpHeaders();
             response.getHeaders().forEach((name, values) -> {
-                if (!HOP_BY_HOP_HEADERS.contains(name.toLowerCase())) headers.put(name, values);
+                String lowerName = name.toLowerCase();
+                if (!HOP_BY_HOP_HEADERS.contains(lowerName) && !CORS_HEADERS.contains(lowerName)) {
+                    headers.put(name, values);
+                }
             });
             if (!headers.containsKey(HttpHeaders.CONTENT_TYPE)) headers.setContentType(MediaType.APPLICATION_JSON);
-            return new ResponseEntity<>(response.getBody().readAllBytes(), headers, response.getStatusCode());
+            log.info("gateway_proxy service={} method={} path={} status={} duration_ms={}", service,
+                    request.getMethod(), requestPath, response.getStatusCode().value(),
+                    (System.nanoTime() - startedAt) / 1_000_000);
+            byte[] responseBody = response.getBody() == null ? new byte[0] : response.getBody().readAllBytes();
+            return new ResponseEntity<>(responseBody, headers, response.getStatusCode());
         });
     }
 }

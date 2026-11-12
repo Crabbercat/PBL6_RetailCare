@@ -60,6 +60,7 @@
 
 .actions { justify-self: end; display: flex; gap: 4px; }
 .actions > a[aria-label="Search products"] { display: none; }
+.menu-toggle { display: none; }
 
 .icon-btn {
     position: relative;
@@ -142,4 +143,16 @@
     .nav::-webkit-scrollbar { display: none; }
     .nav__link { white-space: nowrap; }
     .nav__link.is-active::after { bottom: 0; }
+}
+
+@media (max-width: 700px) {
+    .header__inner { min-height: 60px; padding: 6px 14px; }
+    .brand { font-size: 1rem; }
+    .actions { gap: 0; }
+    .actions .sign-in-btn { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 10px; }
+    .menu-toggle { display: inline-grid; }
+    .nav { display: none; position: absolute; left: 0; right: 0; top: 100%; padding: 8px 14px 12px; border-bottom: 1px solid var(--color-border); background: var(--color-surface); box-shadow: 0 10px 24px rgb(15 23 42 / 10%); }
+    .nav.is-open { display: grid; gap: 4px; }
+    .nav__link { padding: 12px; }
+    .nav__link.is-active::after { display: none; }
 }

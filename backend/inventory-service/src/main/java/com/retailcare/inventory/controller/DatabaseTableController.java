@@ -27,6 +27,7 @@ import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @RestController
@@ -37,6 +38,15 @@ public class DatabaseTableController {
             "categories", "products", "product_variants", "product_prices",
             "warehouses", "inventory", "inventory_transactions",
             "suppliers", "purchase_orders", "purchase_order_items"
+    );
+    private static final Map<String, Set<String>> WRITABLE_COLUMNS = Map.of(
+            "categories", Set.of("parent_id", "name", "description"),
+            "products", Set.of("category_id", "name", "brand", "description", "status"),
+            "product_variants", Set.of("product_id", "sku", "name", "specifications", "status", "image_url"),
+            "product_prices", Set.of("variant_id", "price", "start_at", "end_at"),
+            "warehouses", Set.of("name", "address", "status"),
+            "suppliers", Set.of("name", "phone", "email", "address", "status"),
+            "purchase_order_items", Set.of("purchase_order_id", "variant_id", "quantity", "unit_price")
     );
 
     private final JdbcTemplate jdbcTemplate;
@@ -206,6 +216,53 @@ public class DatabaseTableController {
                         : "Không cần gửi khóa chính; database sẽ tự sinh giá trị.";
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
             }
+            if (!WRITABLE_COLUMNS.getOrDefault(metadata.tableName(), Set.of()).contains(column)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Trường không được phép ghi cho " + metadata.tableName() + ": " + column);
+            }
+        }
+        validateBusinessValues(metadata.tableName(), values);
+    }
+
+    private void validateBusinessValues(String table, Map<String, Object> values) {
+        for (String column : List.of("quantity")) {
+            if (values.containsKey(column) && positiveInteger(values.get(column)) == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "quantity phải là số nguyên dương.");
+            }
+        }
+        if (values.containsKey("price") && nonNegativeDecimal(values.get("price")) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "price phải là số không âm.");
+        }
+        if (values.containsKey("unit_price") && nonNegativeDecimal(values.get("unit_price")) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unit_price phải là số không âm.");
+        }
+        if (table.equals("product_variants") && values.containsKey("sku")
+                && (values.get("sku") == null || String.valueOf(values.get("sku")).isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sku không được để trống.");
+        }
+        if ((table.equals("products") || table.equals("categories") || table.equals("warehouses")
+                || table.equals("suppliers")) && values.containsKey("name")
+                && (values.get("name") == null || String.valueOf(values.get("name")).isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "name không được để trống.");
+        }
+    }
+
+    private Integer positiveInteger(Object value) {
+        try {
+            int parsed = value instanceof Number number ? number.intValue() : Integer.parseInt(String.valueOf(value));
+            return parsed > 0 ? parsed : null;
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private BigDecimal nonNegativeDecimal(Object value) {
+        try {
+            BigDecimal parsed = value instanceof BigDecimal decimal
+                    ? decimal : new BigDecimal(String.valueOf(value));
+            return parsed.signum() >= 0 ? parsed : null;
+        } catch (RuntimeException exception) {
+            return null;
         }
     }
 

@@ -13,5 +13,12 @@ services:
   repair-url: ${REPAIR_SERVICE_URL:http://localhost:8085}
 
 security:
-  required: ${GATEWAY_AUTH_REQUIRED:false}
+  required: ${GATEWAY_AUTH_REQUIRED:true}
   jwt-secret: ${JWT_SECRET:retailcare-local-secret-change-me}
+
+gateway:
+  connect-timeout-ms: ${GATEWAY_CONNECT_TIMEOUT_MS:2000}
+  read-timeout-ms: ${GATEWAY_READ_TIMEOUT_MS:10000}
+
+cors:
+  allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*}

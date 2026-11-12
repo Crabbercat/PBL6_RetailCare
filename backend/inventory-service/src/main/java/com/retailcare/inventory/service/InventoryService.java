@@ -85,12 +85,16 @@ public class InventoryService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "warehouse_id, variant_id và quantity là bắt buộc.");
         }
+        if (inventoryRepository.findFirstByWarehouseIdAndVariantIdOrderByInventoryId(warehouseId, variantId).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "An inventory row already exists for this warehouse and variant.");
+        }
         return toMap(inventoryRepository.save(new InventoryEntity(warehouseId, variantId, quantity)));
     }
 
     @Transactional
     public Map<String, Object> updateInventory(Integer inventoryId, Map<String, Object> values) {
-        InventoryEntity entity = inventoryRepository.findById(inventoryId)
+        InventoryEntity entity = inventoryRepository.findByIdForUpdate(inventoryId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Không tìm thấy inventory."));
         if (values.containsKey("warehouse_id")) {

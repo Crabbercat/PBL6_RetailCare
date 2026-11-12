@@ -658,3 +658,7 @@ components:
         message:
           type: string
           minLength: 1
+        eventKey:
+          type: string
+          maxLength: 200
+          description: Optional idempotency key supplied by a business event producer.

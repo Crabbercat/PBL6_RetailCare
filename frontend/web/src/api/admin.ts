@@ -53,10 +53,11 @@ function mapRecord(record: ApiRecord, fields: string[]): AdminRecord {
 }
 
 const endpointByCollection: Record<Exclude<AdminCollection, 'customers' | 'orders'>, string> = {
-	payments: '/payments', product_units: '/product-units', warranties: '/warranties',
+	payments: '/payments', payment_cases: '/payment-cases', product_units: '/product-units', warranties: '/warranties',
 };
 const recordFields: Record<Exclude<AdminCollection, 'customers' | 'orders'>, string[]> = {
 	payments: ['payment_id', 'order_id', 'amount', 'method', 'status', 'paid_at'],
+	payment_cases: ['case_id', 'order_id', 'payment_id', 'type', 'status', 'amount', 'reason', 'decision_reason', 'restocked_at', 'created_at', 'approved_at'],
 	product_units: ['unit_id', 'order_item_id', 'customer_id', 'serial_number', 'sold_at', 'status'],
 	warranties: ['warranty_id', 'unit_id', 'type', 'start_date', 'end_date', 'status'],
 };
@@ -124,6 +125,9 @@ export function updateAdminRecord(collection: AdminCollection, id: string, recor
 
 	const endpoint = endpointByCollection[collection];
 	const payload = Object.fromEntries(Object.entries(record).map(([key, value]) => [key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), value]));
+	if (collection === 'payment_cases') {
+		return request<ApiRecord>(`${endpoint}/${encodeURIComponent(id)}/approval`, { method: 'PATCH', body: JSON.stringify({ approved: payload.status === 'APPROVED', decisionReason: payload.decisionReason ?? null }) }).then((updated) => mapRecord(updated, recordFields[collection]));
+	}
 	if (collection === 'payments' || collection === 'product_units') {
 		return request<ApiRecord>(`${endpoint}/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status: payload.status }) }).then((updated) => mapRecord(updated, recordFields[collection]));
 	}

@@ -11,8 +11,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
-@RestController
-@RequestMapping("/api")
+@RestController("procurementWorkflowController")
+@RequestMapping("/api/procurement")
 public class ProcurementController {
     private final ProcurementService service;
     public ProcurementController(ProcurementService service) { this.service = service; }

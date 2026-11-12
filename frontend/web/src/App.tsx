@@ -2,7 +2,7 @@ import { lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import AuthLayout from './layouts/AuthLayout';
-import { AdminRoute } from './auth/ProtectedRoute';
+import ProtectedRoute, { AdminRoute } from './auth/ProtectedRoute';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 
@@ -37,12 +37,12 @@ export default function App() {
 			<Route element={<MainLayout />}>
 				<Route path="products/:id" element={<ProductDetail />} />
 				<Route path="cart" element={<Cart />} />
-				<Route path="checkout" element={<Checkout />} />
-				<Route path="profile" element={<Profile />} />
-				<Route path="notifications" element={<Notifications />} />
-				<Route path="assets" element={<Assets />} />
-				<Route path="orders/:orderId" element={<OrderDetail />} />
-				<Route path="repair" element={<Repair />} />
+				<Route path="checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
+				<Route path="profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+				<Route path="notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+				<Route path="assets" element={<ProtectedRoute><Assets /></ProtectedRoute>} />
+				<Route path="orders/:orderId" element={<ProtectedRoute><OrderDetail /></ProtectedRoute>} />
+				<Route path="repair" element={<ProtectedRoute><Repair /></ProtectedRoute>} />
 				<Route index element={<Home />} />
 				<Route path="shop" element={<Shop />} />
 				<Route path="categories" element={<Categories />} />

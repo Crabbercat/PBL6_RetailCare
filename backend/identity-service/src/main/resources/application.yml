@@ -23,3 +23,6 @@ security:
   access-token-minutes: ${ACCESS_TOKEN_MINUTES:15}
   refresh-token-days: ${REFRESH_TOKEN_DAYS:7}
   expose-dev-tokens: ${AUTH_EXPOSE_DEV_TOKENS:false}
+
+notifications:
+  internal-token: ${NOTIFICATION_INTERNAL_TOKEN:}

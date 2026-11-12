@@ -13,14 +13,17 @@ import java.util.Map;
 public class RepairNotificationPublisher {
     private final RestClient client;
     private final boolean enabled;
+    private final String token;
 
     public RepairNotificationPublisher(RestClient.Builder builder,
                                        @Value("${repair.notifications.url:}") String identityUrl,
-                                       @Value("${repair.notifications.enabled:false}") boolean enabled) {
+                                       @Value("${repair.notifications.enabled:false}") boolean enabled,
+                                       @Value("${repair.notifications.token:}") String token) {
         this.client = identityUrl == null || identityUrl.isBlank()
                 ? builder.build()
                 : builder.baseUrl(identityUrl.replaceAll("/+$", "")).build();
         this.enabled = enabled && identityUrl != null && !identityUrl.isBlank();
+        this.token = token;
     }
 
     public void publish(Long userId, Long repairId, String status) {
@@ -28,10 +31,12 @@ public class RepairNotificationPublisher {
         try {
             client.post().uri("/api/v1/users/{userId}/notifications", userId)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("message", "Repair #" + repairId + " chuyển sang trạng thái " + status))
+                    .header("X-Internal-Notification-Token", token)
+                    .body(Map.of(
+                            "message", "Repair #" + repairId + " status " + status,
+                            "eventKey", "repair:" + repairId + ":" + status))
                     .retrieve().toBodilessEntity();
         } catch (RuntimeException exception) {
-            // Notification delivery must not roll back a successful repair transition.
             log.warn("Could not publish repair notification repair_id={} user_id={}", repairId, userId, exception);
         }
     }

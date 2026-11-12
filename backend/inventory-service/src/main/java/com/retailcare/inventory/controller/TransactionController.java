@@ -35,40 +35,14 @@ public class TransactionController {
     public Map<String, Object> updateTransaction(
             @PathVariable Integer transactionId,
             @RequestBody Map<String, Object> values) {
-        InventoryTransactionEntity transaction = findTransaction(transactionId);
-        if (values.containsKey("warehouse_id")) {
-            transaction.setWarehouseId(integerValue(values, "warehouse_id"));
-        }
-        if (values.containsKey("variant_id")) {
-            transaction.setVariantId(integerValue(values, "variant_id"));
-        }
-        if (values.containsKey("quantity")) {
-            Integer quantity = integerValue(values, "quantity");
-            if (quantity == null || quantity <= 0) {
-                throw invalidRequest();
-            }
-            transaction.setQuantity(quantity);
-        }
-        if (values.containsKey("type")) {
-            String type = String.valueOf(values.get("type"));
-            if (!type.equals("IN") && !type.equals("OUT")) {
-                throw invalidRequest();
-            }
-            transaction.setType(type);
-        }
-        if (values.containsKey("created_by")) {
-            transaction.setCreatedBy(integerValue(values, "created_by"));
-        }
-        return toResponse(transactionRepository.save(transaction));
+        throw new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED,
+                "Stock transactions are immutable; create a compensating transaction instead.");
     }
 
     @DeleteMapping("/{transactionId}")
     public ResponseEntity<Void> deleteTransaction(@PathVariable Integer transactionId) {
-        if (!transactionRepository.existsById(transactionId)) {
-            throw notFound();
-        }
-        transactionRepository.deleteById(transactionId);
-        return ResponseEntity.noContent().build();
+        throw new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED,
+                "Stock transactions cannot be deleted.");
     }
 
     private InventoryTransactionEntity findTransaction(Integer transactionId) {

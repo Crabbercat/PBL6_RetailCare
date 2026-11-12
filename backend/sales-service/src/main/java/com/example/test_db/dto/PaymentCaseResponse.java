@@ -12,5 +12,7 @@ public record PaymentCaseResponse(
 		BigDecimal amount,
 		String reason,
 		LocalDateTime createdAt,
-		LocalDateTime approvedAt) {
+		LocalDateTime approvedAt,
+		String decisionReason,
+		LocalDateTime restockedAt) {
 }

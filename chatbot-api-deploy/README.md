@@ -1,0 +1,50 @@
+# chatbot-api-deploy
+
+Nguồn GPU cho model chat của Repair Assistant theo **phương án thay thế: chỉ Modal** (`docs/chatbot/detailed-spec.md` mục 9.4.2). `podctl` chưa xong. **Hiện Modal cũng chưa dùng**: model chạy bằng Ollama local (xem `backend/assistant-gateway/README.md`); khi deploy Modal xong chỉ cần đổi `LLM_BASE_URL`, `LLM_API_KEY` của Gateway.
+
+Ứng dụng Modal chạy Ollama trên GPU T4, model được tải sẵn vào image. Trước Ollama là một proxy nhỏ (`proxy.py`):
+
+- chỉ nhận `Authorization: Bearer <LLM_API_KEY>`, khoá lưu trong secret của Modal;
+- chỉ mở các endpoint Gateway cần: `POST /api/chat`, `GET /api/tags`, `GET /api/version`, `POST /api/show`, `POST /api/embed`. Lộ khoá cũng không pull/xoá model được;
+- không chuyển khoá xuống Ollama.
+
+Container tự tắt sau 10 phút nhàn rỗi (`SCALEDOWN_WINDOW`), tối đa 1 container (`max_containers=1`) để giới hạn chi phí.
+
+## Triển khai
+
+```bash
+cd chatbot-api-deploy
+uv sync
+
+# 1. Tạo khoá và lưu vào secret của Modal (chỉ làm một lần)
+LLM_API_KEY=$(openssl rand -hex 32)
+uv run modal secret create repair-assistant-llm-key LLM_API_KEY="$LLM_API_KEY"
+echo "$LLM_API_KEY"   # chép vào LLM_API_KEY của Assistant Gateway
+
+# 2. Deploy (lần đầu build image và tải model, mất vài phút)
+uv run modal deploy src/chatbot_api_deploy/modal_app.py
+```
+
+URL in ra sau khi deploy (dạng `https://<workspace>--repair-assistant-llm-ollamaserver-web.modal.run`) là `LLM_BASE_URL` của Gateway.
+
+Đổi model hoặc GPU khi deploy: `CHAT_MODEL=qwen2.5:7b MODAL_GPU=L4 uv run modal deploy ...`. Mặc định `qwen3:8b` trên `T4` (mục 9.1); cần benchmark tool calling tiếng Việt trước khi chốt.
+
+## Kiểm tra
+
+```bash
+curl -H "Authorization: Bearer $LLM_API_KEY" "$LLM_BASE_URL/api/tags"   # 200, danh sách model
+curl "$LLM_BASE_URL/api/tags"                                            # 401
+```
+
+Request đầu sau khi nhàn rỗi phải chờ khởi động nguội (container + nạp model lên GPU). Gateway gọi `GET /api/tags` khi người dùng mở khung chat để làm ấm trước.
+
+## Test
+
+```bash
+uv run pytest
+```
+
+## Cần kiểm tra trước khi dùng thật (mục 9.4.2)
+
+- Tín dụng miễn phí hằng tháng và giá GPU hiện hành của Modal; đặt giới hạn chi tiêu trong workspace.
+- Thời gian khởi động nguội thực tế với model đã chọn, để chỉnh `FIRST_BYTE_TIMEOUT_MS` của Gateway.

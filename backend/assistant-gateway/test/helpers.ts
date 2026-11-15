@@ -1,0 +1,72 @@
+import { createHmac } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
+import { loadKnowledgeBase } from '../src/kb.js';
+import { PromptBuilder } from '../src/prompt.js';
+import { InteractionStore } from '../src/store.js';
+
+export const SECRET = 'test-secret';
+
+export function signToken(claims: Record<string, unknown>, secret = SECRET, alg = 'HS256'): string {
+  const enc = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const head = enc({ alg, typ: 'JWT' });
+  const body = enc(claims);
+  const sig = createHmac('sha256', secret).update(`${head}.${body}`).digest('base64url');
+  return `${head}.${body}.${sig}`;
+}
+
+export function accessToken(userId: number, roleId: number, expInSeconds = 600): string {
+  return signToken({ sub: String(userId), role_id: roleId, type: 'access', exp: Math.floor(Date.now() / 1000) + expInSeconds });
+}
+
+export function ndjson(lines: unknown[]): string {
+  return lines.map((line) => `${JSON.stringify(line)}\n`).join('');
+}
+
+export interface FakeLlmCall {
+  url: string;
+  headers: Record<string, string>;
+  body: Record<string, unknown>;
+  signal?: AbortSignal | null;
+}
+
+/** fetch stub standing in for Modal/Ollama. */
+export function fakeLlm(respond: (call: FakeLlmCall) => Response | Promise<Response>) {
+  const calls: FakeLlmCall[] = [];
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const headers = Object.fromEntries(new Headers(init?.headers).entries());
+    const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
+    const call = { url, headers, body, signal: init?.signal };
+    calls.push(call);
+    return respond(call);
+  }) as typeof fetch;
+  return { calls, fetchImpl };
+}
+
+export function okStream(text = 'Xin chào') {
+  return new Response(ndjson([
+    { message: { role: 'assistant', content: text }, done: false },
+    { message: { role: 'assistant', content: '' }, done: true, prompt_eval_count: 10, eval_count: 3 },
+  ]), { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+}
+
+export function buildApp(env: Record<string, string> = {}, fetchImpl?: typeof fetch) {
+  const dataDir = mkdtempSync(join(tmpdir(), 'assistant-gw-'));
+  const config = loadConfig({
+    JWT_SECRET: SECRET,
+    LOG_HASH_SECRET: 'hash-secret',
+    LLM_BASE_URL: 'https://modal.example',
+    LLM_API_KEY: 'llm-key',
+    DATA_DIR: dataDir,
+    KB_DIR: join(import.meta.dirname, '..', 'kb'),
+    PROMPTS_DIR: join(import.meta.dirname, '..', 'prompts'),
+    ...env,
+  });
+  const prompts = new PromptBuilder(config.promptsDir, config.promptVersion, loadKnowledgeBase(config.kbDir));
+  const store = new InteractionStore(config.dataDir, config.logHashSecret, config.retentionDays);
+  return { app: createApp({ config, prompts, store, fetchImpl }), store, config, dataDir };
+}

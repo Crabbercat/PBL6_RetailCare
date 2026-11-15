@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { AuthExpiredError, executeTool } from './executor';
+import { fakeHost, json } from './testing';
+import { TOOLS_BY_NAME } from './tools';
+
+const ctx = { role: 'TECHNICIAN' as const, userId: 7, customerId: null };
+const record = { repair_id: 9001, item_id: 1, technician_id: 7, status: 'DIAGNOSING', diagnosis: null, type: null, cost: null, repair_result: null, completed_at: null };
+const diagnosis = TOOLS_BY_NAME.get('record_diagnosis')!;
+const getRecord = TOOLS_BY_NAME.get('get_repair_record')!;
+const args = { repair_id: 9001, diagnosis: 'Hỏng IC nguồn', type: 'REPAIR', cost: 1500000 };
+
+describe('executeTool', () => {
+  it('calls the Repair API through the API Gateway with an Idempotency-Key and session identity', async () => {
+    const { host, calls } = fakeHost(() => json({ ...record, status: 'WAITING_FOR_CUSTOMER_APPROVAL', cost: 1500000 }));
+    const outcome = await executeTool(host, diagnosis, args, ctx, { idempotencyKey: 'key-1' });
+    expect(outcome.ok).toBe(true);
+    expect(calls[0]).toMatchObject({
+      url: 'http://api/api/v1/repair/repair-records/9001/diagnosis',
+      method: 'PUT',
+      body: { ...args, updated_by: 7 },
+    });
+    expect(calls[0].headers['idempotency-key']).toBe('key-1');
+    expect(outcome.content).toContain('<tool_data>');
+    expect(outcome.content).toContain('Chờ khách hàng xác nhận');
+  });
+
+  it('refuses to run a write tool without an Idempotency-Key', async () => {
+    const { host } = fakeHost(() => json(record));
+    await expect(executeTool(host, diagnosis, args, ctx)).rejects.toThrow('Idempotency-Key');
+  });
+
+  it('retries a write once on 5xx with the same key', async () => {
+    let attempt = 0;
+    const { host, calls } = fakeHost(() => (++attempt === 1 ? json({ code: 'INTERNAL_ERROR' }, 500) : json(record)));
+    const outcome = await executeTool(host, diagnosis, args, ctx, { idempotencyKey: 'key-1' });
+    expect(outcome.ok).toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(calls.map((call) => call.headers['idempotency-key'])).toEqual(['key-1', 'key-1']);
+  });
+
+  it('gives up after one retry on network errors', async () => {
+    const { host, calls } = fakeHost(() => { throw new TypeError('offline'); });
+    const outcome = await executeTool(host, getRecord, { repair_id: 9001 }, ctx);
+    expect(outcome).toMatchObject({ ok: false, status: 0 });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('does not retry 4xx', async () => {
+    const { host, calls } = fakeHost(() => json({ code: 'NOT_FOUND', message: 'Không tìm thấy phiếu sửa chữa' }, 404));
+    const outcome = await executeTool(host, getRecord, { repair_id: 1 }, ctx);
+    expect(calls).toHaveLength(1);
+    expect(outcome.content).toContain('404');
+  });
+
+  it('throws AuthExpiredError on 401', async () => {
+    const { host } = fakeHost(() => json({ code: 'INVALID_TOKEN' }, 401));
+    await expect(executeTool(host, getRecord, { repair_id: 9001 }, ctx)).rejects.toBeInstanceOf(AuthExpiredError);
+  });
+
+  it('explains 403 without suggesting a workaround', async () => {
+    const { host } = fakeHost(() => json({ code: 'FORBIDDEN', message: 'Không phải kỹ thuật viên được giao phiếu sửa chữa này' }, 403));
+    const outcome = await executeTool(host, diagnosis, args, ctx, { idempotencyKey: 'k' });
+    expect(outcome.content).toContain('403');
+    expect(outcome.content).toContain('Không thử lại');
+  });
+
+  it('reads the record again on 409 and lists the valid next steps', async () => {
+    const { host, calls } = fakeHost((call) => (call.method === 'PUT'
+      ? json({ code: 'INVALID_TRANSITION', message: 'Không thể chuyển' }, 409)
+      : json({ ...record, status: 'RECEIVED' })));
+    const outcome = await executeTool(host, diagnosis, args, ctx, { idempotencyKey: 'k' });
+    expect(calls.map((call) => call.method)).toEqual(['PUT', 'GET']);
+    expect(outcome.content).toContain('Đã tiếp nhận');
+    expect(outcome.content).toContain('Đang chẩn đoán');
+  });
+
+  it('names the invalid fields on 422', async () => {
+    const { host } = fakeHost(() => json({ code: 'VALIDATION_ERROR', message: 'cost < 0', details: ['cost'] }, 422));
+    const outcome = await executeTool(host, diagnosis, args, ctx, { idempotencyKey: 'k' });
+    expect(outcome.content).toContain('cost');
+  });
+});

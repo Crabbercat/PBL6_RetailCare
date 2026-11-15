@@ -77,6 +77,17 @@ Model 4B đủ cho MVP và Goal-R; với Goal (tool ghi) cần model lớn hơn 
 | Hỏi các trạng thái của phiếu | Đúng đủ 8 trạng thái | 7,4 s |
 | Câu hỏi ngoài phạm vi | Từ chối bằng tiếng Việt | 5,2 s |
 
+Chạy với stack `retailcare` thật (`infrastructure/docker-compose.yml`, đăng nhập `test.staff`, `JWT_SECRET` mặc định của dev):
+
+| Tình huống | Kết quả | Thời gian |
+|---|---|---|
+| "Phiếu 7002 đang ở trạng thái nào?" (lượt đầu) | Gọi `get_repair_record`, đúng "Đang chẩn đoán" | 38 s |
+| "Yêu cầu 9001 gồm những thiết bị nào?" | Gọi `get_service_request`, trả lời đúng | 14 s |
+| Ghi chẩn đoán phiếu 7002 khi phiếu giao cho kỹ thuật viên khác | Thẻ đúng; bấm Xác nhận thì API trả `403`, trợ lý báo không phải kỹ thuật viên được giao | 15 s + 15 s |
+| Ghi chẩn đoán phiếu 7002 sau khi giao cho `test.staff` | Thẻ đúng; bấm Xác nhận thì phiếu chuyển sang `WAITING_FOR_CUSTOMER_APPROVAL`, lịch sử ghi `updated_by` là người đăng nhập | 14 s + 19 s |
+
+Lưu ý: seed của Identity chỉ có hash mật khẩu giả, tài khoản trong `TEST_ACCOUNTS.md` không có sẵn. Khi thử đã tạo bằng `POST /api/v1/identity/auth/register` rồi đổi `role_id` của `test.staff` thành 3 trong DB local.
+
 Dùng `qwen3:8b` (5,2 GB, cần khoảng 5,7 GB RAM/VRAM khi chạy) nếu muốn bật Goal. Trên máy dev nên nạp model trước (`ollama run qwen3:8b ""`) hoặc đặt `FIRST_BYTE_TIMEOUT_MS=90000`, vì `GET /api/tags` lúc mở khung chat không nạp model của Ollama local.
 
 Frontend (`frontend/assistant-web`) đọc `VITE_ASSISTANT_URL=http://localhost:8090`.

@@ -5,6 +5,7 @@ import { ROLE_BY_ROLE_ID, verifyAccessToken, type UserRole } from './auth.js';
 import { originAllowed, type FeatureLevel, type GatewayConfig, type LlmTarget } from './config.js';
 import { postChat, summarizeStream, UpstreamError, warmUp } from './llm.js';
 import { LlmHealth } from './health.js';
+import { guardStream, secretWindows } from './leakGuard.js';
 import type { PromptBuilder } from './prompt.js';
 import type { ScoredChunk } from './rag.js';
 import { RateLimiter } from './rateLimit.js';
@@ -207,7 +208,13 @@ export function createApp({ config, prompts, store, retriever, fetchImpl = fetch
       }
       const primary = attempt.target === config.llm;
       if (primary) health.markOk();
-      const [toClient, toLog] = upstream.body!.tee();
+      // Cut the reply if it starts reciting the system prompt's rules.
+      const systemPrompt = (request.messages as { content: string }[])[0].content;
+      const guarded = guardStream(upstream.body!, secretWindows(systemPrompt), () => {
+        console.warn(`[guard] ${correlationId} reply cut: it repeated the system prompt`);
+        store.logOps({ kind: 'prompt_leak_blocked', correlation_id: correlationId, role: caller.role });
+      });
+      const [toClient, toLog] = guarded.tee();
       void summarizeStream(toLog).then((summary) => {
         const latencyMs = Date.now() - started;
         store.logOps({

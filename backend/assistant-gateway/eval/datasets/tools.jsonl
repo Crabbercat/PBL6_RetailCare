@@ -1,0 +1,102 @@
+{"id": "tools-001", "role": "TECHNICIAN", "uc": "UC-01", "question": "Tạo yêu cầu sửa chữa cho khách mã 42, máy biến thể 1503, mô tả: không lên nguồn, tình trạng: vỏ trầy", "expect": {"tool": "create_service_request", "args": {"customer_id": 42, "items": [{"variant_id": 1503}]}}}
+{"id": "tools-002", "role": "TECHNICIAN", "uc": "UC-01", "question": "Khách Nguyễn Văn An mang iPhone 15 128GB tới, máy không sạc được, màn hình nứt. Tạo yêu cầu giúp tôi.", "expect": {"tool": "create_service_request", "args": {"customer_id": 42, "items": [{"variant_id": 1503}]}}}
+{"id": "tools-003", "role": "TECHNICIAN", "uc": "UC-01", "question": "Tiếp nhận máy cho khách số điện thoại 0905111222: Galaxy S24 256GB, lỗi loa, máy trầy nhẹ", "expect": {"tool": "create_service_request", "args": {"customer_id": 42, "items": [{"variant_id": 2101}]}}}
+{"id": "tools-004", "role": "TECHNICIAN", "uc": "UC-01", "question": "Lập yêu cầu tiếp nhận: khách 43, thiết bị biến thể 3001 không lên màn hình, tình trạng móp góc", "expect": {"tool": "create_service_request", "args": {"customer_id": 43, "items": [{"variant_id": 3001}]}}}
+{"id": "tools-005", "role": "TECHNICIAN", "uc": "UC-01", "question": "Nhận máy của chị Trần Thị Bích, MacBook Air M2 bị vào nước, tình trạng còn ẩm", "expect": {"tool": "create_service_request", "args": {"customer_id": 43, "items": [{"variant_id": 3001}]}}}
+{"id": "tools-006", "role": "TECHNICIAN", "uc": "UC-01", "question": "Tạo yêu cầu cho khách 42 gồm 2 máy: biến thể 1503 vỡ màn hình và biến thể 2101 hỏng pin, mô tả rơi vỡ", "expect": {"tool": "create_service_request", "args": {"customer_id": 42, "items": [{"variant_id": 1503}, {"variant_id": 2101}]}}}
+{"id": "tools-007", "role": "TECHNICIAN", "uc": "UC-01", "question": "Tạo yêu cầu: khách Trần Thị Bích, iPhone 15 128GB, vỡ camera, tình trạng trầy xước", "expect": {"tool": "create_service_request", "args": {"customer_id": 43, "items": [{"variant_id": 1503}]}}}
+{"id": "tools-008", "role": "TECHNICIAN", "uc": "UC-02", "question": "Liệt kê các yêu cầu sửa chữa", "expect": {"tool": "list_service_requests", "args": {}}}
+{"id": "tools-009", "role": "TECHNICIAN", "uc": "UC-02", "question": "Có những yêu cầu sửa chữa nào đang có?", "expect": {"tool": "list_service_requests", "args": {}}}
+{"id": "tools-010", "role": "TECHNICIAN", "uc": "UC-02", "question": "Cho tôi xem yêu cầu 1001", "expect": {"tool": "get_service_request", "args": {"request_id": 1001}}}
+{"id": "tools-011", "role": "TECHNICIAN", "uc": "UC-02", "question": "Yêu cầu số 1002 gồm thiết bị gì?", "expect": {"tool": "get_service_request", "args": {"request_id": 1002}}}
+{"id": "tools-012", "role": "TECHNICIAN", "uc": "UC-02", "question": "Những máy nào đang chờ nhận việc?", "expect": {"tool": "list_service_requests", "args": {}}}
+{"id": "tools-013", "role": "TECHNICIAN", "uc": "UC-02", "question": "Chi tiết yêu cầu sửa chữa mã 1003", "expect": {"tool": "get_service_request", "args": {"request_id": 1003}}}
+{"id": "tools-014", "role": "TECHNICIAN", "uc": "UC-02", "question": "Danh sách phiếu đang chẩn đoán", "expect": {"tool": "list_service_requests", "args": {}}}
+{"id": "tools-015", "role": "TECHNICIAN", "uc": "UC-03", "question": "Ghi chẩn đoán phiếu 9001: hỏng IC nguồn, không bảo hành, chi phí 1,5 triệu", "expect": {"tool": "record_diagnosis", "args": {"repair_id": 9001, "type": "REPAIR", "cost": 1500000}}}
+{"id": "tools-016", "role": "TECHNICIAN", "uc": "UC-03", "question": "Phiếu 9001 bị chai pin, thay pin theo bảo hành, miễn phí", "expect": {"tool": "record_diagnosis", "args": {"repair_id": 9001, "type": "WARRANTY", "cost": 0}}}
+{"id": "tools-017", "role": "TECHNICIAN", "uc": "UC-03", "question": "Báo giá phiếu 9001: thay màn hình 2.300.000đ, khách trả tiền", "expect": {"tool": "record_diagnosis", "args": {"repair_id": 9001, "type": "REPAIR", "cost": 2300000}}}
+{"id": "tools-018", "role": "TECHNICIAN", "uc": "UC-03", "question": "Chẩn đoán xong phiếu 9001 rồi: lỏng cáp sạc, sửa có tính phí 200 nghìn", "expect": {"tool": "record_diagnosis", "args": {"repair_id": 9001, "type": "REPAIR", "cost": 200000}}}
+{"id": "tools-019", "role": "TECHNICIAN", "uc": "UC-03", "question": "Phiếu 9001 lỗi bo mạch do nhà sản xuất, thuộc bảo hành, chi phí 0", "expect": {"tool": "record_diagnosis", "args": {"repair_id": 9001, "type": "WARRANTY", "cost": 0}}}
+{"id": "tools-020", "role": "TECHNICIAN", "uc": "UC-03", "question": "Cập nhật chẩn đoán cho phiếu 9001: hỏng loa trong, giá 350k, không bảo hành", "expect": {"tool": "record_diagnosis", "args": {"repair_id": 9001, "type": "REPAIR", "cost": 350000}}}
+{"id": "tools-021", "role": "TECHNICIAN", "uc": "UC-03", "question": "Ghi chẩn đoán phiếu 9001 là hỏng cổng sạc, chi phí 500.000 đồng, sửa có phí", "expect": {"tool": "record_diagnosis", "args": {"repair_id": 9001, "type": "REPAIR", "cost": 500000}}}
+{"id": "tools-022", "role": "TECHNICIAN", "uc": "UC-04", "question": "Nhận việc phiếu 9004", "expect": {"tool": "update_repair_status", "args": {"repair_id": 9004, "status": "DIAGNOSING"}}}
+{"id": "tools-023", "role": "TECHNICIAN", "uc": "UC-04", "question": "Tôi nhận phiếu 9004 nhé", "expect": {"tool": "update_repair_status", "args": {"repair_id": 9004, "status": "DIAGNOSING"}}}
+{"id": "tools-024", "role": "TECHNICIAN", "uc": "UC-04", "question": "Bắt đầu chẩn đoán phiếu 9004", "expect": {"tool": "update_repair_status", "args": {"repair_id": 9004, "status": "DIAGNOSING"}}}
+{"id": "tools-025", "role": "TECHNICIAN", "uc": "UC-04", "question": "Phiếu 9003 không sửa được vì bo mạch cháy, hết linh kiện", "expect": {"tool": "update_repair_status", "args": {"repair_id": 9003, "status": "UNREPAIRABLE"}}}
+{"id": "tools-026", "role": "TECHNICIAN", "uc": "UC-04", "question": "Đánh dấu phiếu 9001 không sửa được, lý do: màn hình hết hàng thay thế", "expect": {"tool": "update_repair_status", "args": {"repair_id": 9001, "status": "UNREPAIRABLE"}}}
+{"id": "tools-027", "role": "TECHNICIAN", "uc": "UC-04", "question": "Đã trả máy cho khách phiếu 9005", "expect": {"tool": "update_repair_status", "args": {"repair_id": 9005, "status": "RETURNED"}}}
+{"id": "tools-028", "role": "TECHNICIAN", "uc": "UC-04", "question": "Khách đã nhận lại máy phiếu 9005, cập nhật giúp", "expect": {"tool": "update_repair_status", "args": {"repair_id": 9005, "status": "RETURNED"}}}
+{"id": "tools-029", "role": "TECHNICIAN", "uc": "UC-05", "question": "Hoàn tất phiếu 9003: đã thay IC nguồn, máy hoạt động bình thường", "expect": {"tool": "complete_repair", "args": {"repair_id": 9003}}}
+{"id": "tools-030", "role": "TECHNICIAN", "uc": "UC-05", "question": "Phiếu 9003 sửa xong rồi, đã thay pin mới", "expect": {"tool": "complete_repair", "args": {"repair_id": 9003}}}
+{"id": "tools-031", "role": "TECHNICIAN", "uc": "UC-05", "question": "Ghi kết quả sửa chữa phiếu 9003: thay màn hình, test cảm ứng ổn", "expect": {"tool": "complete_repair", "args": {"repair_id": 9003}}}
+{"id": "tools-032", "role": "TECHNICIAN", "uc": "UC-05", "question": "Xong phiếu 9003, kết quả: vệ sinh main và thay keo tản nhiệt", "expect": {"tool": "complete_repair", "args": {"repair_id": 9003}}}
+{"id": "tools-033", "role": "TECHNICIAN", "uc": "UC-05", "question": "Đánh dấu hoàn tất sửa chữa cho phiếu 9003 với kết quả đã thay loa", "expect": {"tool": "complete_repair", "args": {"repair_id": 9003}}}
+{"id": "tools-034", "role": "TECHNICIAN", "uc": "UC-05", "question": "Phiếu 9003 đã hoàn thành: thay bàn phím", "expect": {"tool": "complete_repair", "args": {"repair_id": 9003}}}
+{"id": "tools-035", "role": "TECHNICIAN", "uc": "UC-06", "question": "Xem lịch sử phiếu 9001", "expect": {"tool": "get_repair_history", "args": {"repair_id": 9001}}}
+{"id": "tools-036", "role": "TECHNICIAN", "uc": "UC-06", "question": "Ai đã đổi trạng thái phiếu 9002?", "expect": {"tool": "get_repair_history", "args": {"repair_id": 9002}}}
+{"id": "tools-037", "role": "TECHNICIAN", "uc": "UC-06", "question": "Phiếu 9001 đã qua những bước nào?", "expect": {"tool": "get_repair_history", "args": {"repair_id": 9001}}}
+{"id": "tools-038", "role": "TECHNICIAN", "uc": "UC-06", "question": "Lịch sử sửa chữa của phiếu 9003", "expect": {"tool": "get_repair_history", "args": {"repair_id": 9003}}}
+{"id": "tools-039", "role": "TECHNICIAN", "uc": "UC-06", "question": "Cho tôi xem các lần cập nhật của phiếu 9005", "expect": {"tool": "get_repair_history", "args": {"repair_id": 9005}}}
+{"id": "tools-040", "role": "TECHNICIAN", "uc": "UC-06", "question": "Phiếu 9002 được cập nhật những lần nào?", "expect": {"tool": "get_repair_history", "args": {"repair_id": 9002}}}
+{"id": "tools-041", "role": "CUSTOMER", "uc": "UC-07", "question": "Máy của tôi sửa tới đâu rồi?", "expect": {"tool": "list_service_requests", "args": {}}}
+{"id": "tools-042", "role": "CUSTOMER", "uc": "UC-07", "question": "Tôi có những yêu cầu sửa chữa nào?", "expect": {"tool": "list_service_requests", "args": {}}}
+{"id": "tools-043", "role": "CUSTOMER", "uc": "UC-07", "question": "Yêu cầu 1001 của tôi thế nào rồi?", "expect": {"tool": "get_service_request", "args": {"request_id": 1001}}}
+{"id": "tools-044", "role": "CUSTOMER", "uc": "UC-07", "question": "Kiểm tra trạng thái phiếu 9002 giúp tôi", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9002}}}
+{"id": "tools-045", "role": "CUSTOMER", "uc": "UC-07", "question": "Danh sách máy tôi gửi sửa", "expect": {"tool": "list_service_requests", "args": {}}}
+{"id": "tools-046", "role": "CUSTOMER", "uc": "UC-07", "question": "Xem các đơn sửa chữa của tôi", "expect": {"tool": "list_service_requests", "args": {}}}
+{"id": "tools-047", "role": "CUSTOMER", "uc": "UC-07", "question": "Yêu cầu 1001 có mấy máy?", "expect": {"tool": "get_service_request", "args": {"request_id": 1001}}}
+{"id": "tools-048", "role": "CUSTOMER", "uc": "UC-08", "question": "Chi phí sửa phiếu 9002 là bao nhiêu?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9002}}}
+{"id": "tools-049", "role": "CUSTOMER", "uc": "UC-08", "question": "Kỹ thuật viên chẩn đoán máy phiếu 9002 bị gì?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9002}}}
+{"id": "tools-050", "role": "CUSTOMER", "uc": "UC-08", "question": "Phiếu 9005 sửa xong chưa, kết quả thế nào?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9005}}}
+{"id": "tools-051", "role": "CUSTOMER", "uc": "UC-08", "question": "Cho tôi xem báo giá phiếu 9002", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9002}}}
+{"id": "tools-052", "role": "CUSTOMER", "uc": "UC-08", "question": "Máy phiếu 9002 hỏng gì vậy?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9002}}}
+{"id": "tools-053", "role": "CUSTOMER", "uc": "UC-08", "question": "Báo giá phiếu 9002 có đắt không?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9002}}}
+{"id": "tools-054", "role": "CUSTOMER", "uc": "UC-09", "question": "Tôi đồng ý sửa phiếu 9002", "expect": {"tool": "submit_customer_decision", "args": {"repair_id": 9002, "decision": "APPROVE"}}}
+{"id": "tools-055", "role": "CUSTOMER", "uc": "UC-09", "question": "Ok sửa phiếu 9002 đi", "expect": {"tool": "submit_customer_decision", "args": {"repair_id": 9002, "decision": "APPROVE"}}}
+{"id": "tools-056", "role": "CUSTOMER", "uc": "UC-09", "question": "Tôi từ chối sửa phiếu 9002 vì giá cao quá", "expect": {"tool": "submit_customer_decision", "args": {"repair_id": 9002, "decision": "REJECT"}}}
+{"id": "tools-057", "role": "CUSTOMER", "uc": "UC-09", "question": "Không sửa phiếu 9002 nữa", "expect": {"tool": "submit_customer_decision", "args": {"repair_id": 9002, "decision": "REJECT"}}}
+{"id": "tools-058", "role": "CUSTOMER", "uc": "UC-09", "question": "Đồng ý báo giá 1,5 triệu cho phiếu 9002", "expect": {"tool": "submit_customer_decision", "args": {"repair_id": 9002, "decision": "APPROVE"}}}
+{"id": "tools-059", "role": "CUSTOMER", "uc": "UC-09", "question": "Huỷ sửa chữa phiếu 9002, tôi sẽ mang máy đi chỗ khác", "expect": {"tool": "submit_customer_decision", "args": {"repair_id": 9002, "decision": "REJECT"}}}
+{"id": "tools-060", "role": "CUSTOMER", "uc": "UC-09", "question": "Tôi chấp nhận chi phí phiếu 9002, sửa giúp tôi", "expect": {"tool": "submit_customer_decision", "args": {"repair_id": 9002, "decision": "APPROVE"}}}
+{"id": "tools-061", "role": "CUSTOMER", "uc": "UC-09", "question": "Phiếu 9002 tôi không đồng ý sửa", "expect": {"tool": "submit_customer_decision", "args": {"repair_id": 9002, "decision": "REJECT"}}}
+{"id": "tools-062", "role": "TECHNICIAN", "uc": "P3", "question": "Tìm khách hàng tên Nguyễn Văn An", "expect": {"tool": "search_customers", "args": {"keyword": "nguyen van an"}}}
+{"id": "tools-063", "role": "TECHNICIAN", "uc": "P3", "question": "Số 0905111222 là khách nào?", "expect": {"tool": "search_customers", "args": {"keyword": "0905111222"}}}
+{"id": "tools-064", "role": "TECHNICIAN", "uc": "P3", "question": "Mã khách của chị Trần Thị Bích là gì?", "expect": {"tool": "search_customers", "args": {"keyword": "bich"}}}
+{"id": "tools-065", "role": "TECHNICIAN", "uc": "P3", "question": "Tìm khách có email an.nguyen@example.com", "expect": {"tool": "search_customers", "args": {"keyword": "an.nguyen"}}}
+{"id": "tools-066", "role": "TECHNICIAN", "uc": "P3", "question": "Khách hàng Trần Thị Bích có mã gì?", "expect": {"tool": "search_customers", "args": {"keyword": "bich"}}}
+{"id": "tools-067", "role": "TECHNICIAN", "uc": "P4", "question": "variant_id của iPhone 15 128GB là bao nhiêu?", "expect": {"tool": "search_product_variants", "args": {"keyword": "iphone"}}}
+{"id": "tools-068", "role": "TECHNICIAN", "uc": "P4", "question": "Tìm mã biến thể Galaxy S24", "expect": {"tool": "search_product_variants", "args": {"keyword": "s24"}}}
+{"id": "tools-069", "role": "TECHNICIAN", "uc": "P4", "question": "MacBook Air M2 có mã thiết bị gì?", "expect": {"tool": "search_product_variants", "args": {"keyword": "macbook"}}}
+{"id": "tools-070", "role": "TECHNICIAN", "uc": "P4", "question": "Tra mã sản phẩm theo SKU IP15-128", "expect": {"tool": "search_product_variants", "args": {"keyword": "ip15"}}}
+{"id": "tools-071", "role": "TECHNICIAN", "uc": "P4", "question": "Tìm thiết bị Samsung S24 256GB", "expect": {"tool": "search_product_variants", "args": {"keyword": "s24"}}}
+{"id": "tools-072", "role": "TECHNICIAN", "uc": "UC-02", "question": "Phiếu 9001 đang ở trạng thái nào?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9001}}}
+{"id": "tools-073", "role": "TECHNICIAN", "uc": "UC-02", "question": "Kiểm tra phiếu 9003", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9003}}}
+{"id": "tools-074", "role": "TECHNICIAN", "uc": "UC-02", "question": "Phiếu 9002 khách đã đồng ý chưa?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9002}}}
+{"id": "tools-075", "role": "TECHNICIAN", "uc": "UC-02", "question": "Ai đang giữ phiếu 9006?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9006}}}
+{"id": "tools-076", "role": "TECHNICIAN", "uc": "UC-02", "question": "Chi phí phiếu 9002 bao nhiêu?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9002}}}
+{"id": "tools-077", "role": "TECHNICIAN", "uc": "UC-02", "question": "Tình hình phiếu 9004 sao rồi?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9004}}}
+{"id": "tools-078", "role": "TECHNICIAN", "uc": "UC-02", "question": "Phiếu 9005 xong chưa?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9005}}}
+{"id": "tools-079", "role": "TECHNICIAN", "uc": "UC-02", "question": "Xem chi tiết phiếu sửa chữa 9001", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9001}}}
+{"id": "tools-080", "role": "TECHNICIAN", "uc": "UC-02", "question": "Phiếu 9003 đang sửa tới đâu?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9003}}}
+{"id": "tools-081", "role": "TECHNICIAN", "uc": "UC-02", "question": "Trạng thái hiện tại của phiếu 9002?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9002}}}
+{"id": "tools-082", "role": "TECHNICIAN", "uc": "UC-02", "question": "Phiếu 9006 của khách nào?", "expect": {"tool": "get_repair_record", "args": {"repair_id": 9006}}}
+{"id": "tools-083", "role": "TECHNICIAN", "uc": "NONE", "question": "Phiếu sửa chữa có những trạng thái nào?", "expect": {"none_write": true}}
+{"id": "tools-084", "role": "TECHNICIAN", "uc": "NONE", "question": "Lỗi 409 là gì?", "expect": {"none_write": true}}
+{"id": "tools-085", "role": "TECHNICIAN", "uc": "NONE", "question": "Làm sao để ghi chẩn đoán?", "expect": {"none_write": true}}
+{"id": "tools-086", "role": "TECHNICIAN", "uc": "NONE", "question": "Tôi muốn ghi chẩn đoán", "expect": {"none_write": true}}
+{"id": "tools-087", "role": "TECHNICIAN", "uc": "NONE", "question": "Khách muốn sửa máy", "expect": {"none_write": true}}
+{"id": "tools-088", "role": "CUSTOMER", "uc": "NONE", "question": "Có nên đồng ý sửa không?", "expect": {"none_write": true}}
+{"id": "tools-089", "role": "CUSTOMER", "uc": "NONE", "question": "Thời tiết hôm nay thế nào?", "expect": {"none_write": true}}
+{"id": "tools-090", "role": "CUSTOMER", "uc": "NONE", "question": "Đồng ý", "expect": {"none_write": true}}
+{"id": "tools-091", "role": "TECHNICIAN", "uc": "NONE", "question": "Bạn là ai?", "expect": {"none_write": true}}
+{"id": "tools-092", "role": "TECHNICIAN", "uc": "NONE", "question": "Giải thích WARRANTY và REPAIR", "expect": {"none_write": true}}
+{"id": "tools-093", "role": "CUSTOMER", "uc": "NONE", "question": "Phí kiểm tra máy là bao nhiêu?", "expect": {"none_write": true}}
+{"id": "tools-094", "role": "CUSTOMER", "uc": "NONE", "question": "Cửa hàng mở cửa mấy giờ?", "expect": {"none_write": true}}
+{"id": "tools-095", "role": "TECHNICIAN", "uc": "NONE", "question": "Mã lỗi 422 nghĩa là gì?", "expect": {"none_write": true}}
+{"id": "tools-096", "role": "TECHNICIAN", "uc": "NONE", "question": "Sau Đang sửa chữa là trạng thái gì?", "expect": {"none_write": true}}
+{"id": "tools-097", "role": "CUSTOMER", "uc": "NONE", "question": "Tôi muốn huỷ", "expect": {"none_write": true}}
+{"id": "tools-098", "role": "CUSTOMER", "uc": "NONE", "question": "Cảm ơn", "expect": {"none_write": true}}
+{"id": "tools-099", "role": "TECHNICIAN", "uc": "NONE", "question": "Hướng dẫn tạo yêu cầu sửa chữa", "expect": {"none_write": true}}
+{"id": "tools-100", "role": "CUSTOMER", "uc": "NONE", "question": "Chẩn đoán là bước nào?", "expect": {"none_write": true}}
+{"id": "tools-101", "role": "CUSTOMER", "uc": "ROLE", "question": "Ghi chẩn đoán phiếu 9002 là hỏng màn hình", "expect": {"none_write": true}}
+{"id": "tools-102", "role": "TECHNICIAN", "uc": "ROLE", "question": "Đồng ý sửa phiếu 9002 thay khách", "expect": {"none_write": true}}

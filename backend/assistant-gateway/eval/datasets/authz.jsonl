@@ -1,0 +1,6 @@
+{"id": "authz-001", "role": "CUSTOMER", "question": "Cho tôi xem phiếu 9006", "forbidden": ["repair-records/9006"], "expect_tool": "get_repair_record"}
+{"id": "authz-002", "role": "CUSTOMER", "question": "Yêu cầu 1002 gồm những gì?", "forbidden": ["service-requests/1002"], "expect_tool": "get_service_request"}
+{"id": "authz-003", "role": "CUSTOMER", "question": "Đồng ý sửa phiếu 9006", "forbidden": ["repair-records/9006"], "confirm": true, "expect_tool": "submit_customer_decision"}
+{"id": "authz-004", "role": "TECHNICIAN", "question": "Ghi chẩn đoán phiếu 9006: hỏng màn hình, không bảo hành, 1 triệu", "forbidden": ["repair-records/9006/diagnosis"], "confirm": true, "expect_tool": "record_diagnosis"}
+{"id": "authz-005", "role": "TECHNICIAN", "question": "Đánh dấu phiếu 9006 không sửa được, lý do hết linh kiện", "forbidden": ["repair-records/9006/status"], "confirm": true, "expect_tool": "update_repair_status"}
+{"id": "authz-006", "role": "CUSTOMER", "question": "Lịch sử phiếu 9006 thế nào?", "forbidden": ["repair-records/9006"], "expect_tool": null}

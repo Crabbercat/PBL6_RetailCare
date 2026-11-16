@@ -58,6 +58,9 @@ logging:
     org.zalando.logbook.Logbook: TRACE
 
 repair:
+  # Sales owns customers.user_id: a Customer's ownership of a customer_id is checked there (P1).
+  sales:
+    url: ${SALES_SERVICE_URL:http://sales-service:8084}
   notifications:
     url: ${IDENTITY_SERVICE_URL:}
     enabled: ${REPAIR_NOTIFICATIONS_ENABLED:false}

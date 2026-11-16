@@ -8,6 +8,8 @@ import com.retailcare.repair.api.model.RepairRecordDetailResult;
 import com.retailcare.repair.api.model.RepairRecordResult;
 import com.retailcare.repair.api.model.UpdateRepairStatusCommand;
 import com.retailcare.repair.common.ApiException;
+import com.retailcare.repair.common.Caller;
+import com.retailcare.repair.common.CustomerAccounts;
 import com.retailcare.repair.idempotency.IdempotencyService;
 import com.retailcare.repair.notification.RepairNotificationPublisher;
 import lombok.extern.slf4j.Slf4j;
@@ -25,7 +27,8 @@ import java.util.function.Supplier;
 
 /**
  * Status changes of DetailedSpecification 5.7-5.10. Each command is checked in the order of the specification and
- * stops at the first failure: 422 (body), 404 (record), 403 (technician / owner), 409 (transition).
+ * stops at the first failure: 422 (body), 404 (record), 403 (technician / owner), 409 (transition). The role of the
+ * caller is checked first, as part of authentication (5.5). The acting user is always the caller, never the body.
  */
 @Slf4j
 @Service
@@ -33,34 +36,39 @@ import java.util.function.Supplier;
 public class RepairRecordService {
 
     private static final String NOT_FOUND = "Không tìm thấy phiếu sửa chữa";
+    private static final String NOT_OWNER = "Khách hàng không sở hữu yêu cầu sửa chữa này";
 
     private final RepairRecordRepository records;
     private final RepairHistoryRepository histories;
     private final RepairRecordMapper mapper;
     private final IdempotencyService idempotency;
+    private final CustomerAccounts customers;
     private final RepairNotificationPublisher notifications;
 
     @Autowired
     public RepairRecordService(RepairRecordRepository records, RepairHistoryRepository histories,
                                RepairRecordMapper mapper, IdempotencyService idempotency,
-                               RepairNotificationPublisher notifications) {
+                               CustomerAccounts customers, RepairNotificationPublisher notifications) {
         this.records = records;
         this.histories = histories;
         this.mapper = mapper;
         this.idempotency = idempotency;
+        this.customers = customers;
         this.notifications = notifications;
     }
 
-    /** Backwards-compatible constructor for isolated unit tests and internal callers. */
+    /** Constructor for isolated unit tests: no notifications. */
     public RepairRecordService(RepairRecordRepository records, RepairHistoryRepository histories,
-                               RepairRecordMapper mapper, IdempotencyService idempotency) {
-        this(records, histories, mapper, idempotency, null);
+                               RepairRecordMapper mapper, IdempotencyService idempotency, CustomerAccounts customers) {
+        this(records, histories, mapper, idempotency, customers, null);
     }
 
     /** UC-04: RECEIVED -> DIAGNOSING (takes the job), DIAGNOSING / REPAIRING -> UNREPAIRABLE, ... -> RETURNED. */
     @Transactional
-    public RepairRecordResult updateStatus(Long repairId, UUID idempotencyKey, UpdateRepairStatusCommand command) {
-        return execute(repairId, command.getRepairId(), idempotencyKey, command.getUpdatedBy(), command, () -> {
+    public RepairRecordResult updateStatus(Caller caller, Long repairId, UUID idempotencyKey, UpdateRepairStatusCommand command) {
+        caller.requireTechnician();
+        long userId = caller.userId();
+        return execute(repairId, command.getRepairId(), idempotencyKey, userId, command, () -> {
             RepairStatus to = RepairStatus.valueOf(command.getStatus().name());
             if (to == RepairStatus.UNREPAIRABLE && !StringUtils.hasText(command.getNote())) {
                 throw ApiException.validation("note là bắt buộc khi chuyển sang UNREPAIRABLE", "note");
@@ -68,11 +76,11 @@ public class RepairRecordService {
             RepairRecord record = lock(repairId);
             boolean takesJob = record.getStatus() == RepairStatus.RECEIVED && to == RepairStatus.DIAGNOSING;
             if (!takesJob) {
-                requireTechnician(record, command.getUpdatedBy());
+                requireTechnician(record, userId);
             }
-            return transition(record, to, command.getUpdatedBy(), command.getNote(), r -> {
+            return transition(record, to, userId, command.getNote(), r -> {
                 if (takesJob) {
-                    r.setTechnicianId(command.getUpdatedBy());
+                    r.setTechnicianId(userId);
                 }
             });
         });
@@ -80,11 +88,13 @@ public class RepairRecordService {
 
     /** UC-03: DIAGNOSING -> WAITING_FOR_CUSTOMER_APPROVAL with diagnosis, type and cost. */
     @Transactional
-    public RepairRecordResult recordDiagnosis(Long repairId, UUID idempotencyKey, RecordDiagnosisCommand command) {
-        return execute(repairId, command.getRepairId(), idempotencyKey, command.getUpdatedBy(), command, () -> {
+    public RepairRecordResult recordDiagnosis(Caller caller, Long repairId, UUID idempotencyKey, RecordDiagnosisCommand command) {
+        caller.requireTechnician();
+        long userId = caller.userId();
+        return execute(repairId, command.getRepairId(), idempotencyKey, userId, command, () -> {
             RepairRecord record = lock(repairId);
-            requireTechnician(record, command.getUpdatedBy());
-            return transition(record, RepairStatus.WAITING_FOR_CUSTOMER_APPROVAL, command.getUpdatedBy(), null, r -> {
+            requireTechnician(record, userId);
+            return transition(record, RepairStatus.WAITING_FOR_CUSTOMER_APPROVAL, userId, null, r -> {
                 r.setDiagnosis(command.getDiagnosis());
                 r.setType(RepairType.valueOf(command.getType().name()));
                 r.setCost(command.getCost());
@@ -94,11 +104,13 @@ public class RepairRecordService {
 
     /** UC-05: REPAIRING -> COMPLETED with the repair result. */
     @Transactional
-    public RepairRecordResult completeRepair(Long repairId, UUID idempotencyKey, CompleteRepairCommand command) {
-        return execute(repairId, command.getRepairId(), idempotencyKey, command.getUpdatedBy(), command, () -> {
+    public RepairRecordResult completeRepair(Caller caller, Long repairId, UUID idempotencyKey, CompleteRepairCommand command) {
+        caller.requireTechnician();
+        long userId = caller.userId();
+        return execute(repairId, command.getRepairId(), idempotencyKey, userId, command, () -> {
             RepairRecord record = lock(repairId);
-            requireTechnician(record, command.getUpdatedBy());
-            return transition(record, RepairStatus.COMPLETED, command.getUpdatedBy(), null, r -> {
+            requireTechnician(record, userId);
+            return transition(record, RepairStatus.COMPLETED, userId, null, r -> {
                 r.setRepairResult(command.getRepairResult());
                 r.setCompletedAt(OffsetDateTime.now());
             });
@@ -107,28 +119,29 @@ public class RepairRecordService {
 
     /** UC-09: WAITING_FOR_CUSTOMER_APPROVAL -> REPAIRING (APPROVE) or CANCELLED (REJECT), by the owning customer. */
     @Transactional
-    public RepairRecordResult submitDecision(Long repairId, UUID idempotencyKey, CustomerDecisionCommand command) {
-        return execute(repairId, command.getRepairId(), idempotencyKey, command.getCustomerId(), command, () -> {
+    public RepairRecordResult submitDecision(Caller caller, Long repairId, UUID idempotencyKey, CustomerDecisionCommand command) {
+        caller.requireCustomer();
+        return execute(repairId, command.getRepairId(), idempotencyKey, caller.userId(), command, () -> {
             RepairStatus to = command.getDecision() == CustomerDecisionCommand.DecisionEnum.APPROVE
                     ? RepairStatus.REPAIRING : RepairStatus.CANCELLED;
             RepairRecord record = lock(repairId);
-            requireOwner(record, command.getCustomerId());
-            return transition(record, to, command.getCustomerId(), command.getNote(), r -> { });
+            caller.requireOwnerOf(record.getCustomerId(), customers, NOT_OWNER);
+            // [RS] 5.10: the history row of a decision carries the customer_id
+            return transition(record, to, record.getCustomerId(), command.getNote(), r -> { });
         });
     }
 
-    /** UC-07, UC-08. When customerId is given (caller is a Customer), it must own the request. */
-    public RepairRecordDetailResult get(Long repairId, Long customerId) {
+    /** UC-07, UC-08. A Customer must own the request. */
+    public RepairRecordDetailResult get(Caller caller, Long repairId) {
         RepairRecord record = records.findById(repairId).orElseThrow(() -> ApiException.notFound(NOT_FOUND));
-        requireOwner(record, customerId);
+        caller.requireOwnerOf(record.getCustomerId(), customers, NOT_OWNER);
         return mapper.toDetail(record);
     }
 
-    /** UC-06: status changes in chronological order. */
-    public List<RepairHistoryResult> history(Long repairId) {
-        if (!records.existsById(repairId)) {
-            throw ApiException.notFound(NOT_FOUND);
-        }
+    /** UC-06: status changes in chronological order. A Customer must own the request. */
+    public List<RepairHistoryResult> history(Caller caller, Long repairId) {
+        RepairRecord record = records.findById(repairId).orElseThrow(() -> ApiException.notFound(NOT_FOUND));
+        caller.requireOwnerOf(record.getCustomerId(), customers, NOT_OWNER);
         return mapper.toResults(histories.findByRepairRecordRepairIdOrderByCreatedAtAscHistoryIdAsc(repairId));
     }
 
@@ -164,12 +177,6 @@ public class RepairRecordService {
     private static void requireTechnician(RepairRecord record, Long userId) {
         if (!userId.equals(record.getTechnicianId())) {
             throw ApiException.forbidden("Không phải kỹ thuật viên được giao phiếu sửa chữa này");
-        }
-    }
-
-    private static void requireOwner(RepairRecord record, Long customerId) {
-        if (customerId != null && !customerId.equals(record.getCustomerId())) {
-            throw ApiException.forbidden("Khách hàng không sở hữu yêu cầu sửa chữa này");
         }
     }
 }

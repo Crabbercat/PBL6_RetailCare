@@ -11,7 +11,6 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -50,7 +49,7 @@ class RepairRecordIT extends IntegrationTest {
 
         // The cost passes validation (>= 0) but overflows NUMERIC(15,2), so PostgreSQL rejects the command's writes.
         int status = send(put(BASE + "/repair-records/" + repairId + "/diagnosis"), new RecordDiagnosisCommand(repairId,
-                TECHNICIAN, "Hỏng IC nguồn", RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("100000000000000")))
+                "Hỏng IC nguồn", RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("100000000000000")))
                 .getResponse().getStatus();
 
         assertThat(status).isEqualTo(500);
@@ -64,10 +63,9 @@ class RepairRecordIT extends IntegrationTest {
     void customerCannotReadAnotherCustomersRepairRecord() throws Exception {
         long repairId = createRequest(1).getItems().getFirst().getRepairId();
 
-        int status = mvc.perform(get(BASE + "/repair-records/" + repairId + "?customer_id=43"))
-                .andReturn().getResponse().getStatus();
-
-        assertThat(status).isEqualTo(403);
+        // customer_id on the query is ignored: ownership comes from the caller's identity
+        assertThat(read(BASE + "/repair-records/" + repairId + "?customer_id=" + CUSTOMER, OTHER_CUSTOMER_USER, CUSTOMER_ROLE)).isEqualTo(403);
+        assertThat(read(BASE + "/repair-records/" + repairId, CUSTOMER_USER, CUSTOMER_ROLE)).isEqualTo(200);
     }
 
     @Test
@@ -76,18 +74,18 @@ class RepairRecordIT extends IntegrationTest {
 
         assertThat(takeJob(repairId)).isEqualTo(200);
         assertThat(send(put(BASE + "/repair-records/" + repairId + "/diagnosis"), new RecordDiagnosisCommand(
-                repairId, TECHNICIAN, "Nguồn lỗi", RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("1500000")))
+                repairId, "Nguồn lỗi", RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("1500000")))
                 .getResponse().getStatus()).isEqualTo(200);
-        assertThat(send(post(BASE + "/repair-records/" + repairId + "/decision"), new CustomerDecisionCommand(
-                repairId, CUSTOMER, CustomerDecisionCommand.DecisionEnum.APPROVE)).getResponse().getStatus()).isEqualTo(200);
+        assertThat(sendAsCustomer(post(BASE + "/repair-records/" + repairId + "/decision"), new CustomerDecisionCommand(
+                repairId, CustomerDecisionCommand.DecisionEnum.APPROVE)).getResponse().getStatus()).isEqualTo(200);
         assertThat(send(put(BASE + "/repair-records/" + repairId + "/completion"), new CompleteRepairCommand(
-                repairId, TECHNICIAN, "Đã hoàn tất sửa chữa")).getResponse().getStatus()).isEqualTo(200);
+                repairId, "Đã hoàn tất sửa chữa")).getResponse().getStatus()).isEqualTo(200);
         assertThat(history(repairId)).containsExactly("RECEIVED", "DIAGNOSING", "WAITING_FOR_CUSTOMER_APPROVAL", "REPAIRING", "COMPLETED");
     }
 
     private int takeJob(long repairId) throws Exception {
         return send(patch(BASE + "/repair-records/" + repairId + "/status"),
-                new UpdateRepairStatusCommand(repairId, TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING))
+                new UpdateRepairStatusCommand(repairId, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING))
                 .getResponse().getStatus();
     }
 

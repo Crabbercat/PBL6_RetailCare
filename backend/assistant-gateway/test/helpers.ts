@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createApp } from '../src/app.js';
+import { createApp, type Retriever } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { loadKnowledgeBase } from '../src/kb.js';
 import { PromptBuilder } from '../src/prompt.js';
@@ -58,7 +58,7 @@ export const CONFIG_PATH = join(import.meta.dirname, '..', 'config.json');
 export const fileConfig = () => JSON.parse(readFileSync(CONFIG_PATH, 'utf8')) as Record<string, unknown>;
 
 /** App built from the repo config.json with top-level `overrides`, a temp data dir and test secrets. */
-export function buildApp(overrides: Record<string, unknown> = {}, fetchImpl?: typeof fetch) {
+export function buildApp(overrides: Record<string, unknown> = {}, fetchImpl?: typeof fetch, retriever?: Retriever) {
   const dataDir = mkdtempSync(join(tmpdir(), 'assistant-gw-'));
   const config = loadConfig(
     { JWT_SECRET: SECRET, LOG_HASH_SECRET: 'hash-secret', LLM_BASE_URL: 'https://modal.example', LLM_API_KEY: 'llm-key' },
@@ -70,7 +70,8 @@ export function buildApp(overrides: Record<string, unknown> = {}, fetchImpl?: ty
       ...overrides,
     },
   );
-  const prompts = new PromptBuilder(config.promptsDir, config.promptVersion, loadKnowledgeBase(config.kbDir));
+  const prompts = new PromptBuilder(config.promptsDir, config.promptVersion, loadKnowledgeBase(config.kbDir),
+    config.rag.promptBudgetTokens);
   const store = new InteractionStore(config.dataDir, config.logHashSecret, config.retentionDays);
-  return { app: createApp({ config, prompts, store, fetchImpl }), store, config, dataDir };
+  return { app: createApp({ config, prompts, store, retriever, fetchImpl }), store, config, dataDir, prompts };
 }

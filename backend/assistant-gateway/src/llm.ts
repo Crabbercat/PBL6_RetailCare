@@ -72,6 +72,25 @@ export function warmUp(
     .finally(() => warmingUp.delete(target.baseUrl));
 }
 
+/** Ollama /api/embed: one vector per input. */
+export async function embed(target: LlmTarget, inputs: string[], fetchImpl: typeof fetch = fetch): Promise<number[][]> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (target.apiKey) headers.Authorization = `Bearer ${target.apiKey}`;
+  const response = await fetchImpl(`${target.baseUrl}/api/embed`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ model: target.model, input: inputs }),
+    signal: AbortSignal.timeout(EMBED_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new UpstreamError(`embedding responded ${response.status}`, response.status);
+  const body = await response.json() as { embeddings?: number[][] };
+  if (!Array.isArray(body.embeddings) || body.embeddings.length !== inputs.length) throw new UpstreamError('bad embedding response');
+  return body.embeddings;
+}
+
+// Generous: the first call loads the embedding model.
+const EMBED_TIMEOUT_MS = 120_000;
+
 export interface ChatSummary {
   content: string;
   toolCalls: unknown[];

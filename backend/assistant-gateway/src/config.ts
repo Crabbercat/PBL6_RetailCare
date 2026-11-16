@@ -17,6 +17,10 @@ export interface GatewayConfig {
   llm: LlmTarget;
   /** CPU model used when the GPU source fails; MVP only (detailed-spec 9.4.2). */
   fallbackLlm?: LlmTarget;
+  /** Embedding model for MVP-b retrieval (detailed-spec 4.3, 9.1). */
+  embed: LlmTarget;
+  /** The role's KB goes into the prompt while it fits promptBudgetTokens, otherwise it is retrieved (MVP-b). */
+  rag: RagConfig;
   firstByteTimeoutMs: number;
   numCtx: number;
   numPredict: number;
@@ -35,6 +39,14 @@ export interface GatewayConfig {
   maxMessages: number;
   maxMessageChars: number;
   maxBodyBytes: number;
+}
+
+export interface RagConfig {
+  promptBudgetTokens: number;
+  chunkTokens: number;
+  overlapTokens: number;
+  topK: number;
+  minScore: number;
 }
 
 type Env = Record<string, string | undefined>;
@@ -84,16 +96,26 @@ function llmTarget(value: unknown, path: string): LlmTarget {
   return { baseUrl: str(json, 'baseUrl', `${path}.`).replace(/\/+$/, ''), model: str(json, 'model', `${path}.`) };
 }
 
+function ragConfig(value: unknown): RagConfig {
+  const json = object(value, 'rag', ['promptBudgetTokens', 'chunkTokens', 'overlapTokens', 'topK', 'minScore']);
+  const minScore = json.minScore;
+  if (typeof minScore !== 'number' || minScore < 0 || minScore > 1) throw new Error('rag.minScore must be a number between 0 and 1');
+  return {
+    promptBudgetTokens: int(json, 'promptBudgetTokens'), chunkTokens: int(json, 'chunkTokens'),
+    overlapTokens: int(json, 'overlapTokens'), topK: int(json, 'topK'), minScore,
+  };
+}
+
 const KEYS = [
-  'port', 'llm', 'fallbackLlm', 'firstByteTimeoutMs', 'numCtx', 'numPredict', 'keepAlive', 'think', 'promptVersion',
+  'port', 'llm', 'fallbackLlm', 'embed', 'rag', 'firstByteTimeoutMs', 'numCtx', 'numPredict', 'keepAlive', 'think', 'promptVersion',
   'promptsDir', 'kbDir', 'dataDir', 'featureLevel', 'rateLimitPerMinute', 'corsOrigins', 'consentNoticeVersion',
   'retentionDays', 'maxMessages', 'maxMessageChars', 'maxBodyBytes',
 ] as const;
 
 /**
  * Settings come from config.json (path: CONFIG_FILE, default ./config.json); every key is required.
- * Env vars hold only secrets, plus LLM_BASE_URL to override llm.baseUrl where the Gateway runs
- * (host vs container vs Modal).
+ * Env vars hold only secrets (LLM_API_KEY, EMBED_API_KEY), plus LLM_BASE_URL / EMBED_BASE_URL to override the
+ * base URLs where the Gateway runs (host vs container vs Modal).
  */
 export function loadConfig(env: Env = process.env, file?: unknown): GatewayConfig {
   const path = env.CONFIG_FILE?.trim() || 'config.json';
@@ -102,6 +124,10 @@ export function loadConfig(env: Env = process.env, file?: unknown): GatewayConfi
   const baseUrlOverride = env.LLM_BASE_URL?.trim();
   if (baseUrlOverride) llm.baseUrl = baseUrlOverride.replace(/\/+$/, '');
   llm.apiKey = env.LLM_API_KEY?.trim() || undefined;
+  const embed = llmTarget(json.embed, 'embed');
+  const embedOverride = env.EMBED_BASE_URL?.trim();
+  if (embedOverride) embed.baseUrl = embedOverride.replace(/\/+$/, '');
+  embed.apiKey = env.EMBED_API_KEY?.trim() || undefined;
   if (json.think !== null && typeof json.think !== 'boolean') throw new Error('think must be true, false or null');
   const cors = json.corsOrigins;
   if (!Array.isArray(cors) || !cors.every((origin) => typeof origin === 'string')) throw new Error('corsOrigins must be an array of strings');
@@ -116,6 +142,8 @@ export function loadConfig(env: Env = process.env, file?: unknown): GatewayConfi
     logHashSecret: secret(env, 'LOG_HASH_SECRET'),
     llm,
     fallbackLlm: json.fallbackLlm === null ? undefined : llmTarget(json.fallbackLlm, 'fallbackLlm'),
+    embed,
+    rag: ragConfig(json.rag),
     firstByteTimeoutMs: int(json, 'firstByteTimeoutMs'),
     numCtx: int(json, 'numCtx'),
     numPredict: int(json, 'numPredict'),

@@ -6,7 +6,7 @@ Gateway làm:
 
 - xác minh JWT bằng `JWT_SECRET` dùng chung với API Gateway, lấy `user_id`/`role_id` từ token (không tin vai trò do client khai);
 - giới hạn tần suất theo người dùng; giới hạn số và độ dài tin nhắn;
-- bỏ mọi message `system` do client gửi, chèn system prompt theo vai trò + toàn bộ KB (MVP-a);
+- bỏ mọi message `system` do client gửi, chèn system prompt theo vai trò + KB: cả KB khi còn vừa ngân sách (MVP-a), vượt thì truy xuất các đoạn liên quan (MVP-b, RAG);
 - chỉ chuyển cho model các tool hợp với vai trò và mức tính năng (`featureLevel`);
 - chuyển tiếp stream NDJSON của Ollama (định dạng `@langchain/ollama` đọc được);
 - khi model lỗi hoặc quá `firstByteTimeoutMs`: dùng model CPU dự phòng (`fallbackLlm`) ở mức MVP nếu có cấu hình, nếu không trả `503 UNAVAILABLE`;
@@ -45,6 +45,7 @@ Hai nơi, không trùng nhau:
 | `JWT_SECRET` | có | Trùng với stack `retailcare` |
 | `LOG_HASH_SECRET` | có | Khóa băm mã người dùng trong log |
 | `LLM_API_KEY` | không | Chỉ khi dùng Modal |
+| `EMBED_BASE_URL` / `EMBED_API_KEY` | không | Ghi đè `embed.baseUrl` và khoá cho model embedding, như `LLM_BASE_URL` |
 | `LLM_BASE_URL` | không | `npm run dev` dùng `llm.baseUrl` (`http://localhost:11434`); `compose.yaml` đặt sẵn `http://host.docker.internal:11434` |
 
 Biến cũ như `CHAT_MODEL`, `FEATURE_LEVEL`… bị bỏ qua và Gateway in cảnh báo khi khởi động.
@@ -58,6 +59,8 @@ Biến cũ như `CHAT_MODEL`, `FEATURE_LEVEL`… bị bỏ qua và Gateway in c�
 | `firstByteTimeoutMs` | `90000` | Chờ byte đầu tiên của model |
 | `featureLevel` | `MVP` cho cả hai vai trò | `OFF`, `MVP`, `GOAL_R` (thêm tool đọc), `GOAL` (thêm tool ghi) |
 | `fallbackLlm` | `null` | `{ "baseUrl": ..., "model": ... }` để bật model CPU dự phòng |
+| `embed` | `bge-m3` trên Ollama local | Model embedding cho RAG (`ollama pull bge-m3`, 1,2 GB) |
+| `rag` | ngân sách 3.500 token, đoạn 400 token, chồng 50, top-k 4, `minScore` 0,45 | Xem mục Knowledge base |
 
 Nạp `qwen3:8b` mất khoảng 50 giây. Gateway bắt đầu nạp khi người dùng mở khung chat (`GET /config`); nếu họ gửi câu đầu trước khi nạp xong thì lượt đó phải chờ, vì vậy `firstByteTimeoutMs` là 90 giây.
 
@@ -116,6 +119,9 @@ Frontend (`frontend/assistant-web`) đọc `VITE_ASSISTANT_URL=http://localhost:
 - `kb/**.md`: front-matter `audience` (`CUSTOMER` | `TECHNICIAN` | `ALL`) và `status`. File `status: EMPTY` hoặc thân rỗng bị bỏ qua. Các file chính sách, hướng dẫn web và FAQ đang trống, bổ sung sau rồi đổi `status: PUBLISHED`.
 - `prompts/<promptVersion>/`: `common.md`, `technician.md`, `customer.md`.
 - Nạp lại không cần khởi động lại: `docker compose kill -s HUP assistant-gateway`.
+- **MVP-a / MVP-b tự chọn theo vai trò.** KB của vai trò (ước lượng 3 ký tự/token) còn vừa `rag.promptBudgetTokens` thì nhồi cả vào prompt; vượt thì chuyển sang RAG: chia tài liệu theo tiêu đề thành đoạn `chunkTokens` (chồng `overlapTokens`), embed bằng `embed.model`, giữ vector trong bộ nhớ, mỗi lượt lấy `topK` đoạn gần nhất có `audience` hợp vai trò và điểm ≥ `minScore`. Không đoạn nào đạt thì prompt ghi "không tìm thấy tài liệu" và trợ lý từ chối theo MVP-06. Đoạn truy xuất đặt cuối prompt để phần đầu cố định cho cache. Embedding lỗi thì lượt đó trả lời không có tài liệu và index được dựng lại sau 60 giây.
+- Ngưỡng `minScore` 0,45 đo với `bge-m3` trên KB hiện tại: câu hỏi đúng chủ đề có điểm cao nhất 0,53–0,71, câu ngoài phạm vi (thời tiết, thơ, giá vàng, nấu ăn) tối đa 0,34. Đo lại khi thêm tài liệu.
+- Log `llm_calls` ghi `kb_chunks` (mã đoạn và điểm) của từng lượt.
 
 ## Log
 
@@ -131,5 +137,4 @@ npm test
 
 - `featureLevel` mặc định là `MVP`. Chỉ bật `GOAL` (tool ghi) ở dev cho tới khi Repair Service lấy danh tính từ header tin cậy (P1).
 - Ánh xạ vai trò (P2, còn mở): ADMIN, MANAGER, STAFF → Kỹ thuật viên; CUSTOMER → Khách hàng. Giống bảng ở `frontend/assistant-web/src/modules/assistant/core/repair.ts`.
-- Chưa làm MVP-b (RAG): KB hiện chỉ khoảng vài nghìn token nên nhồi thẳng vào prompt.
 - Kiểm tra sức khoẻ Modal không chạy định kỳ (gọi định kỳ sẽ giữ container sống và tốn tín dụng): Gateway làm ấm khi người dùng mở khung chat và suy ra trạng thái từ kết quả từng lượt chat.

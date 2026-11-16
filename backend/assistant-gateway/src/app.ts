@@ -5,6 +5,7 @@ import { ROLE_BY_ROLE_ID, verifyAccessToken, type UserRole } from './auth.js';
 import { originAllowed, type FeatureLevel, type GatewayConfig, type LlmTarget } from './config.js';
 import { postChat, summarizeStream, UpstreamError, warmUp } from './llm.js';
 import type { PromptBuilder } from './prompt.js';
+import type { ScoredChunk } from './rag.js';
 import { RateLimiter } from './rateLimit.js';
 import type { InteractionStore } from './store.js';
 import { allowedToolNames, filterTools } from './tools.js';
@@ -24,10 +25,16 @@ interface Caller {
 
 type Env = { Variables: { caller: Caller; correlationId: string } };
 
+/** MVP-b retrieval; only asked for roles whose KB no longer fits the prompt. */
+export interface Retriever {
+  retrieve(role: UserRole, query: string): Promise<ScoredChunk[]>;
+}
+
 export interface GatewayDeps {
   config: GatewayConfig;
   prompts: PromptBuilder;
   store: InteractionStore;
+  retriever?: Retriever;
   fetchImpl?: typeof fetch;
 }
 
@@ -64,7 +71,7 @@ function sanitizeMessages(raw: unknown, config: GatewayConfig): ClientMessage[] 
   return messages;
 }
 
-export function createApp({ config, prompts, store, fetchImpl = fetch }: GatewayDeps) {
+export function createApp({ config, prompts, store, retriever, fetchImpl = fetch }: GatewayDeps) {
   const app = new Hono<Env>();
   const limiter = new RateLimiter(config.rateLimitPerMinute);
   let llmStatus: LlmStatus = 'unknown';
@@ -150,10 +157,20 @@ export function createApp({ config, prompts, store, fetchImpl = fetch }: Gateway
     if (typeof messages === 'string') return c.json(errorBody('VALIDATION_ERROR', messages), 422);
     const conversationId = (c.req.header('X-Conversation-Id') ?? '').slice(0, 64) || 'unknown';
 
+    // MVP-b: retrieve for the latest user message; failures mean "no document", never a failed turn.
+    let retrieved: ScoredChunk[] = [];
+    if (retriever && prompts.usesRag(caller.role)) {
+      const question = [...messages].reverse().find((message) => message.role === 'user')?.content ?? '';
+      retrieved = await retriever.retrieve(caller.role, question).catch((error: unknown) => {
+        console.warn(`[rag] ${correlationId} retrieval failed: ${(error as Error).message}`);
+        return [];
+      });
+    }
+
     const buildRequest = (effective: FeatureLevel) => {
       const tools = filterTools(body.tools, allowedToolNames(caller.role, effective));
       const request: Record<string, unknown> = {
-        messages: [{ role: 'system', content: prompts.build(caller.role, effective) }, ...messages],
+        messages: [{ role: 'system', content: prompts.build(caller.role, effective, retrieved) }, ...messages],
         stream: true,
         keep_alive: config.keepAlive,
         options: { num_ctx: config.numCtx, num_predict: config.numPredict },
@@ -185,7 +202,7 @@ export function createApp({ config, prompts, store, fetchImpl = fetch }: Gateway
         const latencyMs = Date.now() - started;
         store.logOps({
           kind: 'llm_call', correlation_id: correlationId, user_ref: caller.userRef, role: caller.role,
-          model: attempt.target.model, degraded: index > 0, latency_ms: latencyMs,
+          model: attempt.target.model, degraded: index > 0, latency_ms: latencyMs, kb_chunks: retrieved.length,
           prompt_tokens: summary.promptTokens, output_tokens: summary.outputTokens, error: summary.error,
         });
         if (caller.consent !== true) return;
@@ -194,6 +211,7 @@ export function createApp({ config, prompts, store, fetchImpl = fetch }: Gateway
           correlation_id: correlationId, conversation_id: conversationId, user_ref: caller.userRef,
           model: attempt.target.model, prompt_version: prompts.version, kb_version: prompts.kbVersion,
           feature_level: attempt.level, messages, tools: request.tools ?? [],
+          kb_chunks: retrieved.map((chunk) => ({ id: chunk.id, score: Number(chunk.score.toFixed(3)) })),
           response: { content: summary.content, tool_calls: summary.toolCalls },
           prompt_tokens: summary.promptTokens, output_tokens: summary.outputTokens, latency_ms: latencyMs,
         });

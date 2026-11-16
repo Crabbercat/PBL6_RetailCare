@@ -5,6 +5,10 @@
     "model": "qwen3:8b"
   },
   "fallbackLlm": null,
+  "embed": {
+    "baseUrl": "http://localhost:11434",
+    "model": "bge-m3"
+  },
   "firstByteTimeoutMs": 90000,
   "numCtx": 8192,
   "numPredict": 1024,
@@ -24,5 +28,12 @@
   "retentionDays": 180,
   "maxMessages": 60,
   "maxMessageChars": 8000,
-  "maxBodyBytes": 524288
+  "maxBodyBytes": 524288,
+  "rag": {
+    "promptBudgetTokens": 3500,
+    "chunkTokens": 400,
+    "overlapTokens": 50,
+    "topK": 4,
+    "minScore": 0.45
+  }
 }

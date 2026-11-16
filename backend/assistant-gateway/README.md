@@ -137,4 +137,5 @@ npm test
 
 - `featureLevel` mặc định là `MVP`. Chỉ bật `GOAL` (tool ghi) ở dev cho tới khi Repair Service lấy danh tính từ header tin cậy (P1).
 - Ánh xạ vai trò (P2, còn mở): ADMIN, MANAGER, STAFF → Kỹ thuật viên; CUSTOMER → Khách hàng. Giống bảng ở `frontend/assistant-web/src/modules/assistant/core/repair.ts`.
-- Kiểm tra sức khoẻ Modal không chạy định kỳ (gọi định kỳ sẽ giữ container sống và tốn tín dụng): Gateway làm ấm khi người dùng mở khung chat và suy ra trạng thái từ kết quả từng lượt chat.
+- Sức khoẻ model chính (spec 9.4): `GET /api/tags` mỗi `health.intervalMs` (2 phút), **chỉ khi có người dùng trong `health.activeWindowMs`** (10 phút) để không đánh thức hay giữ sống container Modal lúc không ai dùng; kết quả từng lượt chat cũng cập nhật trạng thái. Model chính lỗi mà có `fallbackLlm` thì `GET /config` trả `feature_level: MVP` (kèm `configured_feature_level`, `llm_status: degraded`) và chat đi thẳng tới model dự phòng trong `health.retryAfterMs` (1 phút) thay vì chờ timeout mỗi lượt; model chính hồi phục thì tự trở lại mức đã cấu hình. Không có model dự phòng thì vẫn thử model chính và trả `503` khi lỗi.
+- Ngân sách GPU: log `ops` ghi `gpu_ms` (thời lượng stream trên model chính) cho mỗi lượt; cộng theo ngày bằng `npm run data -- usage` (mục Log).

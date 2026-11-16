@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { UserRole } from './auth.js';
+import type { HealthOptions } from './health.js';
 
 export type FeatureLevel = 'OFF' | 'MVP' | 'GOAL_R' | 'GOAL';
 const FEATURE_LEVELS: readonly FeatureLevel[] = ['OFF', 'MVP', 'GOAL_R', 'GOAL'];
@@ -22,6 +23,8 @@ export interface GatewayConfig {
   /** The role's KB goes into the prompt while it fits promptBudgetTokens, otherwise it is retrieved (MVP-b). */
   rag: RagConfig;
   firstByteTimeoutMs: number;
+  /** Periodic check of the main model while the assistant is in use (detailed-spec 9.4). */
+  health: HealthOptions;
   numCtx: number;
   numPredict: number;
   keepAlive: string;
@@ -106,8 +109,14 @@ function ragConfig(value: unknown): RagConfig {
   };
 }
 
+function healthOptions(value: unknown): HealthOptions {
+  const json = object(value, 'health', ['intervalMs', 'timeoutMs', 'activeWindowMs', 'retryAfterMs']);
+  return { intervalMs: int(json, 'intervalMs'), timeoutMs: int(json, 'timeoutMs'),
+    activeWindowMs: int(json, 'activeWindowMs'), retryAfterMs: int(json, 'retryAfterMs') };
+}
+
 const KEYS = [
-  'port', 'llm', 'fallbackLlm', 'embed', 'rag', 'firstByteTimeoutMs', 'numCtx', 'numPredict', 'keepAlive', 'think', 'promptVersion',
+  'port', 'llm', 'fallbackLlm', 'embed', 'rag', 'health', 'firstByteTimeoutMs', 'numCtx', 'numPredict', 'keepAlive', 'think', 'promptVersion',
   'promptsDir', 'kbDir', 'dataDir', 'featureLevel', 'rateLimitPerMinute', 'corsOrigins', 'consentNoticeVersion',
   'retentionDays', 'maxMessages', 'maxMessageChars', 'maxBodyBytes',
 ] as const;
@@ -145,6 +154,7 @@ export function loadConfig(env: Env = process.env, file?: unknown): GatewayConfi
     embed,
     rag: ragConfig(json.rag),
     firstByteTimeoutMs: int(json, 'firstByteTimeoutMs'),
+    health: healthOptions(json.health),
     numCtx: int(json, 'numCtx'),
     numPredict: int(json, 'numPredict'),
     keepAlive: str(json, 'keepAlive', ''),

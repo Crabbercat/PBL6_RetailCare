@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { loadKnowledgeBase } from './kb.js';
+import { LlmHealth } from './health.js';
 import { embed } from './llm.js';
 import { PromptBuilder } from './prompt.js';
 import { KbRetriever } from './rag.js';
@@ -33,7 +34,10 @@ const purge = () => store.purgeExpired()
 void purge();
 setInterval(purge, 24 * 60 * 60 * 1000).unref();
 
-serve({ fetch: createApp({ config, prompts, store, retriever }).fetch, port: config.port }, (info) => {
+const health = new LlmHealth(config.llm, config.health, Boolean(config.fallbackLlm));
+health.start();
+
+serve({ fetch: createApp({ config, prompts, store, retriever, health }).fetch, port: config.port }, (info) => {
   console.log(`[gateway] listening on :${info.port}; kb ${kb.docs.length} docs (${kb.version}); levels`, config.featureLevel,
     '; retrieval for', ragRoles());
 });

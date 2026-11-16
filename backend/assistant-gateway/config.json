@@ -10,6 +10,12 @@
     "model": "bge-m3"
   },
   "firstByteTimeoutMs": 90000,
+  "health": {
+    "intervalMs": 120000,
+    "timeoutMs": 5000,
+    "activeWindowMs": 600000,
+    "retryAfterMs": 60000
+  },
   "numCtx": 8192,
   "numPredict": 1024,
   "keepAlive": "30m",

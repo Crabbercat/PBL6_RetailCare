@@ -4,6 +4,7 @@ import { cors } from 'hono/cors';
 import { ROLE_BY_ROLE_ID, verifyAccessToken, type UserRole } from './auth.js';
 import { originAllowed, type FeatureLevel, type GatewayConfig, type LlmTarget } from './config.js';
 import { postChat, summarizeStream, UpstreamError, warmUp } from './llm.js';
+import { LlmHealth } from './health.js';
 import type { PromptBuilder } from './prompt.js';
 import type { ScoredChunk } from './rag.js';
 import { RateLimiter } from './rateLimit.js';
@@ -13,7 +14,6 @@ import { allowedToolNames, filterTools } from './tools.js';
 export const CONTRACT_VERSION = 1;
 const BASE = '/api/assistant/v1';
 
-type LlmStatus = 'unknown' | 'ok' | 'degraded' | 'unavailable';
 
 interface Caller {
   userId: number;
@@ -35,6 +35,7 @@ export interface GatewayDeps {
   prompts: PromptBuilder;
   store: InteractionStore;
   retriever?: Retriever;
+  health?: LlmHealth;
   fetchImpl?: typeof fetch;
 }
 
@@ -71,10 +72,10 @@ function sanitizeMessages(raw: unknown, config: GatewayConfig): ClientMessage[] 
   return messages;
 }
 
-export function createApp({ config, prompts, store, retriever, fetchImpl = fetch }: GatewayDeps) {
+export function createApp({ config, prompts, store, retriever, fetchImpl = fetch, health: givenHealth }: GatewayDeps) {
+  const health = givenHealth ?? new LlmHealth(config.llm, config.health, Boolean(config.fallbackLlm), fetchImpl);
   const app = new Hono<Env>();
   const limiter = new RateLimiter(config.rateLimitPerMinute);
-  let llmStatus: LlmStatus = 'unknown';
 
   app.get('/healthz', (c) => c.json({ status: 'ok' }));
 
@@ -103,17 +104,21 @@ export function createApp({ config, prompts, store, retriever, fetchImpl = fetch
 
   app.get(`${BASE}/config`, (c) => {
     const caller = c.get('caller');
-    if (config.featureLevel[caller.role] !== 'OFF') {
-      warmUp(config.llm, { keepAlive: config.keepAlive, numCtx: config.numCtx }, fetchImpl);
+    const configured = config.featureLevel[caller.role];
+    if (configured !== 'OFF') {
+      health.touch();
+      if (!health.skipPrimary()) warmUp(config.llm, { keepAlive: config.keepAlive, numCtx: config.numCtx }, fetchImpl);
     }
     return c.json({
       contract_version: CONTRACT_VERSION,
       role: caller.role,
-      feature_level: config.featureLevel[caller.role],
+      // MVP while the main model is down and the CPU fallback serves (detailed-spec 9.4).
+      feature_level: health.effectiveLevel(configured),
+      configured_feature_level: configured,
       prompt_version: prompts.version,
       consent_notice_version: config.consentNoticeVersion,
       consent: caller.consent,
-      llm_status: llmStatus,
+      llm_status: health.value,
     });
   });
 
@@ -180,11 +185,13 @@ export function createApp({ config, prompts, store, retriever, fetchImpl = fetch
       return request;
     };
 
-    const attempts: { target: LlmTarget; level: FeatureLevel }[] = [{ target: config.llm, level }];
+    health.touch();
+    // The main model failed recently: go straight to the fallback instead of waiting for its timeout each turn.
+    const attempts: { target: LlmTarget; level: FeatureLevel }[] = health.skipPrimary() ? [] : [{ target: config.llm, level }];
     if (config.fallbackLlm) attempts.push({ target: config.fallbackLlm, level: 'MVP' });
 
     const started = Date.now();
-    for (const [index, attempt] of attempts.entries()) {
+    for (const attempt of attempts) {
       const request = buildRequest(attempt.level);
       let upstream: Response;
       try {
@@ -193,16 +200,19 @@ export function createApp({ config, prompts, store, retriever, fetchImpl = fetch
         });
       } catch (error) {
         console.warn(`[chat] ${correlationId} ${attempt.target.baseUrl}: ${(error as Error).message}`);
-        if (index === 0 && error instanceof UpstreamError) llmStatus = 'unavailable';
+        if (attempt.target === config.llm && error instanceof UpstreamError) health.markDown();
         continue;
       }
-      llmStatus = index === 0 ? 'ok' : 'degraded';
+      const primary = attempt.target === config.llm;
+      if (primary) health.markOk();
       const [toClient, toLog] = upstream.body!.tee();
       void summarizeStream(toLog).then((summary) => {
         const latencyMs = Date.now() - started;
         store.logOps({
           kind: 'llm_call', correlation_id: correlationId, user_ref: caller.userRef, role: caller.role,
-          model: attempt.target.model, degraded: index > 0, latency_ms: latencyMs, kb_chunks: retrieved.length,
+          model: attempt.target.model, degraded: !primary, latency_ms: latencyMs, kb_chunks: retrieved.length,
+          // Rough GPU time for budget tracking (detailed-spec 9.4.2): the main model works for the whole stream.
+          gpu_ms: primary ? latencyMs : 0,
           prompt_tokens: summary.promptTokens, output_tokens: summary.outputTokens, error: summary.error,
         });
         if (caller.consent !== true) return;

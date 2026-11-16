@@ -13,6 +13,11 @@
   - the idempotency table is `repair_service_idempotency_keys` (the spec still says `idempotency_keys`);
   - write requests carry the key in the `Idempotency-Key` header (issue #16), not in an `idempotency_key` field of
     the Command (spec 6.4).
+  - the caller's identity comes from the `X-RetailCare-User-Id` / `X-RetailCare-Role-Id` headers the API Gateway
+    sets after verifying the token (prerequisite P1 of `docs/chatbot/detailed-spec.md`), not from `created_by` /
+    `updated_by` / `customer_id` of the Command, which are deprecated and ignored. Services take a `common.Caller`
+    built in the controller; role ids 1-3 act as Technician, 4 as Customer (user_id = customer_id, spec 5.5).
+    Never read identity from the body again.
 
 ## API contract
 

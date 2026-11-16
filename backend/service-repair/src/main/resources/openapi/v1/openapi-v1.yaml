@@ -5,9 +5,12 @@ info:
     Repair Service quản lý yêu cầu sửa chữa (service_requests), thiết bị trong yêu cầu
     (service_request_items), phiếu sửa chữa (repair_records) và lịch sử trạng thái (repair_history).
 
-    - Repair Service chỉ nhận request từ Orchestrator qua mạng nội bộ. Xác thực và kiểm tra vai trò
-      đã được Orchestrator thực hiện trước (mục 5.5); các trường created_by / updated_by / customer_id
-      trong command là user_id do Orchestrator điền, không lấy từ dữ liệu client gửi lên.
+    - Repair Service chỉ nhận request từ Orchestrator (API Gateway) qua mạng nội bộ. Gateway xác minh access token
+      (mục 5.5) rồi chèn header X-RetailCare-User-Id và X-RetailCare-Role-Id, sau khi xoá bản do client tự gửi.
+      Repair lấy danh tính người gọi từ hai header này (điều kiện tiên quyết P1): created_by / updated_by là user_id
+      của người gọi; với Customer, customer_id là user_id (mục 5.5: user_id của khách hàng chính là customer_id).
+      Các trường created_by / updated_by / customer_id trong command và customer_id trên query của Customer bị bỏ qua.
+      Thiếu header -> 401 UNAUTHORIZED; vai trò không được phép -> 403 FORBIDDEN.
     - Mọi thao tác ghi nằm trong một transaction; phiếu sửa chữa được đọc bằng SELECT ... FOR UPDATE.
       Mỗi lần đổi trạng thái đều ghi thêm một dòng repair_history.
     - Mọi request ghi (POST, PUT, PATCH) bắt buộc có header Idempotency-Key (UUID của client, Orchestrator
@@ -58,9 +61,11 @@ paths:
       description: |
         Ghi service_requests, mỗi item ghi một service_request_items và một repair_records
         (status = RECEIVED, technician_id = NULL), kèm một dòng repair_history (status = RECEIVED,
-        updated_by = created_by). Orchestrator đã đổi sku_number sang variant_id qua Inventory trước khi gửi command.
+        updated_by = user_id của người gọi). Orchestrator đã đổi sku_number sang variant_id qua Inventory trước khi gửi command.
       operationId: createServiceRequest
       parameters:
+        - $ref: './components/parameters/UserId.yaml'
+        - $ref: './components/parameters/RoleId.yaml'
         - $ref: './components/parameters/IdempotencyKey.yaml'
       requestBody:
         required: true
@@ -71,7 +76,6 @@ paths:
             examples:
               success:
                 value:
-                  created_by: 7
                   customer_id: 42
                   description: Máy không lên nguồn sau khi rơi nước
                   items:
@@ -103,6 +107,29 @@ paths:
                         condition: Màn hình nứt góc trái, vỏ trầy
                         repair_id: 9001
                         status: RECEIVED
+        '401':
+          description: UNAUTHORIZED (thiếu hoặc sai header X-RetailCare-User-Id / X-RetailCare-Role-Id, tức request không đi qua API Gateway)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                unauthorized:
+                  value:
+                    code: UNAUTHORIZED
+                    message: Thiếu hoặc sai danh tính người gọi
+                    details: [X-RetailCare-User-Id]
+        '403':
+          description: FORBIDDEN (chỉ Technician được tạo yêu cầu)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                forbidden:
+                  value:
+                    code: FORBIDDEN
+                    message: Vai trò không được phép thực hiện thao tác này
         '422':
           description: VALIDATION_ERROR (dữ liệu không hợp lệ; thiếu hoặc sai header Idempotency-Key) hoặc IDEMPOTENCY_KEY_MISMATCH
           content:
@@ -131,14 +158,16 @@ paths:
       tags: [ServiceRequests]
       summary: Xem danh sách yêu cầu sửa chữa
       description: |
-        Khi người gọi là Customer, Orchestrator truyền customer_id = user_id để chỉ trả về
-        các yêu cầu khách hàng đó sở hữu.
+        Customer chỉ nhận các yêu cầu mình sở hữu (customer_id = user_id), tham số customer_id bị bỏ qua.
+        Technician nhận tất cả, hoặc lọc theo customer_id.
       operationId: getServiceRequests
       parameters:
+        - $ref: './components/parameters/UserId.yaml'
+        - $ref: './components/parameters/RoleId.yaml'
         - name: customer_id
           in: query
           required: false
-          description: Lọc theo khách hàng sở hữu yêu cầu
+          description: Technician lọc theo khách hàng sở hữu yêu cầu; bị bỏ qua khi người gọi là Customer
           schema:
             type: integer
             format: int64
@@ -166,6 +195,29 @@ paths:
                           condition: Màn hình nứt góc trái, vỏ trầy
                           repair_id: 9001
                           status: DIAGNOSING
+        '401':
+          description: UNAUTHORIZED (thiếu hoặc sai header X-RetailCare-User-Id / X-RetailCare-Role-Id, tức request không đi qua API Gateway)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                unauthorized:
+                  value:
+                    code: UNAUTHORIZED
+                    message: Thiếu hoặc sai danh tính người gọi
+                    details: [X-RetailCare-User-Id]
+        '403':
+          description: FORBIDDEN (vai trò của người gọi không được dùng Repair Service)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                forbidden:
+                  value:
+                    code: FORBIDDEN
+                    message: Vai trò không được phép thực hiện thao tác này
         '422':
           description: VALIDATION_ERROR (customer_id không phải số nguyên)
           content:
@@ -196,6 +248,8 @@ paths:
       summary: Xem chi tiết yêu cầu sửa chữa
       operationId: getServiceRequestById
       parameters:
+        - $ref: './components/parameters/UserId.yaml'
+        - $ref: './components/parameters/RoleId.yaml'
         - name: request_id
           in: path
           required: true
@@ -207,7 +261,8 @@ paths:
         - name: customer_id
           in: query
           required: false
-          description: Orchestrator truyền user_id khi người gọi là Customer; khác chủ sở hữu yêu cầu thì trả 403
+          deprecated: true
+          description: Không dùng nữa và bị bỏ qua; Customer chỉ xem được yêu cầu có customer_id = user_id của mình (khác thì 403)
           schema:
             type: integer
             format: int64
@@ -232,8 +287,20 @@ paths:
                         condition: Màn hình nứt góc trái, vỏ trầy
                         repair_id: 9001
                         status: RECEIVED
+        '401':
+          description: UNAUTHORIZED (thiếu hoặc sai header X-RetailCare-User-Id / X-RetailCare-Role-Id, tức request không đi qua API Gateway)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                unauthorized:
+                  value:
+                    code: UNAUTHORIZED
+                    message: Thiếu hoặc sai danh tính người gọi
+                    details: [X-RetailCare-User-Id]
         '403':
-          description: FORBIDDEN (khách hàng không sở hữu yêu cầu này)
+          description: FORBIDDEN (khách hàng không sở hữu yêu cầu này, hoặc vai trò không được phép)
           content:
             application/json:
               schema:
@@ -281,7 +348,7 @@ paths:
   # ==========================================
   # UC-04 Cập nhật trạng thái sửa chữa (mục 5.7)
   # STATE TRANSITIONS:
-  #   - RECEIVED -> DIAGNOSING (gán technician_id = updated_by)
+  #   - RECEIVED -> DIAGNOSING (gán technician_id = user_id của người gọi)
   #   - DIAGNOSING / REPAIRING -> UNREPAIRABLE (bắt buộc note)
   #   - COMPLETED / CANCELLED / UNREPAIRABLE -> RETURNED
   # ==========================================
@@ -291,15 +358,17 @@ paths:
       summary: Cập nhật trạng thái sửa chữa (Technician)
       description: |
         Dành cho các bước chuyển chỉ đổi trạng thái, không ghi thêm dữ liệu nghiệp vụ.
-        Chuyển RECEIVED -> DIAGNOSING thì gán technician_id = updated_by (nhận việc).
+        Chuyển RECEIVED -> DIAGNOSING thì gán technician_id = user_id của người gọi (nhận việc).
 
         Thứ tự kiểm tra, gặp điều kiện đầu tiên không đạt thì dừng và trả lỗi:
         1. status không thuộc {DIAGNOSING, UNREPAIRABLE, RETURNED}, hoặc chuyển sang UNREPAIRABLE mà thiếu note -> 422
         2. Không tìm thấy phiếu sửa chữa theo repair_id -> 404
-        3. updated_by khác technician_id của phiếu (không áp dụng cho RECEIVED -> DIAGNOSING) -> 403
+        3. người gọi không phải kỹ thuật viên được giao phiếu (không áp dụng cho RECEIVED -> DIAGNOSING) -> 403
         4. Cặp (trạng thái hiện tại -> trạng thái mới) không hợp lệ -> 409
       operationId: updateRepairStatus
       parameters:
+        - $ref: './components/parameters/UserId.yaml'
+        - $ref: './components/parameters/RoleId.yaml'
         - name: repair_id
           in: path
           required: true
@@ -319,7 +388,6 @@ paths:
               success:
                 value:
                   repair_id: 9001
-                  updated_by: 7
                   status: UNREPAIRABLE
                   note: Bo mạch chủ chập cháy, không còn linh kiện thay thế
       responses:
@@ -343,8 +411,20 @@ paths:
                     completed_at: null
                     history_id: 30012
                     changed_at: '2026-10-21T09:15:00+07:00'
+        '401':
+          description: UNAUTHORIZED (thiếu hoặc sai header X-RetailCare-User-Id / X-RetailCare-Role-Id, tức request không đi qua API Gateway)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                unauthorized:
+                  value:
+                    code: UNAUTHORIZED
+                    message: Thiếu hoặc sai danh tính người gọi
+                    details: [X-RetailCare-User-Id]
         '403':
-          description: FORBIDDEN (không phải kỹ thuật viên được giao phiếu này)
+          description: FORBIDDEN (người gọi không phải Technician, hoặc không phải kỹ thuật viên được giao phiếu này)
           content:
             application/json:
               schema:
@@ -414,10 +494,12 @@ paths:
         Thứ tự kiểm tra, gặp điều kiện đầu tiên không đạt thì dừng và trả lỗi:
         1. diagnosis rỗng, type không thuộc {WARRANTY, REPAIR}, hoặc cost < 0 -> 422
         2. Không tìm thấy phiếu sửa chữa theo repair_id -> 404
-        3. updated_by khác technician_id của phiếu -> 403
+        3. người gọi không phải kỹ thuật viên được giao phiếu -> 403
         4. Trạng thái hiện tại khác DIAGNOSING -> 409
       operationId: recordDiagnosis
       parameters:
+        - $ref: './components/parameters/UserId.yaml'
+        - $ref: './components/parameters/RoleId.yaml'
         - name: repair_id
           in: path
           required: true
@@ -437,7 +519,6 @@ paths:
               success:
                 value:
                   repair_id: 9001
-                  updated_by: 7
                   diagnosis: Hỏng IC nguồn do vào nước
                   type: REPAIR
                   cost: 1500000
@@ -462,8 +543,20 @@ paths:
                     completed_at: null
                     history_id: 30010
                     changed_at: '2026-10-21T08:30:00+07:00'
+        '401':
+          description: UNAUTHORIZED (thiếu hoặc sai header X-RetailCare-User-Id / X-RetailCare-Role-Id, tức request không đi qua API Gateway)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                unauthorized:
+                  value:
+                    code: UNAUTHORIZED
+                    message: Thiếu hoặc sai danh tính người gọi
+                    details: [X-RetailCare-User-Id]
         '403':
-          description: FORBIDDEN (không phải kỹ thuật viên được giao phiếu này)
+          description: FORBIDDEN (người gọi không phải Technician, hoặc không phải kỹ thuật viên được giao phiếu này)
           content:
             application/json:
               schema:
@@ -534,10 +627,12 @@ paths:
         Thứ tự kiểm tra, gặp điều kiện đầu tiên không đạt thì dừng và trả lỗi:
         1. repair_result rỗng -> 422
         2. Không tìm thấy phiếu sửa chữa theo repair_id -> 404
-        3. updated_by khác technician_id của phiếu -> 403
+        3. người gọi không phải kỹ thuật viên được giao phiếu -> 403
         4. Trạng thái hiện tại khác REPAIRING -> 409
       operationId: completeRepair
       parameters:
+        - $ref: './components/parameters/UserId.yaml'
+        - $ref: './components/parameters/RoleId.yaml'
         - name: repair_id
           in: path
           required: true
@@ -557,7 +652,6 @@ paths:
               success:
                 value:
                   repair_id: 9001
-                  updated_by: 7
                   repair_result: Đã thay IC nguồn, máy hoạt động bình thường
       responses:
         '200':
@@ -580,8 +674,20 @@ paths:
                     completed_at: '2026-10-22T16:00:00+07:00'
                     history_id: 30015
                     changed_at: '2026-10-22T16:00:00+07:00'
+        '401':
+          description: UNAUTHORIZED (thiếu hoặc sai header X-RetailCare-User-Id / X-RetailCare-Role-Id, tức request không đi qua API Gateway)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                unauthorized:
+                  value:
+                    code: UNAUTHORIZED
+                    message: Thiếu hoặc sai danh tính người gọi
+                    details: [X-RetailCare-User-Id]
         '403':
-          description: FORBIDDEN (không phải kỹ thuật viên được giao phiếu này)
+          description: FORBIDDEN (người gọi không phải Technician, hoặc không phải kỹ thuật viên được giao phiếu này)
           content:
             application/json:
               schema:
@@ -649,15 +755,17 @@ paths:
       summary: Khách hàng xác nhận / hủy yêu cầu sửa chữa (Customer)
       description: |
         Khách hàng quyết định theo từng phiếu sửa chữa. Đổi status sang REPAIRING nếu decision = APPROVE,
-        hoặc CANCELLED nếu decision = REJECT; repair_history ghi updated_by = customer_id.
+        hoặc CANCELLED nếu decision = REJECT; repair_history ghi updated_by = user_id của khách hàng.
 
         Thứ tự kiểm tra, gặp điều kiện đầu tiên không đạt thì dừng và trả lỗi:
         1. decision không thuộc {APPROVE, REJECT} -> 422
         2. Không tìm thấy phiếu sửa chữa theo repair_id -> 404
-        3. service_requests.customer_id của yêu cầu khác customer_id trong command -> 403
+        3. service_requests.customer_id của yêu cầu khác user_id của người gọi -> 403
         4. Trạng thái hiện tại khác WAITING_FOR_CUSTOMER_APPROVAL -> 409
       operationId: submitCustomerDecision
       parameters:
+        - $ref: './components/parameters/UserId.yaml'
+        - $ref: './components/parameters/RoleId.yaml'
         - name: repair_id
           in: path
           required: true
@@ -677,7 +785,6 @@ paths:
               success:
                 value:
                   repair_id: 9001
-                  customer_id: 42
                   decision: REJECT
                   note: Chi phí cao hơn dự kiến
       responses:
@@ -701,8 +808,20 @@ paths:
                     completed_at: null
                     history_id: 30011
                     changed_at: '2026-10-21T10:00:00+07:00'
+        '401':
+          description: UNAUTHORIZED (thiếu hoặc sai header X-RetailCare-User-Id / X-RetailCare-Role-Id, tức request không đi qua API Gateway)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                unauthorized:
+                  value:
+                    code: UNAUTHORIZED
+                    message: Thiếu hoặc sai danh tính người gọi
+                    details: [X-RetailCare-User-Id]
         '403':
-          description: FORBIDDEN (khách hàng không sở hữu yêu cầu này)
+          description: FORBIDDEN (người gọi không phải Customer sở hữu yêu cầu này, hoặc vai trò không được phép)
           content:
             application/json:
               schema:
@@ -768,6 +887,8 @@ paths:
       summary: Xem trạng thái, chẩn đoán, chi phí & kết quả sửa chữa
       operationId: getRepairRecordById
       parameters:
+        - $ref: './components/parameters/UserId.yaml'
+        - $ref: './components/parameters/RoleId.yaml'
         - name: repair_id
           in: path
           required: true
@@ -779,7 +900,8 @@ paths:
         - name: customer_id
           in: query
           required: false
-          description: Orchestrator truyền user_id khi người gọi là Customer; khác chủ sở hữu yêu cầu thì trả 403
+          deprecated: true
+          description: Không dùng nữa và bị bỏ qua; Customer chỉ xem được yêu cầu có customer_id = user_id của mình (khác thì 403)
           schema:
             type: integer
             format: int64
@@ -802,8 +924,20 @@ paths:
                     cost: 1500000
                     repair_result: null
                     completed_at: null
+        '401':
+          description: UNAUTHORIZED (thiếu hoặc sai header X-RetailCare-User-Id / X-RetailCare-Role-Id, tức request không đi qua API Gateway)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                unauthorized:
+                  value:
+                    code: UNAUTHORIZED
+                    message: Thiếu hoặc sai danh tính người gọi
+                    details: [X-RetailCare-User-Id]
         '403':
-          description: FORBIDDEN (khách hàng không sở hữu yêu cầu này)
+          description: FORBIDDEN (người gọi không phải Customer sở hữu yêu cầu này, hoặc vai trò không được phép)
           content:
             application/json:
               schema:
@@ -855,9 +989,11 @@ paths:
     get:
       tags: [RepairRecords]
       summary: Xem lịch sử chuyển trạng thái của phiếu sửa chữa
-      description: Trả về các dòng repair_history của phiếu, sắp xếp theo created_at tăng dần.
+      description: Trả về các dòng repair_history của phiếu, sắp xếp theo created_at tăng dần. Customer chỉ xem được phiếu của mình.
       operationId: getRepairHistory
       parameters:
+        - $ref: './components/parameters/UserId.yaml'
+        - $ref: './components/parameters/RoleId.yaml'
         - name: repair_id
           in: path
           required: true
@@ -896,6 +1032,29 @@ paths:
                       status: WAITING_FOR_CUSTOMER_APPROVAL
                       note: null
                       created_at: '2026-10-21T08:30:00+07:00'
+        '401':
+          description: UNAUTHORIZED (thiếu hoặc sai header X-RetailCare-User-Id / X-RetailCare-Role-Id, tức request không đi qua API Gateway)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                unauthorized:
+                  value:
+                    code: UNAUTHORIZED
+                    message: Thiếu hoặc sai danh tính người gọi
+                    details: [X-RetailCare-User-Id]
+        '403':
+          description: FORBIDDEN (khách hàng không sở hữu phiếu này, hoặc vai trò không được phép)
+          content:
+            application/json:
+              schema:
+                $ref: './components/schemas/results/ErrorResult.yaml'
+              examples:
+                forbidden:
+                  value:
+                    code: FORBIDDEN
+                    message: Khách hàng không sở hữu yêu cầu sửa chữa này
         '404':
           description: NOT_FOUND (không tìm thấy phiếu sửa chữa)
           content:

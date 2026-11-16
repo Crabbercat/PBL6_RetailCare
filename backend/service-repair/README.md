@@ -46,7 +46,10 @@ docker compose -f infrastructure/docker-compose.yml up --build -d
 docker compose -f infrastructure/docker-compose.yml up --build -d service-repair
 ```
 
-- API: `http://localhost:8085/api/repair-service/v1`
+- API: `http://localhost:8085/api/repair-service/v1`. Mọi request cần header `X-RetailCare-User-Id` và
+  `X-RetailCare-Role-Id` (API Gateway tự chèn sau khi xác minh token); gọi thẳng service thì tự thêm, ví dụ
+  `curl -H 'X-RetailCare-User-Id: 7' -H 'X-RetailCare-Role-Id: 3' .../service-requests`. Thiếu header thì 401.
+  Vì service tin hai header này, cổng của service không được mở ra ngoài mạng nội bộ.
 - Health: `http://localhost:8085/actuator/health`
 - Swagger UI (hiển thị chính contract `openapi-v1.yaml`): `http://localhost:8085/swagger-ui/index.html`
 - Contract: `http://localhost:8085/v1/openapi-v1.yaml`; tài liệu springdoc sinh từ code: `http://localhost:8085/v3/api-docs`

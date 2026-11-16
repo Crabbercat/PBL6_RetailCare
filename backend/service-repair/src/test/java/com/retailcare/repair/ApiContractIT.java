@@ -6,6 +6,7 @@ import com.retailcare.repair.api.model.RecordDiagnosisCommand;
 import com.retailcare.repair.api.model.ServiceRequestItemResult;
 import com.retailcare.repair.api.model.UpdateRepairStatusCommand;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.math.BigDecimal;
@@ -32,22 +33,43 @@ class ApiContractIT extends IntegrationTest {
         for (long repairId : repairIds) {
             assertThat(status(repairId, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING)).isEqualTo(200);
             assertThat(call(put(records(repairId) + "/diagnosis"), new RecordDiagnosisCommand(repairId,
-                    TECHNICIAN, "Hỏng IC nguồn", RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("1500000")))).isEqualTo(200);
+                    "Hỏng IC nguồn", RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("1500000")))).isEqualTo(200);
         }
         assertThat(decide(approved, CustomerDecisionCommand.DecisionEnum.APPROVE)).isEqualTo(200);
         assertThat(decide(rejected, CustomerDecisionCommand.DecisionEnum.REJECT)).isEqualTo(200);
         assertThat(call(put(records(approved) + "/completion"),
-                new CompleteRepairCommand(approved, TECHNICIAN, "Đã thay IC nguồn"))).isEqualTo(200);
+                new CompleteRepairCommand(approved, "Đã thay IC nguồn"))).isEqualTo(200);
         assertThat(call(put(records(rejected) + "/completion"),
-                new CompleteRepairCommand(rejected, TECHNICIAN, "Đã thay IC nguồn"))).isEqualTo(409);
+                new CompleteRepairCommand(rejected, "Đã thay IC nguồn"))).isEqualTo(409);
         assertThat(status(approved, UpdateRepairStatusCommand.StatusEnum.RETURNED)).isEqualTo(200);
 
         assertThat(read(BASE + "/service-requests")).isEqualTo(200);
         assertThat(read(BASE + "/service-requests?customer_id=" + CUSTOMER)).isEqualTo(200);
-        assertThat(read(BASE + "/service-requests/1?customer_id=43")).isEqualTo(403);
-        assertThat(read(records(approved) + "?customer_id=" + CUSTOMER)).isEqualTo(200);
+        assertThat(read(BASE + "/service-requests/1", 43L, CUSTOMER_ROLE)).isEqualTo(403);
+        assertThat(read(records(approved), CUSTOMER, CUSTOMER_ROLE)).isEqualTo(200);
+        assertThat(read(records(approved) + "/history", 43L, CUSTOMER_ROLE)).isEqualTo(403);
         assertThat(read(records(approved) + "/history")).isEqualTo(200);
         assertThat(read(records(999_999L) + "/history")).isEqualTo(404);
+    }
+
+    @Test
+    void requestsWithoutTheGatewayIdentityAreRejected() throws Exception {
+        MockHttpServletResponse missing = mvc.perform(get(BASE + "/service-requests")).andReturn().getResponse();
+        assertThat(missing.getStatus()).isEqualTo(401);
+        assertThat(missing.getContentAsString()).contains("UNAUTHORIZED");
+        assertThat(read(BASE + "/service-requests", TECHNICIAN, 9)).isEqualTo(403);
+    }
+
+    @Test
+    void rolesAreCheckedByTheService() throws Exception {
+        long repairId = createRequest(1).getItems().getFirst().getRepairId();
+
+        assertThat(sendAsCustomer(post(BASE + "/service-requests"), createCommand(1)).getResponse().getStatus()).isEqualTo(403);
+        assertThat(sendAsCustomer(patch(records(repairId) + "/status"),
+                new UpdateRepairStatusCommand(repairId, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING)).getResponse().getStatus())
+                .isEqualTo(403);
+        assertThat(call(post(records(repairId) + "/decision"),
+                new CustomerDecisionCommand(repairId, CustomerDecisionCommand.DecisionEnum.APPROVE))).isEqualTo(403);
     }
 
     @Test
@@ -65,13 +87,12 @@ class ApiContractIT extends IntegrationTest {
     }
 
     private int status(long repairId, UpdateRepairStatusCommand.StatusEnum status) throws Exception {
-        return call(patch(records(repairId) + "/status"),
-                new UpdateRepairStatusCommand(repairId, TECHNICIAN, status));
+        return call(patch(records(repairId) + "/status"), new UpdateRepairStatusCommand(repairId, status));
     }
 
     private int decide(long repairId, CustomerDecisionCommand.DecisionEnum decision) throws Exception {
-        return call(post(records(repairId) + "/decision"),
-                new CustomerDecisionCommand(repairId, CUSTOMER, decision));
+        return sendAsCustomer(post(records(repairId) + "/decision"), new CustomerDecisionCommand(repairId, decision))
+                .getResponse().getStatus();
     }
 
     private int call(MockHttpServletRequestBuilder request, Object body) throws Exception {
@@ -79,6 +100,6 @@ class ApiContractIT extends IntegrationTest {
     }
 
     private int read(String uri) throws Exception {
-        return mvc.perform(get(uri)).andReturn().getResponse().getStatus();
+        return read(uri, TECHNICIAN, STAFF_ROLE);
     }
 }

@@ -64,6 +64,9 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
   let disposed = false;
   let configured: FeatureLevel = 'MVP';
   let correlationId: string | null = null;
+  /** Gateway correlation id of the LLM call behind each answer, so ratings label the right call (detailed-spec 7.1). */
+  const correlationByMessage = new Map<string, string>();
+  let lastAnswerAt: number | null = null;
   let turnAbort: AbortController | null = null;
   let expiryTimer: ReturnType<typeof setTimeout> | null = null;
   let pendingArgs: Record<string, unknown> | null = null;
@@ -114,11 +117,15 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
       if (!streamingId) {
         streamingId = id;
         addMessage({ id, kind: 'assistant', text: '', streaming: true, createdAt: isoNow(now) });
+        if (correlationId) correlationByMessage.set(id, correlationId);
         set({ status: 'streaming' });
       }
       updateMessage(id, (message) => (message.kind === 'assistant' ? { ...message, text: message.text + text } : message));
     }
-    if (streamingId) updateMessage(streamingId, (message) => (message.kind === 'assistant' ? { ...message, streaming: false } : message));
+    if (streamingId) {
+      updateMessage(streamingId, (message) => (message.kind === 'assistant' ? { ...message, streaming: false } : message));
+      lastAnswerAt = now();
+    }
     streamingId = null;
     return new AIMessage({
       id,
@@ -255,7 +262,7 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     }));
     reseed([...messages, ...answers]);
     addMessage({ id: uuid(), kind: 'action_result', actionId: action.id, outcome: 'expired', summary: `${action.title}: thẻ xác nhận đã hết hạn` });
-    postEvent(host, { type: 'action', conversation_id: conversationId, tool: action.tool, outcome: 'expired' });
+    postEvent(host, { type: 'action', conversation_id: conversationId, correlation_id: correlationId, tool: action.tool, outcome: 'expired' });
     set({ pendingAction: null, status: 'idle' });
   }
 
@@ -302,6 +309,11 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
       if (snapshot.status === 'awaiting_confirmation') await expirePending();
       if (snapshot.status !== 'idle') throw new Error(`Cannot send while ${snapshot.status}`);
       if (snapshot.featureLevel !== configured) set({ featureLevel: configured });
+      // Asking again right after an answer is a quality signal (detailed-spec 7.1); the export decides how to use it.
+      if (lastAnswerAt !== null && snapshot.messages.at(-1)?.kind === 'assistant') {
+        postEvent(host, { type: 'follow_up', conversation_id: conversationId, correlation_id: correlationId,
+          seconds_since_answer: Math.round((now() - lastAnswerAt) / 1000) });
+      }
       addMessage({ id: uuid(), kind: 'user', text: message, createdAt: isoNow(now) });
       const human = new HumanMessage(message);
       const messages = threadSeeded ? [human] : [...seed, human];
@@ -356,13 +368,16 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
       const action = snapshot.pendingAction;
       if (!action || action.id !== actionId) return;
       addMessage({ id: uuid(), kind: 'action_result', actionId, outcome: 'cancelled', summary: `${action.title}: đã huỷ` });
-      postEvent(host, { type: 'action', conversation_id: conversationId, tool: action.tool, outcome: 'cancelled', args_before: pendingArgs });
+      postEvent(host, { type: 'action', conversation_id: conversationId, correlation_id: correlationId, tool: action.tool, outcome: 'cancelled', args_before: pendingArgs });
       void resume({ kind: 'cancel' });
     },
 
     rate(messageId, rating, reason) {
       updateMessage(messageId, (message) => (message.kind === 'assistant' ? { ...message, rating } : message));
-      postEvent(host, { type: 'rating', conversation_id: conversationId, message_id: messageId, rating, reason });
+      postEvent(host, {
+        type: 'rating', conversation_id: conversationId, correlation_id: correlationByMessage.get(messageId) ?? null,
+        message_id: messageId, rating, reason,
+      });
       persistChatOnly();
     },
 

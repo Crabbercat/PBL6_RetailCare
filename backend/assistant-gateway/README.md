@@ -127,6 +127,16 @@ Frontend (`frontend/assistant-web`) đọc `VITE_ASSISTANT_URL=http://localhost:
 
 Trong `dataDir` (Docker: volume `/app/data`), file JSONL theo ngày: `llm_calls-*.jsonl`, `events-*.jsonl`, `conversations-*.jsonl` (chỉ người đồng ý), `ops-*.jsonl` (số liệu vận hành, không có nội dung). File cũ hơn `retentionDays` (180) bị xoá mỗi ngày. Đồng ý của người dùng lưu ở `consent.json`.
 
+Xử lý dữ liệu (spec 7.2, 7.3, 9.4.2). Dev: `npm run data -- <lệnh>`; trong Docker: `docker compose exec assistant-gateway node dist/data.js <lệnh>`.
+
+| Lệnh | Việc |
+|---|---|
+| `export [--out FILE] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--all]` | Xuất JSONL dạng `{ messages, tools, meta }` dùng thẳng với chat template. Mặc định chỉ mẫu tốt: có 👍, hoặc thao tác ghi được xác nhận và API trả 2xx; người dùng sửa tham số trên thẻ thì đáp án là tham số sau khi sửa. 👎, thẻ bị huỷ/hết hạn, API lỗi không bao giờ là mẫu tốt. `--all` xuất cả mẫu khác kèm nhãn. SĐT, email, IMEI/serial, địa chỉ và họ tên (lấy từ kết quả `search_customers`) được che trước khi ghi |
+| `delete-user --user-id N` (cần `LOG_HASH_SECRET`) hoặc `--user-ref HEX` | Xoá mọi dòng log và đồng ý của một người dùng; khởi động lại Gateway sau đó |
+| `usage [--from …] [--to …]` | Số lượt, số lượt dùng model dự phòng, ước lượng giây GPU và độ trễ trung bình theo ngày |
+
+Nhãn chất lượng đến từ `POST /events`: client gửi `correlation_id` của lượt chat mà sự kiện nói tới (đánh giá, thẻ xác nhận, kết quả API, hỏi lại ngay sau câu trả lời).
+
 ## Test
 
 ```bash

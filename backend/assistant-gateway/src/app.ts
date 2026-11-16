@@ -136,7 +136,9 @@ export function createApp({ config, prompts, store, retriever, fetchImpl = fetch
       return c.json(errorBody('VALIDATION_ERROR', 'unknown event type'), 422);
     }
     if (caller.consent === true) {
-      store.logEvent({ ...body, user_ref: caller.userRef, role: caller.role, correlation_id: c.get('correlationId') });
+      // correlation_id from the client names the chat turn the event is about; keep it to label that LLM call.
+      const turn = typeof body.correlation_id === 'string' ? body.correlation_id.slice(0, 64) : null;
+      store.logEvent({ ...body, correlation_id: turn, event_id: c.get('correlationId'), user_ref: caller.userRef, role: caller.role });
     } else {
       store.logOps({ kind: 'event', type: body.type, role: caller.role });
     }
@@ -218,7 +220,7 @@ export function createApp({ config, prompts, store, retriever, fetchImpl = fetch
         if (caller.consent !== true) return;
         store.logConversation({ conversation_id: conversationId, user_ref: caller.userRef, role: caller.role, feature_level: attempt.level });
         store.logLlmCall({
-          correlation_id: correlationId, conversation_id: conversationId, user_ref: caller.userRef,
+          correlation_id: correlationId, conversation_id: conversationId, user_ref: caller.userRef, role: caller.role,
           model: attempt.target.model, prompt_version: prompts.version, kb_version: prompts.kbVersion,
           feature_level: attempt.level, messages, tools: request.tools ?? [],
           kb_chunks: retrieved.map((chunk) => ({ id: chunk.id, score: Number(chunk.score.toFixed(3)) })),

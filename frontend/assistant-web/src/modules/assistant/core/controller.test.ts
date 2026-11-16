@@ -258,5 +258,16 @@ describe('feedback', () => {
     expect(controller.getSnapshot().consent).toBe(true);
     expect(controller.getSnapshot().messages.find((m) => m.id === answer.id)).toMatchObject({ rating: 'up' });
     expect(gateway.requests.find((r) => r.url.endsWith('/consent'))).toMatchObject({ method: 'PUT', body: { granted: true } });
+    const rating = gateway.requests.find((r) => (r.body as { type?: string } | undefined)?.type === 'rating')!;
+    expect(rating.body).toHaveProperty('correlation_id');
+  });
+
+  it('reports a follow-up question asked right after an answer', async () => {
+    const { controller } = setup([{ text: 'Trả lời.' }, { text: 'Trả lời lại.' }]);
+    await controller.send('Hỏi');
+    await controller.send('Ý tôi là phiếu khác');
+    await waitFor(() => gateway.requests.some((r) => (r.body as { type?: string } | undefined)?.type === 'follow_up'));
+    const followUp = gateway.requests.find((r) => (r.body as { type?: string } | undefined)?.type === 'follow_up')!;
+    expect(followUp.body).toMatchObject({ type: 'follow_up', seconds_since_answer: expect.any(Number) });
   });
 });

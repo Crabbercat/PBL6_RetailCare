@@ -1,0 +1,28 @@
+{
+  "port": 8090,
+  "llm": {
+    "baseUrl": "http://localhost:11434",
+    "model": "qwen3:8b"
+  },
+  "fallbackLlm": null,
+  "firstByteTimeoutMs": 90000,
+  "numCtx": 8192,
+  "numPredict": 1024,
+  "keepAlive": "30m",
+  "think": false,
+  "promptVersion": "v1",
+  "promptsDir": "prompts",
+  "kbDir": "kb",
+  "dataDir": "data",
+  "featureLevel": {
+    "TECHNICIAN": "MVP",
+    "CUSTOMER": "MVP"
+  },
+  "rateLimitPerMinute": 20,
+  "corsOrigins": ["http://localhost:*", "http://127.0.0.1:*"],
+  "consentNoticeVersion": "1",
+  "retentionDays": 180,
+  "maxMessages": 60,
+  "maxMessageChars": 8000,
+  "maxBodyBytes": 524288
+}

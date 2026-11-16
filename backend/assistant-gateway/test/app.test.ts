@@ -42,13 +42,30 @@ describe('authentication', () => {
 describe('GET /config', () => {
   it('returns the role, level and consent from the token, and warms the LLM up', async () => {
     const llm = fakeLlm(() => new Response('{"models":[]}'));
-    const { app } = buildApp({ FEATURE_LEVEL_TECHNICIAN: 'GOAL_R' }, llm.fetchImpl);
+    const { app } = buildApp({ featureLevel: { TECHNICIAN: 'GOAL_R', CUSTOMER: 'MVP' } }, llm.fetchImpl);
     const response = await app.request('/api/assistant/v1/config', { headers: auth(TECH) });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ role: 'TECHNICIAN', feature_level: 'GOAL_R', consent: null, prompt_version: 'v1' });
     expect(response.headers.get('x-correlation-id')).toBeTruthy();
-    expect(llm.calls[0].url).toBe('https://modal.example/api/tags');
+    // An empty /api/chat loads the model (GET /api/tags would not), with the same num_ctx as chat
+    // requests so Ollama does not reload it on the first real turn.
+    expect(llm.calls[0].url).toBe('https://modal.example/api/chat');
+    expect(llm.calls[0].body).toMatchObject({ messages: [], keep_alive: '30m', options: { num_ctx: 8192 } });
+    expect(llm.calls[0].body.model).toBeTruthy();
     expect(llm.calls[0].headers.authorization).toBe('Bearer llm-key');
+  });
+
+  it('starts only one warm-up while the model is still loading', async () => {
+    let finish: (response: Response) => void = () => undefined;
+    const llm = fakeLlm(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const { app } = buildApp({}, llm.fetchImpl);
+    await app.request('/api/assistant/v1/config', { headers: auth(TECH) });
+    await app.request('/api/assistant/v1/config', { headers: auth(CUSTOMER) });
+    expect(llm.calls).toHaveLength(1);
+    finish(new Response('{"done":true}'));
+    await settle();
+    await app.request('/api/assistant/v1/config', { headers: auth(TECH) });
+    expect(llm.calls).toHaveLength(2);
   });
 });
 
@@ -78,7 +95,7 @@ describe('POST /chat', () => {
 
   it('passes only the tools allowed for the role and level', async () => {
     const llm = fakeLlm(() => okStream());
-    const { app } = buildApp({ FEATURE_LEVEL: 'GOAL' }, llm.fetchImpl);
+    const { app } = buildApp({ featureLevel: { TECHNICIAN: 'GOAL', CUSTOMER: 'GOAL' } }, llm.fetchImpl);
     await chat(app, CUSTOMER, {
       messages: [{ role: 'user', content: 'Máy tôi sao rồi?' }],
       tools: [tool('get_repair_record'), tool('submit_customer_decision'), tool('record_diagnosis')],
@@ -95,7 +112,7 @@ describe('POST /chat', () => {
   });
 
   it('validates the conversation', async () => {
-    const { app } = buildApp({ MAX_MESSAGES: '2', MAX_MESSAGE_CHARS: '10' }, fakeLlm(() => okStream()).fetchImpl);
+    const { app } = buildApp({ maxMessages: 2, maxMessageChars: 10 }, fakeLlm(() => okStream()).fetchImpl);
     expect((await chat(app, TECH, { messages: [] })).status).toBe(422);
     expect((await chat(app, TECH, { messages: [{ role: 'user', content: 'quá dài so với giới hạn' }] })).status).toBe(422);
     const many = Array.from({ length: 3 }, () => ({ role: 'user', content: 'a' }));
@@ -103,7 +120,7 @@ describe('POST /chat', () => {
   });
 
   it('rate-limits per user', async () => {
-    const { app } = buildApp({ RATE_LIMIT_PER_MINUTE: '1' }, fakeLlm(() => okStream()).fetchImpl);
+    const { app } = buildApp({ rateLimitPerMinute: 1 }, fakeLlm(() => okStream()).fetchImpl);
     expect((await chat(app, TECH, { messages: [{ role: 'user', content: 'a' }] })).status).toBe(200);
     const limited = await chat(app, TECH, { messages: [{ role: 'user', content: 'a' }] });
     expect(limited.status).toBe(429);
@@ -113,7 +130,7 @@ describe('POST /chat', () => {
 
   it('falls back to the CPU model at MVP when the GPU source fails', async () => {
     const llm = fakeLlm((call) => (call.url.startsWith('https://modal.example') ? new Response('down', { status: 502 }) : okStream('dự phòng')));
-    const { app } = buildApp({ FEATURE_LEVEL: 'GOAL', FALLBACK_LLM_BASE_URL: 'http://ollama:11434', FALLBACK_CHAT_MODEL: 'qwen3:1.7b' }, llm.fetchImpl);
+    const { app } = buildApp({ featureLevel: { TECHNICIAN: 'GOAL', CUSTOMER: 'GOAL' }, fallbackLlm: { baseUrl: 'http://ollama:11434', model: 'qwen3:1.7b' } }, llm.fetchImpl);
     const response = await chat(app, TECH, { messages: [{ role: 'user', content: 'a' }], tools: [tool('get_repair_record')] });
     expect(response.status).toBe(200);
     expect(response.headers.get('x-assistant-feature-level')).toBe('MVP');
@@ -128,7 +145,7 @@ describe('POST /chat', () => {
     const llm = fakeLlm((call) => new Promise<Response>((_resolve, reject) => {
       call.signal?.addEventListener('abort', () => reject(new Error('aborted')));
     }));
-    const { app } = buildApp({ FIRST_BYTE_TIMEOUT_MS: '10' }, llm.fetchImpl);
+    const { app } = buildApp({ firstByteTimeoutMs: 10 }, llm.fetchImpl);
     const response = await chat(app, TECH, { messages: [{ role: 'user', content: 'a' }] });
     expect(response.status).toBe(503);
     expect((await response.json()).code).toBe('UNAVAILABLE');

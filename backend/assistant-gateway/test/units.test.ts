@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { verifyAccessToken } from '../src/auth.js';
 import { loadConfig, originAllowed } from '../src/config.js';
 import { docsFor, loadKnowledgeBase } from '../src/kb.js';
@@ -9,7 +9,7 @@ import { PromptBuilder } from '../src/prompt.js';
 import { RateLimiter } from '../src/rateLimit.js';
 import { InteractionStore } from '../src/store.js';
 import { allowedToolNames, filterTools } from '../src/tools.js';
-import { accessToken, SECRET, signToken } from './helpers.js';
+import { accessToken, CONFIG_PATH, fileConfig, SECRET, signToken } from './helpers.js';
 
 const KB_DIR = join(import.meta.dirname, '..', 'kb');
 const PROMPTS_DIR = join(import.meta.dirname, '..', 'prompts');
@@ -84,12 +84,34 @@ describe('tools filter', () => {
 });
 
 describe('config', () => {
-  it('requires secrets and validates feature levels', () => {
-    expect(() => loadConfig({ LOG_HASH_SECRET: 'x', LLM_BASE_URL: 'u' })).toThrow('JWT_SECRET');
-    expect(() => loadConfig({ JWT_SECRET: 'x', LOG_HASH_SECRET: 'x', LLM_BASE_URL: 'u', FEATURE_LEVEL: 'MAX' })).toThrow('FEATURE_LEVEL');
-    const config = loadConfig({ JWT_SECRET: 'x', LOG_HASH_SECRET: 'x', LLM_BASE_URL: 'https://m/', FEATURE_LEVEL: 'goal_r', FEATURE_LEVEL_CUSTOMER: 'MVP' });
-    expect(config.llm.baseUrl).toBe('https://m');
-    expect(config.featureLevel).toEqual({ TECHNICIAN: 'GOAL_R', CUSTOMER: 'MVP' });
+  const SECRETS = { JWT_SECRET: 'x', LOG_HASH_SECRET: 'x' };
+
+  it('loads the committed config.json and takes only secrets from env', () => {
+    const config = loadConfig({ ...SECRETS, CONFIG_FILE: CONFIG_PATH, LLM_API_KEY: 'k' });
+    expect(config.llm).toEqual({ baseUrl: 'http://localhost:11434', model: 'qwen3:8b', apiKey: 'k' });
+    expect(config.featureLevel).toEqual({ TECHNICIAN: 'MVP', CUSTOMER: 'MVP' });
+    expect(config.think).toBe(false);
+    expect(config.fallbackLlm).toBeUndefined();
+  });
+
+  it('lets LLM_BASE_URL override llm.baseUrl', () => {
+    expect(loadConfig({ ...SECRETS, LLM_BASE_URL: 'https://m/' }, fileConfig()).llm.baseUrl).toBe('https://m');
+  });
+
+  it('requires secrets and rejects invalid or unknown settings', () => {
+    expect(() => loadConfig({ LOG_HASH_SECRET: 'x' }, fileConfig())).toThrow('JWT_SECRET');
+    expect(() => loadConfig(SECRETS, { ...fileConfig(), featureLevel: { TECHNICIAN: 'MAX', CUSTOMER: 'MVP' } })).toThrow('featureLevel.TECHNICIAN');
+    expect(() => loadConfig(SECRETS, { ...fileConfig(), numCtx: '8192' })).toThrow('numCtx');
+    expect(() => loadConfig(SECRETS, { ...fileConfig(), chatModel: 'x' })).toThrow('unknown key chatModel');
+    const { maxBodyBytes: _omitted, ...missing } = fileConfig();
+    expect(() => loadConfig(SECRETS, missing)).toThrow('maxBodyBytes');
+  });
+
+  it('warns about settings still passed as env vars', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    loadConfig({ ...SECRETS, CHAT_MODEL: 'qwen3:4b' }, fileConfig());
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('CHAT_MODEL'));
+    warn.mockRestore();
   });
 
   it('matches CORS origin patterns', () => {

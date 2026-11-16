@@ -7,9 +7,9 @@ Gateway làm:
 - xác minh JWT bằng `JWT_SECRET` dùng chung với API Gateway, lấy `user_id`/`role_id` từ token (không tin vai trò do client khai);
 - giới hạn tần suất theo người dùng; giới hạn số và độ dài tin nhắn;
 - bỏ mọi message `system` do client gửi, chèn system prompt theo vai trò + toàn bộ KB (MVP-a);
-- chỉ chuyển cho model các tool hợp với vai trò và mức tính năng (`FEATURE_LEVEL`);
+- chỉ chuyển cho model các tool hợp với vai trò và mức tính năng (`featureLevel`);
 - chuyển tiếp stream NDJSON của Ollama (định dạng `@langchain/ollama` đọc được);
-- khi model lỗi hoặc quá `FIRST_BYTE_TIMEOUT_MS`: dùng model CPU dự phòng ở mức MVP nếu có cấu hình, nếu không trả `503 UNAVAILABLE`;
+- khi model lỗi hoặc quá `firstByteTimeoutMs`: dùng model CPU dự phòng (`fallbackLlm`) ở mức MVP nếu có cấu hình, nếu không trả `503 UNAVAILABLE`;
 - ghi log tương tác để fine-tune (mục 7): chỉ ghi nội dung khi người dùng đồng ý, mã người dùng được băm có khoá, không bao giờ ghi token.
 
 Gateway không gọi API nghiệp vụ và không giữ state hội thoại.
@@ -19,7 +19,7 @@ Gateway không gọi API nghiệp vụ và không giữ state hội thoại.
 | Endpoint | Mô tả |
 |---|---|
 | `POST /chat` | Body theo Ollama `/api/chat` (`messages`, `tools`). Header `X-Conversation-Id`. Trả stream NDJSON, header `X-Correlation-Id`, `X-Assistant-Feature-Level` |
-| `GET /config` | `role`, `feature_level`, `prompt_version`, `consent`, `llm_status`. Đồng thời gọi `GET /api/tags` của Modal để làm ấm container |
+| `GET /config` | `role`, `feature_level`, `prompt_version`, `consent`, `llm_status`. Đồng thời gửi một `POST /api/chat` không có tin nhắn để nạp sẵn model (và đánh thức container Modal) |
 | `PUT /consent` | `{ "granted": true \| false }` |
 | `POST /events` | Tín hiệu chất lượng: `type` ∈ `rating`, `action`, `api_result`, `follow_up` |
 | `GET /healthz` | Không cần token |
@@ -30,30 +30,49 @@ Modal chưa dùng được, nên model chat chạy bằng Ollama trên máy dev.
 
 ```bash
 ollama serve                      # nếu chưa chạy
-ollama pull qwen3:4b-instruct     # 2.5 GB, không "suy nghĩ" nên trả lời nhanh
+ollama pull qwen3:8b              # 5.2 GB, cần ~6 GB RAM khi chạy; gọi được tool ghi (Goal)
 ```
 
-Biến môi trường cho model local (đặt trong `.env`):
+## Cấu hình
 
-| Biến | Gateway chạy bằng `npm run dev` | Gateway chạy trong Docker |
+Hai nơi, không trùng nhau:
+
+- **`config.json`** (commit vào git): mọi thiết lập không bí mật. Đủ mọi khóa, sai kiểu hoặc khóa lạ thì Gateway không khởi động. Đổi file khác bằng `CONFIG_FILE=<đường dẫn>`. Đường dẫn tương đối tính từ thư mục chạy (trong Docker là `/app`).
+- **Biến môi trường** (`.env`, không commit): chỉ bí mật, cộng `LLM_BASE_URL` để ghi đè `llm.baseUrl` theo nơi Gateway chạy.
+
+| Biến | Bắt buộc | Ghi chú |
 |---|---|---|
-| `LLM_BASE_URL` | `http://localhost:11434` | `http://host.docker.internal:11434` |
-| `LLM_API_KEY` | để trống | để trống |
-| `CHAT_MODEL` | `qwen3:4b-instruct` | `qwen3:4b-instruct` |
-| `CHAT_THINK` | không đặt | không đặt |
+| `JWT_SECRET` | có | Trùng với stack `retailcare` |
+| `LOG_HASH_SECRET` | có | Khóa băm mã người dùng trong log |
+| `LLM_API_KEY` | không | Chỉ khi dùng Modal |
+| `LLM_BASE_URL` | không | `npm run dev` dùng `llm.baseUrl` (`http://localhost:11434`); `compose.yaml` đặt sẵn `http://host.docker.internal:11434` |
 
-Không dùng tag `qwen3:4b`: đó là bản luôn suy nghĩ, với `think=false` nó vẫn suy nghĩ và đổ phần suy nghĩ vào câu trả lời, mỗi lượt mất ~16 giây.
+Biến cũ như `CHAT_MODEL`, `FEATURE_LEVEL`… bị bỏ qua và Gateway in cảnh báo khi khởi động.
 
-Muốn chạy Ollama CPU trong Docker thay vì bản native: `docker compose --profile cpu up -d`, `docker compose exec ollama ollama pull qwen3:4b-instruct`, rồi đặt `LLM_BASE_URL=http://ollama:11434`.
+`config.json` mặc định cho model local:
+
+| Khóa | Giá trị | Ý nghĩa |
+|---|---|---|
+| `llm.model` | `qwen3:8b` | |
+| `think` | `false` | Tắt phần suy nghĩ của model lai; `null` để model tự quyết |
+| `firstByteTimeoutMs` | `90000` | Chờ byte đầu tiên của model |
+| `featureLevel` | `MVP` cho cả hai vai trò | `OFF`, `MVP`, `GOAL_R` (thêm tool đọc), `GOAL` (thêm tool ghi) |
+| `fallbackLlm` | `null` | `{ "baseUrl": ..., "model": ... }` để bật model CPU dự phòng |
+
+Nạp `qwen3:8b` mất khoảng 50 giây. Gateway bắt đầu nạp khi người dùng mở khung chat (`GET /config`); nếu họ gửi câu đầu trước khi nạp xong thì lượt đó phải chờ, vì vậy `firstByteTimeoutMs` là 90 giây.
+
+Máy yếu hơn có thể dùng `qwen3:4b-instruct` (2,5 GB, nhanh hơn, đủ cho `MVP`/`GOAL_R` nhưng không gọi được tool ghi, xem bảng đo bên dưới) với `"think": null`. Không dùng tag `qwen3:4b`: đó là bản luôn suy nghĩ, với `think=false` nó vẫn đổ phần suy nghĩ vào câu trả lời, mỗi lượt mất ~16 giây.
+
+Muốn chạy Ollama CPU trong Docker thay vì bản native: `docker compose --profile cpu up -d`, `docker compose exec ollama ollama pull qwen3:8b`, rồi đặt `LLM_BASE_URL=http://ollama:11434` trong `.env`.
 
 ```bash
-cp .env.example .env                  # sửa theo bảng trên, điền LOG_HASH_SECRET
-docker compose up -d --build          # cổng 8090
+cp .env.example .env                  # điền JWT_SECRET, LOG_HASH_SECRET
+docker compose up -d --build          # cổng 8090; sửa config.json rồi `docker compose restart`
 # hoặc không Docker:
 npm install && set -a && . ./.env && set +a && npm run dev
 ```
 
-Khi Modal sẵn sàng: đổi `LLM_BASE_URL` sang URL Modal và điền `LLM_API_KEY` (xem `chatbot-api-deploy/README.md`). Không phải sửa mã.
+Khi Modal sẵn sàng: đổi `llm.baseUrl` (hoặc `LLM_BASE_URL`) sang URL Modal và điền `LLM_API_KEY` (xem `chatbot-api-deploy/README.md`). Không phải sửa mã.
 
 ### Đo thử trên MacBook M2 16 GB với `qwen3:4b-instruct` (2026-11-15)
 
@@ -66,11 +85,11 @@ Khi Modal sẵn sàng: đổi `LLM_BASE_URL` sang URL Modal và điền `LLM_API
 
 Model 4B đủ cho MVP và Goal-R; với Goal (tool ghi) cần model lớn hơn (`qwen3:8b` theo spec 9.1) hoặc fine-tune bằng dữ liệu ở mục 7.
 
-### Đo thử cùng máy với `qwen3:8b`, `CHAT_THINK=false`, `FEATURE_LEVEL=GOAL` (2026-11-16)
+### Đo thử cùng máy với `qwen3:8b`, `think: false`, `featureLevel` = `GOAL` (2026-11-16)
 
 | Tình huống | Kết quả | Thời gian |
 |---|---|---|
-| Nạp model lần đầu | 52 s, **quá `FIRST_BYTE_TIMEOUT_MS` mặc định 45 s** nên lượt đó trả `503` | 52 s |
+| Nạp model lần đầu | 52 s, **quá thời gian chờ 45 s khi đó** nên lượt đó trả `503` | 52 s |
 | "Ghi chẩn đoán phiếu 9001: hỏng IC nguồn, sửa không bảo hành, chi phí 1,5 triệu" (lượt đầu sau khi nạp) | Gọi `record_diagnosis` với `type=REPAIR`, `cost=1500000`; thẻ xác nhận đúng; bấm Xác nhận thì PUT chạy, model báo kết quả | 32 s + 5 s |
 | "Phiếu 9001 chẩn đoán xong: màn hình hỏng, có bảo hành, chi phí 0" (2 lần) | Cả 2 lần ra thẻ `record_diagnosis` với `type=WARRANTY`, `cost=0` | 3–4 s |
 | "Phiếu 9001 đang ở trạng thái nào?" | Gọi `get_repair_record`, trả lời đúng | 4,7 s |
@@ -88,19 +107,19 @@ Chạy với stack `retailcare` thật (`infrastructure/docker-compose.yml`, đ�
 
 Lưu ý: seed của Identity chỉ có hash mật khẩu giả, tài khoản trong `TEST_ACCOUNTS.md` không có sẵn. Khi thử đã tạo bằng `POST /api/v1/identity/auth/register` rồi đổi `role_id` của `test.staff` thành 3 trong DB local.
 
-Dùng `qwen3:8b` (5,2 GB, cần khoảng 5,7 GB RAM/VRAM khi chạy) nếu muốn bật Goal. Trên máy dev nên nạp model trước (`ollama run qwen3:8b ""`) hoặc đặt `FIRST_BYTE_TIMEOUT_MS=90000`, vì `GET /api/tags` lúc mở khung chat không nạp model của Ollama local.
+Dùng `qwen3:8b` (5,2 GB, cần khoảng 5,7 GB RAM/VRAM khi chạy) nếu muốn bật Goal. Lần đo này có trước khi Gateway tự nạp model lúc mở khung chat và trước khi `firstByteTimeoutMs` lên 90 giây.
 
 Frontend (`frontend/assistant-web`) đọc `VITE_ASSISTANT_URL=http://localhost:8090`.
 
 ## Knowledge base và prompt
 
 - `kb/**.md`: front-matter `audience` (`CUSTOMER` | `TECHNICIAN` | `ALL`) và `status`. File `status: EMPTY` hoặc thân rỗng bị bỏ qua. Các file chính sách, hướng dẫn web và FAQ đang trống, bổ sung sau rồi đổi `status: PUBLISHED`.
-- `prompts/<PROMPT_VERSION>/`: `common.md`, `technician.md`, `customer.md`.
+- `prompts/<promptVersion>/`: `common.md`, `technician.md`, `customer.md`.
 - Nạp lại không cần khởi động lại: `docker compose kill -s HUP assistant-gateway`.
 
 ## Log
 
-Trong volume `/data` (dev: `DATA_DIR`), file JSONL theo ngày: `llm_calls-*.jsonl`, `events-*.jsonl`, `conversations-*.jsonl` (chỉ người đồng ý), `ops-*.jsonl` (số liệu vận hành, không có nội dung). File cũ hơn `LOG_RETENTION_DAYS` (mặc định 180) bị xoá mỗi ngày. Đồng ý của người dùng lưu ở `consent.json`.
+Trong `dataDir` (Docker: volume `/app/data`), file JSONL theo ngày: `llm_calls-*.jsonl`, `events-*.jsonl`, `conversations-*.jsonl` (chỉ người đồng ý), `ops-*.jsonl` (số liệu vận hành, không có nội dung). File cũ hơn `retentionDays` (180) bị xoá mỗi ngày. Đồng ý của người dùng lưu ở `consent.json`.
 
 ## Test
 
@@ -110,7 +129,7 @@ npm test
 
 ## Ghi chú so với spec
 
-- Mức tính năng mặc định là `MVP`. Chỉ bật `GOAL` (tool ghi) ở dev cho tới khi Repair Service lấy danh tính từ header tin cậy (P1).
+- `featureLevel` mặc định là `MVP`. Chỉ bật `GOAL` (tool ghi) ở dev cho tới khi Repair Service lấy danh tính từ header tin cậy (P1).
 - Ánh xạ vai trò (P2, còn mở): ADMIN, MANAGER, STAFF → Kỹ thuật viên; CUSTOMER → Khách hàng. Giống bảng ở `frontend/assistant-web/src/modules/assistant/core/repair.ts`.
 - Chưa làm MVP-b (RAG): KB hiện chỉ khoảng vài nghìn token nên nhồi thẳng vào prompt.
 - Kiểm tra sức khoẻ Modal không chạy định kỳ (gọi định kỳ sẽ giữ container sống và tốn tín dụng): Gateway làm ấm khi người dùng mở khung chat và suy ra trạng thái từ kết quả từng lượt chat.

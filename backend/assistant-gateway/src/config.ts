@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { UserRole } from './auth.js';
 
 export type FeatureLevel = 'OFF' | 'MVP' | 'GOAL_R' | 'GOAL';
@@ -37,64 +38,101 @@ export interface GatewayConfig {
 }
 
 type Env = Record<string, string | undefined>;
+type Json = Record<string, unknown>;
 
-function required(env: Env, key: string): string {
+/** Settings that used to be env vars; now ignored, so warn instead of failing silently. */
+const LEGACY_ENV = [
+  'CHAT_MODEL', 'CHAT_THINK', 'FIRST_BYTE_TIMEOUT_MS', 'NUM_CTX', 'NUM_PREDICT', 'KEEP_ALIVE', 'PROMPT_VERSION',
+  'PROMPTS_DIR', 'KB_DIR', 'DATA_DIR', 'FEATURE_LEVEL', 'FEATURE_LEVEL_TECHNICIAN', 'FEATURE_LEVEL_CUSTOMER',
+  'FALLBACK_LLM_BASE_URL', 'FALLBACK_CHAT_MODEL', 'RATE_LIMIT_PER_MINUTE', 'CORS_ALLOWED_ORIGINS',
+  'CONSENT_NOTICE_VERSION', 'LOG_RETENTION_DAYS', 'MAX_MESSAGES', 'MAX_MESSAGE_CHARS', 'MAX_BODY_BYTES',
+];
+
+function secret(env: Env, key: string): string {
   const value = env[key]?.trim();
   if (!value) throw new Error(`${key} must be set`);
   return value;
 }
 
-function int(env: Env, key: string, fallback: number): number {
-  const raw = env[key];
-  if (raw === undefined || raw === '') return fallback;
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value < 0) throw new Error(`${key} must be a non-negative integer`);
-  return value;
+function object(value: unknown, path: string, keys: readonly string[]): Json {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error(`${path} must be an object`);
+  const unknown = Object.keys(value).filter((key) => !keys.includes(key));
+  if (unknown.length) throw new Error(`${path}: unknown key ${unknown.join(', ')}`);
+  return value as Json;
 }
 
-function level(env: Env, key: string, fallback: FeatureLevel): FeatureLevel {
-  const raw = env[key]?.trim().toUpperCase();
-  if (!raw) return fallback;
-  if (!FEATURE_LEVELS.includes(raw as FeatureLevel)) throw new Error(`${key} must be one of ${FEATURE_LEVELS.join(', ')}`);
-  return raw as FeatureLevel;
+function str(json: Json, key: string, path: string): string {
+  const value = json[key];
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`${path}${key} must be a non-empty string`);
+  return value.trim();
 }
 
-export function loadConfig(env: Env = process.env): GatewayConfig {
-  const defaultLevel = level(env, 'FEATURE_LEVEL', 'MVP');
-  const fallbackUrl = env.FALLBACK_LLM_BASE_URL?.trim();
+function int(json: Json, key: string): number {
+  const value = json[key];
+  if (!Number.isInteger(value) || (value as number) < 0) throw new Error(`${key} must be a non-negative integer`);
+  return value as number;
+}
+
+function level(json: Json, role: UserRole): FeatureLevel {
+  const value = json[role];
+  if (!FEATURE_LEVELS.includes(value as FeatureLevel)) throw new Error(`featureLevel.${role} must be one of ${FEATURE_LEVELS.join(', ')}`);
+  return value as FeatureLevel;
+}
+
+function llmTarget(value: unknown, path: string): LlmTarget {
+  const json = object(value, path, ['baseUrl', 'model']);
+  return { baseUrl: str(json, 'baseUrl', `${path}.`).replace(/\/+$/, ''), model: str(json, 'model', `${path}.`) };
+}
+
+const KEYS = [
+  'port', 'llm', 'fallbackLlm', 'firstByteTimeoutMs', 'numCtx', 'numPredict', 'keepAlive', 'think', 'promptVersion',
+  'promptsDir', 'kbDir', 'dataDir', 'featureLevel', 'rateLimitPerMinute', 'corsOrigins', 'consentNoticeVersion',
+  'retentionDays', 'maxMessages', 'maxMessageChars', 'maxBodyBytes',
+] as const;
+
+/**
+ * Settings come from config.json (path: CONFIG_FILE, default ./config.json); every key is required.
+ * Env vars hold only secrets, plus LLM_BASE_URL to override llm.baseUrl where the Gateway runs
+ * (host vs container vs Modal).
+ */
+export function loadConfig(env: Env = process.env, file?: unknown): GatewayConfig {
+  const path = env.CONFIG_FILE?.trim() || 'config.json';
+  const json = object(file ?? JSON.parse(readFileSync(path, 'utf8')), path, KEYS);
+  const llm = llmTarget(json.llm, 'llm');
+  const baseUrlOverride = env.LLM_BASE_URL?.trim();
+  if (baseUrlOverride) llm.baseUrl = baseUrlOverride.replace(/\/+$/, '');
+  llm.apiKey = env.LLM_API_KEY?.trim() || undefined;
+  if (json.think !== null && typeof json.think !== 'boolean') throw new Error('think must be true, false or null');
+  const cors = json.corsOrigins;
+  if (!Array.isArray(cors) || !cors.every((origin) => typeof origin === 'string')) throw new Error('corsOrigins must be an array of strings');
+  const levels = object(json.featureLevel, 'featureLevel', ['TECHNICIAN', 'CUSTOMER']);
+
+  const ignored = LEGACY_ENV.filter((key) => env[key] !== undefined);
+  if (ignored.length) console.warn(`[config] ignoring env ${ignored.join(', ')}: set them in ${path}`);
+
   return {
-    port: int(env, 'PORT', 8090),
-    jwtSecret: required(env, 'JWT_SECRET'),
-    logHashSecret: required(env, 'LOG_HASH_SECRET'),
-    llm: {
-      baseUrl: required(env, 'LLM_BASE_URL').replace(/\/+$/, ''),
-      apiKey: env.LLM_API_KEY?.trim() || undefined,
-      model: env.CHAT_MODEL?.trim() || 'qwen3:8b',
-    },
-    fallbackLlm: fallbackUrl
-      ? { baseUrl: fallbackUrl.replace(/\/+$/, ''), model: required(env, 'FALLBACK_CHAT_MODEL') }
-      : undefined,
-    firstByteTimeoutMs: int(env, 'FIRST_BYTE_TIMEOUT_MS', 45_000),
-    numCtx: int(env, 'NUM_CTX', 8192),
-    numPredict: int(env, 'NUM_PREDICT', 1024),
-    keepAlive: env.KEEP_ALIVE?.trim() || '30m',
-    think: env.CHAT_THINK === undefined || env.CHAT_THINK === '' ? undefined : env.CHAT_THINK === 'true',
-    promptVersion: env.PROMPT_VERSION?.trim() || 'v1',
-    promptsDir: env.PROMPTS_DIR?.trim() || 'prompts',
-    kbDir: env.KB_DIR?.trim() || 'kb',
-    dataDir: env.DATA_DIR?.trim() || 'data',
-    featureLevel: {
-      TECHNICIAN: level(env, 'FEATURE_LEVEL_TECHNICIAN', defaultLevel),
-      CUSTOMER: level(env, 'FEATURE_LEVEL_CUSTOMER', defaultLevel),
-    },
-    rateLimitPerMinute: int(env, 'RATE_LIMIT_PER_MINUTE', 20),
-    corsOrigins: (env.CORS_ALLOWED_ORIGINS ?? 'http://localhost:*,http://127.0.0.1:*')
-      .split(',').map((origin) => origin.trim()).filter(Boolean),
-    consentNoticeVersion: env.CONSENT_NOTICE_VERSION?.trim() || '1',
-    retentionDays: int(env, 'LOG_RETENTION_DAYS', 180),
-    maxMessages: int(env, 'MAX_MESSAGES', 60),
-    maxMessageChars: int(env, 'MAX_MESSAGE_CHARS', 8000),
-    maxBodyBytes: int(env, 'MAX_BODY_BYTES', 512 * 1024),
+    port: int(json, 'port'),
+    jwtSecret: secret(env, 'JWT_SECRET'),
+    logHashSecret: secret(env, 'LOG_HASH_SECRET'),
+    llm,
+    fallbackLlm: json.fallbackLlm === null ? undefined : llmTarget(json.fallbackLlm, 'fallbackLlm'),
+    firstByteTimeoutMs: int(json, 'firstByteTimeoutMs'),
+    numCtx: int(json, 'numCtx'),
+    numPredict: int(json, 'numPredict'),
+    keepAlive: str(json, 'keepAlive', ''),
+    think: json.think === null ? undefined : json.think,
+    promptVersion: str(json, 'promptVersion', ''),
+    promptsDir: str(json, 'promptsDir', ''),
+    kbDir: str(json, 'kbDir', ''),
+    dataDir: str(json, 'dataDir', ''),
+    featureLevel: { TECHNICIAN: level(levels, 'TECHNICIAN'), CUSTOMER: level(levels, 'CUSTOMER') },
+    rateLimitPerMinute: int(json, 'rateLimitPerMinute'),
+    corsOrigins: cors.map((origin: string) => origin.trim()).filter(Boolean),
+    consentNoticeVersion: str(json, 'consentNoticeVersion', ''),
+    retentionDays: int(json, 'retentionDays'),
+    maxMessages: int(json, 'maxMessages'),
+    maxMessageChars: int(json, 'maxMessageChars'),
+    maxBodyBytes: int(json, 'maxBodyBytes'),
   };
 }
 

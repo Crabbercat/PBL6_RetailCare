@@ -1,5 +1,6 @@
 # Assistant stack, separate from infrastructure/docker-compose.yml (detailed-spec 9.3, H9).
-# The chat model is any Ollama endpoint set in LLM_BASE_URL:
+# Settings live in config.json (mounted, so edits apply on restart); .env holds only secrets.
+# The chat model is any Ollama endpoint; LLM_BASE_URL overrides llm.baseUrl of config.json:
 #   - Ollama installed on the host (macOS: Apple Metal):  http://host.docker.internal:11434
 #   - the CPU `ollama` service below (profile "cpu"):     http://ollama:11434
 #   - Modal (chatbot-api-deploy/), with LLM_API_KEY:      https://...modal.run
@@ -9,21 +10,24 @@ services:
   assistant-gateway:
     build: .
     env_file: .env   # JWT_SECRET must equal the one of the retailcare stack
+    environment:
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434}
     ports:
       - "${ASSISTANT_PORT:-8090}:8090"
     volumes:
       - ./kb:/app/kb:ro
       - ./prompts:/app/prompts:ro
-      - assistant_data:/data
+      - ./config.json:/app/config.json:ro
+      - assistant_data:/app/data
     extra_hosts:
       - "host.docker.internal:host-gateway"   # reach Ollama on the host (needed on Linux)
     restart: unless-stopped
     networks: [assistant]
 
   # Ollama on CPU inside Docker (Docker on macOS has no Metal access).
-  # Main model: LLM_BASE_URL=http://ollama:11434, or MVP fallback: FALLBACK_LLM_BASE_URL=http://ollama:11434.
+  # Main model: LLM_BASE_URL=http://ollama:11434, or MVP fallback: "fallbackLlm" in config.json.
   #   docker compose --profile cpu up -d
-  #   docker compose exec ollama ollama pull qwen3:4b
+  #   docker compose exec ollama ollama pull qwen3:8b
   ollama:
     image: ollama/ollama:latest
     profiles: [cpu]

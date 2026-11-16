@@ -43,13 +43,33 @@ export async function postChat(
   }
 }
 
-/** Fire-and-forget warm-up: wakes a scaled-to-zero Modal container when the chat opens. */
-export function warmUp(target: LlmTarget, fetchImpl: typeof fetch = fetch): void {
-  const headers: Record<string, string> = {};
+// Long enough for a Modal cold start; aborting earlier makes Ollama abort the load.
+const WARM_UP_TIMEOUT_MS = 300_000;
+const warmingUp = new Set<string>();
+
+/**
+ * Fire-and-forget warm-up when the chat opens: an /api/chat with no messages makes Ollama load
+ * the model (and wakes a scaled-to-zero Modal container). `numCtx` must match chat requests,
+ * otherwise Ollama reloads the model on the first turn. One warm-up per target at a time.
+ */
+export function warmUp(
+  target: LlmTarget,
+  options: { keepAlive: string; numCtx: number },
+  fetchImpl: typeof fetch = fetch,
+): void {
+  if (warmingUp.has(target.baseUrl)) return;
+  warmingUp.add(target.baseUrl);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (target.apiKey) headers.Authorization = `Bearer ${target.apiKey}`;
-  fetchImpl(`${target.baseUrl}/api/tags`, { headers, signal: AbortSignal.timeout(5_000) })
+  fetchImpl(`${target.baseUrl}/api/chat`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ model: target.model, messages: [], keep_alive: options.keepAlive, options: { num_ctx: options.numCtx } }),
+    signal: AbortSignal.timeout(WARM_UP_TIMEOUT_MS),
+  })
     .then((response) => response.body?.cancel())
-    .catch(() => undefined);
+    .catch(() => undefined)
+    .finally(() => warmingUp.delete(target.baseUrl));
 }
 
 export interface ChatSummary {

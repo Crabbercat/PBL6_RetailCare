@@ -96,7 +96,9 @@ export function createApp({ config, prompts, store, fetchImpl = fetch }: Gateway
 
   app.get(`${BASE}/config`, (c) => {
     const caller = c.get('caller');
-    if (config.featureLevel[caller.role] !== 'OFF') warmUp(config.llm, fetchImpl);
+    if (config.featureLevel[caller.role] !== 'OFF') {
+      warmUp(config.llm, { keepAlive: config.keepAlive, numCtx: config.numCtx }, fetchImpl);
+    }
     return c.json({
       contract_version: CONTRACT_VERSION,
       role: caller.role,

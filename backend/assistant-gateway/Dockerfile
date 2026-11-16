@@ -8,13 +8,14 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
 WORKDIR /app
-ENV NODE_ENV=production PORT=8090 KB_DIR=/app/kb PROMPTS_DIR=/app/prompts DATA_DIR=/data
+# Settings: /app/config.json (paths in it are relative to /app). Env: secrets and LLM_BASE_URL only.
+ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY package.json ./
+COPY package.json config.json ./
 COPY prompts ./prompts
 COPY kb ./kb
-RUN mkdir -p /data && chown node:node /data
+RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 EXPOSE 8090
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:8090/healthz || exit 1

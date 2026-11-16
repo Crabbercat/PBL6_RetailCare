@@ -36,7 +36,7 @@ curl -H "Authorization: Bearer $LLM_API_KEY" "$LLM_BASE_URL/api/tags"   # 200, d
 curl "$LLM_BASE_URL/api/tags"                                            # 401
 ```
 
-Request đầu sau khi nhàn rỗi phải chờ khởi động nguội (container + nạp model lên GPU). Gateway gọi `GET /api/tags` khi người dùng mở khung chat để làm ấm trước.
+Request đầu sau khi nhàn rỗi phải chờ khởi động nguội (container + nạp model lên GPU). Gateway gửi một `POST /api/chat` không có tin nhắn khi người dùng mở khung chat để đánh thức container và nạp model trước.
 
 ## Test
 

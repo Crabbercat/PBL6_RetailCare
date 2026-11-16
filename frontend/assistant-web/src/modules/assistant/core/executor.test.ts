@@ -79,4 +79,23 @@ describe('executeTool', () => {
     const outcome = await executeTool(host, diagnosis, args, ctx, { idempotencyKey: 'k' });
     expect(outcome.content).toContain('cost');
   });
+
+  it('runs a lookup of another service through the API Gateway and combines its requests', async () => {
+    const lookup = TOOLS_BY_NAME.get('search_product_variants')!;
+    const { host, calls } = fakeHost((call) => (call.url.endsWith('/products')
+      ? json([{ product_id: 1, name: 'iPhone 15', brand: 'Apple', status: 'ACTIVE' }])
+      : json([{ variant_id: 11, product_id: 1, sku: 'IP15-128', name: '128GB', status: 'ACTIVE' }])));
+    const outcome = await executeTool(host, lookup, { keyword: 'iphone 128' }, ctx);
+    expect(calls.map((call) => call.url)).toEqual(['http://api/api/v1/catalog/products', 'http://api/api/v1/catalog/product_variants']);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.content).toContain('"variant_id":11');
+  });
+
+  it('stops a multi-request lookup at the first error', async () => {
+    const lookup = TOOLS_BY_NAME.get('search_product_variants')!;
+    const { host, calls } = fakeHost(() => json({ code: 'NOT_FOUND' }, 404));
+    const outcome = await executeTool(host, lookup, { keyword: 'iphone' }, ctx);
+    expect(calls).toHaveLength(1);
+    expect(outcome).toMatchObject({ ok: false, status: 404 });
+  });
 });

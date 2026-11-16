@@ -6,7 +6,7 @@ Trang chatbot độc lập (`docs/chatbot/detailed-spec.md` mục 15). Không s�
 src/
   modules/assistant/        # module chatbot, sau này chuyển nguyên vào frontend/web
     contract/               # interface mục 3.2, chỉ có kiểu
-    core/                   # LangGraph.js, 9 tool, executor REST, client Gateway, controller
+    core/                   # LangGraph.js, 9 tool + 2 tool tra cứu, executor REST, client Gateway, controller
     mock/                   # createMockAssistant(): chạy không cần backend
     ui/                     # React, chỉ import từ contract
     index.ts                # createAssistant(), createMockAssistant(), kiểu
@@ -27,6 +27,7 @@ npm run dev                  # http://localhost:5174
 ## Hành vi chính
 
 - Mức tính năng lấy từ Gateway: `MVP` không có tool; `GOAL_R` chỉ tool đọc; `GOAL` thêm tool ghi.
+- Kỹ thuật viên có thêm 2 tool đọc để tạo yêu cầu (spec P3/P4): `search_customers` (Sales, tìm theo tên/SĐT/email) và `search_product_variants` (catalog, lọc ở client không phân biệt dấu). Nhiều kết quả thì trợ lý hỏi người dùng chọn.
 - Tool ghi luôn dừng ở thẻ xác nhận; chỉ chạy khi bấm **Xác nhận**. Gõ "ok" trong chat chỉ làm thẻ hết hạn. Thẻ hết hạn sau 10 phút.
 - `created_by`, `updated_by`, `customer_id` do mã nguồn điền từ phiên đăng nhập; model có gửi cũng bị bỏ.
 - `Idempotency-Key` sinh lúc bấm Xác nhận, dùng lại khi thử lại do lỗi 5xx/mạng.
@@ -40,7 +41,7 @@ Chép `src/modules/assistant/` sang `frontend/web/src/modules/assistant/`, viế
 ## Test
 
 ```bash
-npm test        # gồm test so khớp 9 tool với backend/service-repair/.../openapi-v1.yaml
+npm test        # gồm test so khớp 9 tool của Repair với backend/service-repair/.../openapi-v1.yaml
 npm run build
 ```
 

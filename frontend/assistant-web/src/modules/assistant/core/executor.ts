@@ -28,7 +28,7 @@ export function asToolData(value: unknown): string {
 }
 
 function buildUrl(base: string, request: ApiRequest): string {
-  const url = `${base.replace(/\/+$/, '')}/api/v1/repair${request.path}`;
+  const url = `${base.replace(/\/+$/, '')}/api/v1/${request.service ?? 'repair'}${request.path}`;
   const query = new URLSearchParams(Object.entries(request.query ?? {}).map(([k, v]) => [k, String(v)])).toString();
   return query ? `${url}?${query}` : url;
 }
@@ -58,6 +58,21 @@ export interface ExecuteOptions {
   signal?: AbortSignal;
 }
 
+/** Sends one request, retrying once on 5xx/network errors; null when both attempts failed at the network level. */
+async function sendWithRetry(host: AssistantHost, request: ApiRequest, options: ExecuteOptions): Promise<Response | null> {
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      response = await send(host, request, options.idempotencyKey, options.signal);
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      response = null;
+    }
+    if (response && !retryable(response.status)) break;
+  }
+  return response;
+}
+
 /**
  * Runs one tool call against the REST API with the user's session.
  * Retries once on 5xx/network errors (write tools with the same Idempotency-Key).
@@ -71,17 +86,15 @@ export async function executeTool(
   options: ExecuteOptions = {},
 ): Promise<ToolOutcome> {
   if (def.kind === 'write' && !options.idempotencyKey) throw new Error(`${def.name} needs an Idempotency-Key`);
-  const request = def.request(args, ctx);
+  const planned = def.request(args, ctx);
+  const requests = Array.isArray(planned) ? planned : [planned];
 
+  const results: unknown[] = [];
   let response: Response | null = null;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      response = await send(host, request, options.idempotencyKey, options.signal);
-    } catch (error) {
-      if (options.signal?.aborted) throw error;
-      response = null;
-    }
-    if (response && !retryable(response.status)) break;
+  for (const request of requests) {
+    response = await sendWithRetry(host, request, options);
+    if (!response || !response.ok) break;
+    results.push(response.status === 204 ? null : await response.json() as unknown);
   }
 
   if (!response) {
@@ -92,8 +105,8 @@ export async function executeTool(
   if (response.status === 401) throw new AuthExpiredError();
 
   if (response.ok) {
-    const data = response.status === 204 ? null : await response.json() as unknown;
-    return { ok: true, status: response.status, data, content: asToolData(def.summarize(data, ctx)) };
+    const data = Array.isArray(planned) ? results : results[0];
+    return { ok: true, status: response.status, data, content: asToolData(def.summarize(data, ctx, args)) };
   }
 
   const error = await response.json().catch(() => ({})) as ApiError;

@@ -3,8 +3,9 @@ import type { ActionField, UserRole } from '../contract';
 import { formatMoney, STATUS_LABELS, statusLabel, type RepairStatus } from './repair';
 
 /**
- * The 9 tools of detailed-spec 5.2. Field names follow openapi-v1.yaml (snake_case).
- * Schemas never contain identity fields (created_by, updated_by, own customer_id):
+ * The 9 tools of detailed-spec 5.2, plus the two lookups of P3/P4 (search_customers, search_product_variants) so a
+ * technician can create a request (UC-01) without knowing customer_id and variant_id. Field names follow
+ * openapi-v1.yaml (snake_case). Schemas never contain identity fields (created_by, updated_by, own customer_id):
  * code fills them from the session, and zod strips them if the model sends them.
  */
 
@@ -16,7 +17,8 @@ export interface ToolContext {
 
 export interface ApiRequest {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH';
-  /** Relative to the Repair base `/api/v1/repair` of the API Gateway. */
+  /** API Gateway service; the path is relative to `/api/v1/<service>`. Default: repair. */
+  service?: 'repair' | 'sales' | 'catalog';
   path: string;
   query?: Record<string, string | number>;
   body?: Record<string, unknown>;
@@ -36,14 +38,15 @@ export interface ToolDef<A = Record<string, unknown>> {
   roles: readonly UserRole[];
   description: string;
   schema: z.ZodType<A>;
-  /** openapi-v1.yaml operation this tool calls; checked by tools.test.ts. */
-  operationId: string;
+  /** openapi-v1.yaml operation of a Repair tool; checked by tools.test.ts. Lookups of other services have none. */
+  operationId?: string;
   /** Body/query fields filled by code, never by the model. */
   autofill: readonly string[];
-  request(args: A, ctx: ToolContext): ApiRequest;
+  /** Read tools may need several requests; summarize then receives the results in the same order. */
+  request(args: A, ctx: ToolContext): ApiRequest | ApiRequest[];
   activity(args: A): string;
   /** Compact the API result before it goes back to the model. */
-  summarize(data: unknown, ctx: ToolContext): unknown;
+  summarize(data: unknown, ctx: ToolContext, args: A): unknown;
   /** Write tools: the confirmation card, built only from structured args. */
   card?(args: A, ctx: ToolContext, currentStatus: RepairStatus | null): ActionCard;
   /** Write tools: the repair record whose current status the card should show. */
@@ -142,6 +145,39 @@ const STATUS_OPTIONS = [
 const DECISION_OPTIONS = [{ value: 'APPROVE', label: 'Đồng ý sửa' }, { value: 'REJECT', label: 'Từ chối' }];
 const repairIdField = (value: number): ActionField => ({ key: 'repair_id', label: 'Mã phiếu', value, type: 'number', editable: false, required: true });
 
+const searchSchema = (label: string) => z.object({ keyword: text(label) });
+
+/** Lower case, no Vietnamese diacritics: "Điện thoại" matches "dien thoai". */
+export function fold(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+}
+
+type SalesCustomer = { customerId: number; userId: number | null; fullname: string | null; phone: string | null; email: string | null };
+type CatalogProduct = { product_id: number; name: string | null; brand: string | null; status: string | null };
+type CatalogVariant = { variant_id: number; product_id: number; sku: string | null; name: string | null; status: string | null };
+
+const SEARCH_LIMIT = 10;
+
+/** Variants whose product name, brand, variant name or SKU contain every word of the keyword. */
+export function matchVariants(products: CatalogProduct[], variants: CatalogVariant[], keyword: string) {
+  const byId = new Map(products.map((product) => [product.product_id, product]));
+  const words = fold(keyword).split(/\s+/).filter(Boolean);
+  return variants
+    .map((variant) => ({ variant, product: byId.get(variant.product_id) }))
+    .filter(({ variant, product }) => {
+      const haystack = fold([product?.name, product?.brand, variant.name, variant.sku].filter(Boolean).join(' '));
+      return words.every((word) => haystack.includes(word));
+    })
+    .slice(0, SEARCH_LIMIT)
+    .map(({ variant, product }) => ({
+      variant_id: variant.variant_id,
+      product: product?.name ?? null,
+      brand: product?.brand ?? null,
+      variant: variant.name,
+      sku: variant.sku,
+    }));
+}
+
 function tool<A>(def: ToolDef<A>): ToolDef {
   return def as unknown as ToolDef;
 }
@@ -219,6 +255,36 @@ export const TOOLS: readonly ToolDef[] = [
     activity: (args) => `Xem lịch sử phiếu #${args.repair_id}`,
     summarize: (data, ctx) => (data as { status: RepairStatus; updated_by: number; note: string | null; created_at: string }[])
       .map((row) => ({ status: row.status, status_label: statusLabel(row.status, ctx.role), updated_by: row.updated_by, note: row.note, created_at: row.created_at })),
+  }),
+  tool({
+    name: 'search_customers',
+    kind: 'read',
+    roles: ['TECHNICIAN'],
+    description: 'Tìm khách hàng theo tên, số điện thoại hoặc email để lấy customer_id khi tạo yêu cầu sửa chữa. Nhiều kết quả thì hỏi người dùng chọn, không tự đoán.',
+    schema: searchSchema('Tên, số điện thoại hoặc email của khách hàng'),
+    autofill: [],
+    request: (args) => ({ method: 'GET', service: 'sales', path: '/customers', query: { keyword: args.keyword, size: SEARCH_LIMIT } }),
+    activity: (args) => `Tìm khách hàng "${args.keyword}"`,
+    summarize: (data) => (data as SalesCustomer[]).slice(0, SEARCH_LIMIT).map((customer) => ({
+      customer_id: customer.customerId, fullname: customer.fullname, phone: customer.phone, email: customer.email,
+    })),
+  }),
+  tool({
+    name: 'search_product_variants',
+    kind: 'read',
+    roles: ['TECHNICIAN'],
+    description: 'Tìm thiết bị theo tên sản phẩm, hãng, phiên bản hoặc SKU để lấy variant_id khi tạo yêu cầu sửa chữa. Nhiều kết quả thì hỏi người dùng chọn, không tự đoán.',
+    schema: searchSchema('Tên sản phẩm, hãng, phiên bản hoặc SKU, ví dụ "iPhone 15 128GB"'),
+    autofill: [],
+    request: () => [
+      { method: 'GET', service: 'catalog', path: '/products' },
+      { method: 'GET', service: 'catalog', path: '/product_variants' },
+    ],
+    activity: (args) => `Tìm sản phẩm "${args.keyword}"`,
+    summarize: (data, _ctx, args) => {
+      const [products, variants] = data as [CatalogProduct[], CatalogVariant[]];
+      return matchVariants(products, variants, args.keyword);
+    },
   }),
   tool({
     name: 'record_diagnosis',
@@ -325,7 +391,7 @@ export const TOOLS: readonly ToolDef[] = [
 export const TOOLS_BY_NAME: ReadonlyMap<string, ToolDef> = new Map(TOOLS.map((def) => [def.name, def]));
 
 /**
- * Tools offered to the model for this user and level (Technician 8, Customer 4).
+ * Tools offered to the model for this user and level (Technician 10, Customer 4).
  * A customer account without a customer profile gets no tools (detailed-spec 5.2).
  * This is a quality filter, not a security boundary.
  */

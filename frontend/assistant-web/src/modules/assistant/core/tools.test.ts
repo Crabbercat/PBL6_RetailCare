@@ -3,11 +3,12 @@ import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { TOOLS, toModelTool, toolsFor } from './tools';
+import { fold, matchVariants, TOOLS, TOOLS_BY_NAME, toModelTool, toolsFor, type ApiRequest } from './tools';
 
 /**
  * Keeps the tools in sync with the Repair Service contract (detailed-spec 5.2):
- * path, method, required fields and enums of every tool must match openapi-v1.yaml.
+ * path, method, required fields and enums of every Repair tool must match openapi-v1.yaml.
+ * The lookups of Sales and Catalog (P3/P4) have no operationId and are tested separately.
  */
 const OPENAPI = resolve(import.meta.dirname, '../../../../../../backend/service-repair/src/main/resources/openapi/v1/openapi-v1.yaml');
 
@@ -32,6 +33,14 @@ function findOperation(operationId: string) {
 }
 
 const ctx = { role: 'TECHNICIAN' as const, userId: 7, customerId: 42 };
+
+/** Repair tools send exactly one request. */
+function single(request: ApiRequest | ApiRequest[]): ApiRequest {
+  if (Array.isArray(request)) throw new Error('expected a single request');
+  return request;
+}
+
+const REPAIR_TOOLS = TOOLS.filter((def) => def.operationId);
 const sampleArgs: Record<string, Record<string, unknown>> = {
   create_service_request: { customer_id: 42, description: 'd', items: [{ variant_id: 1503, condition: 'c' }] },
   list_service_requests: {},
@@ -44,12 +53,12 @@ const sampleArgs: Record<string, Record<string, unknown>> = {
   submit_customer_decision: { repair_id: 9001, decision: 'APPROVE' },
 };
 
-describe.each(TOOLS.map((def) => [def.name, def] as const))('%s', (_name, def) => {
-  const { path, method, operation } = findOperation(def.operationId);
+describe.each(REPAIR_TOOLS.map((def) => [def.name, def] as const))('%s', (_name, def) => {
+  const { path, method, operation } = findOperation(def.operationId!);
   const args = sampleArgs[def.name];
 
   it('calls the OpenAPI path and method', () => {
-    const request = def.request(def.schema.parse(args) as Record<string, unknown>, ctx);
+    const request = single(def.request(def.schema.parse(args) as Record<string, unknown>, ctx));
     expect(request.method).toBe(method);
     const pattern = new RegExp(`^${path.replace(/\{[^}]+\}/g, '[0-9]+')}$`);
     expect(request.path).toMatch(pattern);
@@ -83,7 +92,7 @@ describe.each(TOOLS.map((def) => [def.name, def] as const))('%s', (_name, def) =
     const parsed = def.schema.parse({ ...args, created_by: 999, updated_by: 999 }) as Record<string, unknown>;
     expect(parsed.created_by).toBeUndefined();
     expect(parsed.updated_by).toBeUndefined();
-    const request = def.request(parsed, ctx);
+    const request = single(def.request(parsed, ctx));
     if (def.autofill.includes('updated_by')) expect(request.body?.updated_by).toBe(7);
     if (def.autofill.includes('created_by')) expect(request.body?.created_by).toBe(7);
   });
@@ -96,8 +105,8 @@ describe.each(TOOLS.map((def) => [def.name, def] as const))('%s', (_name, def) =
 });
 
 describe('toolsFor', () => {
-  it('offers 8 tools to a technician and 4 to a customer at GOAL', () => {
-    expect(toolsFor(ctx, 'GOAL')).toHaveLength(8);
+  it('offers 10 tools to a technician and 4 to a customer at GOAL', () => {
+    expect(toolsFor(ctx, 'GOAL')).toHaveLength(10);
     expect(toolsFor({ role: 'CUSTOMER', userId: 1, customerId: 42 }, 'GOAL')).toHaveLength(4);
   });
 
@@ -119,10 +128,47 @@ describe('toolsFor', () => {
   it('uses the customer id from the session for customer reads and decisions', () => {
     const customer = { role: 'CUSTOMER' as const, userId: 5, customerId: 42 };
     const read = TOOLS.find((tool) => tool.name === 'get_repair_record')!;
-    expect(read.request({ repair_id: 9001 }, customer).query).toEqual({ customer_id: 42 });
-    expect(read.request({ repair_id: 9001 }, ctx).query).toBeUndefined();
+    expect(single(read.request({ repair_id: 9001 }, customer)).query).toEqual({ customer_id: 42 });
+    expect(single(read.request({ repair_id: 9001 }, ctx)).query).toBeUndefined();
     const decision = TOOLS.find((tool) => tool.name === 'submit_customer_decision')!;
     const parsed = decision.schema.parse({ repair_id: 9001, decision: 'APPROVE', customer_id: 1 }) as Record<string, unknown>;
-    expect(decision.request(parsed, customer).body?.customer_id).toBe(42);
+    expect(single(decision.request(parsed, customer)).body?.customer_id).toBe(42);
+  });
+});
+
+describe('lookups for UC-01 (P3/P4)', () => {
+  const customers = TOOLS_BY_NAME.get('search_customers')!;
+  const variants = TOOLS_BY_NAME.get('search_product_variants')!;
+
+  it('are technician-only reads outside the Repair contract', () => {
+    for (const def of [customers, variants]) {
+      expect(def.kind).toBe('read');
+      expect(def.roles).toEqual(['TECHNICIAN']);
+      expect(def.operationId).toBeUndefined();
+    }
+    expect(toolsFor({ role: 'CUSTOMER', userId: 5, customerId: 42 }, 'GOAL').map((def) => def.name))
+      .not.toContain('search_customers');
+  });
+
+  it('searches Sales customers by keyword and returns only what identifies them', () => {
+    expect(single(customers.request({ keyword: '0905' }, ctx))).toEqual(
+      { method: 'GET', service: 'sales', path: '/customers', query: { keyword: '0905', size: 10 } });
+    expect(customers.summarize([{ customerId: 3, userId: 8, fullname: 'Trần B', phone: '0905', email: null, address: 'x' }], ctx, { keyword: '0905' }))
+      .toEqual([{ customer_id: 3, fullname: 'Trần B', phone: '0905', email: null }]);
+  });
+
+  it('reads products and variants from the catalog and matches every word without diacritics', () => {
+    const requests = variants.request({ keyword: 'x' }, ctx) as ApiRequest[];
+    expect(requests.map((request) => `${request.service} ${request.path}`)).toEqual(['catalog /products', 'catalog /product_variants']);
+    const products = [{ product_id: 1, name: 'Điện thoại iPhone 15', brand: 'Apple', status: 'ACTIVE' },
+      { product_id: 2, name: 'Galaxy S24', brand: 'Samsung', status: 'ACTIVE' }];
+    const rows = [{ variant_id: 11, product_id: 1, sku: 'IP15-128', name: '128GB Đen', status: 'ACTIVE' },
+      { variant_id: 12, product_id: 1, sku: 'IP15-256', name: '256GB Trắng', status: 'ACTIVE' },
+      { variant_id: 21, product_id: 2, sku: 'S24-256', name: '256GB', status: 'ACTIVE' }];
+    expect(matchVariants(products, rows, 'dien thoai iphone 128').map((row) => row.variant_id)).toEqual([11]);
+    expect(matchVariants(products, rows, '256').map((row) => row.variant_id)).toEqual([12, 21]);
+    expect(variants.summarize([products, rows], ctx, { keyword: 'samsung' }))
+      .toEqual([{ variant_id: 21, product: 'Galaxy S24', brand: 'Samsung', variant: '256GB', sku: 'S24-256' }]);
+    expect(fold('Đổi MÀN')).toBe('doi man');
   });
 });

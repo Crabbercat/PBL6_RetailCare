@@ -73,7 +73,10 @@ describe('tools filter', () => {
   it('offers no tools at MVP, reads at GOAL_R, all role tools at GOAL', () => {
     expect(allowedToolNames('TECHNICIAN', 'MVP').size).toBe(0);
     expect([...allowedToolNames('CUSTOMER', 'GOAL_R')]).not.toContain('submit_customer_decision');
-    expect(allowedToolNames('TECHNICIAN', 'GOAL').size).toBe(8);
+    expect(allowedToolNames('TECHNICIAN', 'GOAL_R')).toEqual(new Set(['list_service_requests', 'get_service_request',
+      'get_repair_record', 'get_repair_history', 'search_customers', 'search_product_variants']));
+    expect([...allowedToolNames('CUSTOMER', 'GOAL')]).not.toContain('search_customers');
+    expect(allowedToolNames('TECHNICIAN', 'GOAL').size).toBe(10);
     expect(allowedToolNames('CUSTOMER', 'GOAL').size).toBe(4);
   });
 

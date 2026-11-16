@@ -2,12 +2,13 @@ import type { UserRole } from './auth.js';
 import type { FeatureLevel } from './config.js';
 
 /**
- * Tool names per role (detailed-spec 5.2). The frontend owns the definitions;
+ * Tool names per role (detailed-spec 5.2, plus the UC-01 lookups of P3/P4). The frontend owns the definitions;
  * the Gateway only drops tools the role/level should not offer to the model.
  * This is a quality filter, not a security boundary: the REST API decides permissions.
  */
 const READ_TOOLS: Record<UserRole, readonly string[]> = {
-  TECHNICIAN: ['list_service_requests', 'get_service_request', 'get_repair_record', 'get_repair_history'],
+  TECHNICIAN: ['list_service_requests', 'get_service_request', 'get_repair_record', 'get_repair_history',
+    'search_customers', 'search_product_variants'],
   CUSTOMER: ['list_service_requests', 'get_service_request', 'get_repair_record'],
 };
 

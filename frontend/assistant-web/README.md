@@ -17,8 +17,12 @@ src/
 
 ```bash
 npm install
-cp .env.example .env.local   # VITE_API_GATEWAY_URL, VITE_ASSISTANT_URL, VITE_MAIN_WEB_URL
 npm run dev                  # http://localhost:5174
+```
+
+Cấu hình nằm trong `config.json` (`apiGatewayUrl`, `assistantUrl`, `mainWebUrl`); biến môi trường cùng tên viết `UPPER_SNAKE_CASE` (`API_GATEWAY_URL`…) ghi đè khi được đặt. Trang không có bí mật nên không dùng `.env`. Thiếu hay sai khóa thì `npm run dev` / `npm run build` dừng ngay và in khung lỗi đỏ; code không có giá trị mặc định.
+
+```bash
 ```
 
 - **Không cần backend:** ở màn hình đăng nhập chọn "Dữ liệu giả – Kỹ thuật viên/Khách hàng".

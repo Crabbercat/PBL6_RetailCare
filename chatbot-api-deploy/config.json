@@ -1,0 +1,5 @@
+{
+  "chatModel": "qwen3:4b-instruct",
+  "gpu": "T4",
+  "scaledownWindowMinutes": 10
+}

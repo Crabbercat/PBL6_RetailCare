@@ -1,5 +1,7 @@
 import { createHmac } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
+import { readConfigFile } from './config.js';
+import { exitWithConfigError } from './configError.js';
 import { buildDataset, deleteUser, readStream, usageByDay } from './dataset.js';
 
 /**
@@ -7,7 +9,7 @@ import { buildDataset, deleteUser, readStream, usageByDay } from './dataset.js';
  *   export [--out FILE] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--all]
  *   delete-user (--user-id N | --user-ref HEX)
  *   usage [--from YYYY-MM-DD] [--to YYYY-MM-DD]
- * dataDir comes from config.json (CONFIG_FILE); --user-id needs LOG_HASH_SECRET.
+ * dataDir comes from config.json; --user-id needs LOG_HASH_SECRET from .env.
  */
 
 const USAGE = `usage:
@@ -26,8 +28,17 @@ function fail(message: string): never {
 }
 
 const [command, ...args] = process.argv.slice(2);
-const configFile = process.env.CONFIG_FILE?.trim() || 'config.json';
-const dataDir = (JSON.parse(readFileSync(configFile, 'utf8')) as { dataDir: string }).dataDir;
+const TITLE = 'LỆNH DỮ LIỆU KHÔNG CHẠY ĐƯỢC';
+if (existsSync('.env')) process.loadEnvFile('.env');
+let dataDir: string;
+try {
+  // DATA_DIR overrides config.json when set, as for every setting.
+  const value = process.env.DATA_DIR ?? (readConfigFile() as { dataDir?: unknown }).dataDir;
+  if (typeof value !== 'string' || !value.trim()) throw new Error('config.json: thiếu "dataDir"');
+  dataDir = value;
+} catch (error) {
+  exitWithConfigError(TITLE, error, 'Sửa config.json rồi chạy lại.');
+}
 const from = option(args, '--from');
 const to = option(args, '--to');
 
@@ -49,7 +60,8 @@ switch (command) {
     const userId = option(args, '--user-id');
     let userRef = option(args, '--user-ref');
     if (userId) {
-      const secret = process.env.LOG_HASH_SECRET?.trim() || fail('LOG_HASH_SECRET must be set to hash --user-id');
+      const secret = process.env.LOG_HASH_SECRET?.trim();
+      if (!secret) exitWithConfigError(TITLE, new Error('.env: thiếu LOG_HASH_SECRET (cần để băm --user-id)'), 'Thêm vào .env rồi chạy lại.');
       userRef = createHmac('sha256', secret).update(userId).digest('hex').slice(0, 32);
     }
     if (!userRef) fail(USAGE);

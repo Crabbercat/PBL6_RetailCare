@@ -84,7 +84,7 @@ export interface RagOptions {
   topK: number;
   minScore: number;
   /** Wait this long before trying to build the index again after a failure. */
-  retryMs?: number;
+  retryMs: number;
 }
 
 /**
@@ -111,7 +111,7 @@ export class KbRetriever {
 
   private async ensureIndex(): Promise<KbIndex | null> {
     if (this.index) return this.index;
-    if (this.now() - this.failedAt < (this.options.retryMs ?? 60_000)) return null;
+    if (this.now() - this.failedAt < this.options.retryMs) return null;
     this.building ??= KbIndex.build(chunkDocs(this.docs, this.options.chunkTokens, this.options.overlapTokens), this.embed)
       .then((index) => (this.index = index))
       .catch((error: unknown) => {

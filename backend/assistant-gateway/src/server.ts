@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { ConfigError, exitWithConfigError, formatConfigError } from './configError.js';
 import { loadKnowledgeBase } from './kb.js';
 import { LlmHealth } from './health.js';
 import { embed } from './llm.js';
@@ -8,20 +10,49 @@ import { PromptBuilder } from './prompt.js';
 import { KbRetriever } from './rag.js';
 import { InteractionStore } from './store.js';
 
-const config = loadConfig();
-const kb = loadKnowledgeBase(config.kbDir);
-const prompts = new PromptBuilder(config.promptsDir, config.promptVersion, kb, config.rag.promptBudgetTokens);
+const TITLE = 'ASSISTANT GATEWAY KHÔNG KHỞI ĐỘNG ĐƯỢC';
+const HINT = 'Sửa config.json / .env / kb rồi chạy lại.';
+
+/** Settings and secrets, the KB and the prompt files must all be valid before anything starts. */
+function boot() {
+  // Secrets come from .env: read it here in dev; in Docker compose passes the same file as env_file.
+  if (existsSync('.env')) process.loadEnvFile('.env');
+  const config = loadConfig();
+  const kb = loadKnowledgeBase(config.kbDir);
+  const prompts = new PromptBuilder(config.promptsDir, config.promptVersion, kb, config.rag.promptBudgetTokens);
+  try {
+    // Fail at startup, not on the first request, if a prompt file is missing.
+    prompts.build('TECHNICIAN', 'MVP');
+    prompts.build('CUSTOMER', 'MVP');
+  } catch (error) {
+    throw new ConfigError([`thiếu file prompt trong ${config.promptsDir}/${config.promptVersion}: ${(error as Error).message}`]);
+  }
+  return { config, kb, prompts };
+}
+
+let booted: ReturnType<typeof boot>;
+try {
+  booted = boot();
+} catch (error) {
+  exitWithConfigError(TITLE, error, HINT);
+}
+const { config, kb, prompts } = booted;
 const retriever = new KbRetriever(kb.docs, (inputs) => embed(config.embed, inputs), config.rag);
 const ragRoles = () => (['TECHNICIAN', 'CUSTOMER'] as const).filter((role) => prompts.usesRag(role));
 if (ragRoles().length) void retriever.warm();
-// Fail at startup, not on the first request, if a prompt file is missing.
-prompts.build('TECHNICIAN', 'MVP');
-prompts.build('CUSTOMER', 'MVP');
 const store = new InteractionStore(config.dataDir, config.logHashSecret, config.retentionDays);
 
 // Reindex without restart: `docker kill -s HUP <container>` (detailed-spec 4.2).
 process.on('SIGHUP', () => {
-  const next = loadKnowledgeBase(config.kbDir);
+  let next: ReturnType<typeof loadKnowledgeBase>;
+  try {
+    next = loadKnowledgeBase(config.kbDir);
+  } catch (error) {
+    // A broken edit must not take the Gateway down: keep serving the previous KB.
+    const problems = error instanceof ConfigError ? error.problems : [String(error)];
+    process.stderr.write(`\n${formatConfigError('KB MỚI KHÔNG HỢP LỆ, VẪN DÙNG KB CŨ', problems, 'Sửa kb rồi gửi lại SIGHUP.')}\n\n`);
+    return;
+  }
   prompts.reload(next);
   retriever.reload(next.docs);
   if (ragRoles().length) void retriever.warm();

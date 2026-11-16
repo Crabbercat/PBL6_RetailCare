@@ -43,8 +43,6 @@ export async function postChat(
   }
 }
 
-// Long enough for a Modal cold start; aborting earlier makes Ollama abort the load.
-const WARM_UP_TIMEOUT_MS = 300_000;
 const warmingUp = new Set<string>();
 
 /**
@@ -54,7 +52,8 @@ const warmingUp = new Set<string>();
  */
 export function warmUp(
   target: LlmTarget,
-  options: { keepAlive: string; numCtx: number },
+  /** timeoutMs: long enough for a Modal cold start; aborting earlier makes Ollama abort the load. */
+  options: { keepAlive: string; numCtx: number; timeoutMs: number },
   fetchImpl: typeof fetch = fetch,
 ): void {
   if (warmingUp.has(target.baseUrl)) return;
@@ -65,7 +64,7 @@ export function warmUp(
     method: 'POST',
     headers,
     body: JSON.stringify({ model: target.model, messages: [], keep_alive: options.keepAlive, options: { num_ctx: options.numCtx } }),
-    signal: AbortSignal.timeout(WARM_UP_TIMEOUT_MS),
+    signal: AbortSignal.timeout(options.timeoutMs),
   })
     .then((response) => response.body?.cancel())
     .catch(() => undefined)
@@ -73,23 +72,20 @@ export function warmUp(
 }
 
 /** Ollama /api/embed: one vector per input. */
-export async function embed(target: LlmTarget, inputs: string[], fetchImpl: typeof fetch = fetch): Promise<number[][]> {
+export async function embed(target: LlmTarget & { timeoutMs: number }, inputs: string[], fetchImpl: typeof fetch = fetch): Promise<number[][]> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (target.apiKey) headers.Authorization = `Bearer ${target.apiKey}`;
   const response = await fetchImpl(`${target.baseUrl}/api/embed`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ model: target.model, input: inputs }),
-    signal: AbortSignal.timeout(EMBED_TIMEOUT_MS),
+    signal: AbortSignal.timeout(target.timeoutMs),
   });
   if (!response.ok) throw new UpstreamError(`embedding responded ${response.status}`, response.status);
   const body = await response.json() as { embeddings?: number[][] };
   if (!Array.isArray(body.embeddings) || body.embeddings.length !== inputs.length) throw new UpstreamError('bad embedding response');
   return body.embeddings;
 }
-
-// Generous: the first call loads the embedding model.
-const EMBED_TIMEOUT_MS = 120_000;
 
 export interface ChatSummary {
   content: string;

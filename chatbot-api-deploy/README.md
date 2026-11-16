@@ -8,7 +8,7 @@ Nguồn GPU cho model chat của Repair Assistant theo **phương án thay thế
 - chỉ mở các endpoint Gateway cần: `POST /api/chat`, `GET /api/tags`, `GET /api/version`, `POST /api/show`, `POST /api/embed`. Lộ khoá cũng không pull/xoá model được;
 - không chuyển khoá xuống Ollama.
 
-Container tự tắt sau 10 phút nhàn rỗi (`SCALEDOWN_WINDOW`), tối đa 1 container (`max_containers=1`) để giới hạn chi phí.
+Container tự tắt sau `scaledownWindowMinutes` nhàn rỗi, tối đa 1 container (`max_containers=1`) để giới hạn chi phí.
 
 ## Triển khai
 
@@ -27,7 +27,7 @@ uv run modal deploy src/chatbot_api_deploy/modal_app.py
 
 URL in ra sau khi deploy (dạng `https://<workspace>--repair-assistant-llm-ollamaserver-web.modal.run`) là `LLM_BASE_URL` của Gateway.
 
-Đổi model hoặc GPU khi deploy: `CHAT_MODEL=qwen2.5:7b MODAL_GPU=L4 uv run modal deploy ...`. Mặc định `qwen3:8b` trên `T4` (mục 9.1); cần benchmark tool calling tiếng Việt trước khi chốt.
+Cấu hình nằm trong `config.json` (`chatModel` = `qwen3:4b-instruct`, `gpu` = `T4`, `scaledownWindowMinutes` = 10), đọc lúc deploy rồi ghi vào image, nên container chạy đúng giá trị đã deploy. Biến môi trường ghi đè từng khóa khi được đặt: `CHAT_MODEL=qwen3:8b GPU=L4 uv run modal deploy ...`. Code không có giá trị mặc định: thiếu hay sai khóa thì `modal deploy` dừng và in khung lỗi đỏ. Khóa bí mật duy nhất `LLM_API_KEY` nằm trong secret của Modal.
 
 ## Kiểm tra
 

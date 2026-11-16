@@ -1,7 +1,4 @@
 /// <reference types="vite/client" />
 
-interface ImportMetaEnv {
-  readonly VITE_API_GATEWAY_URL?: string;
-  readonly VITE_ASSISTANT_URL?: string;
-  readonly VITE_MAIN_WEB_URL?: string;
-}
+/** config.json of this page, injected by vite.config.ts. */
+declare const __APP_CONFIG__: { apiGatewayUrl: string; assistantUrl: string; mainWebUrl: string };

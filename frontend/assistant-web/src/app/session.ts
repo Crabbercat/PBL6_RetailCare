@@ -7,9 +7,10 @@
 const STORAGE_KEY = 'assistant:session';
 export const SESSION_EXPIRED_EVENT = 'assistant:session-expired';
 
-export const API_BASE = (import.meta.env.VITE_API_GATEWAY_URL ?? 'http://localhost:8100').replace(/\/+$/, '');
-export const ASSISTANT_BASE = (import.meta.env.VITE_ASSISTANT_URL ?? 'http://localhost:8090').replace(/\/+$/, '');
-export const MAIN_WEB_URL = (import.meta.env.VITE_MAIN_WEB_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
+// From config.json through vite.config.ts, which refuses to start or build without them.
+export const API_BASE = __APP_CONFIG__.apiGatewayUrl;
+export const ASSISTANT_BASE = __APP_CONFIG__.assistantUrl;
+export const MAIN_WEB_URL = __APP_CONFIG__.mainWebUrl;
 
 export interface Session {
   userId: number;

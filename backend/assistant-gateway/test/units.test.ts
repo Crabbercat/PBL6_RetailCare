@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { verifyAccessToken } from '../src/auth.js';
 import { loadConfig, originAllowed } from '../src/config.js';
+import { ConfigError, formatConfigError } from '../src/configError.js';
 import { docsFor, loadKnowledgeBase } from '../src/kb.js';
 import { PromptBuilder } from '../src/prompt.js';
 import { RateLimiter } from '../src/rateLimit.js';
 import { InteractionStore } from '../src/store.js';
 import { allowedToolNames, filterTools } from '../src/tools.js';
-import { accessToken, CONFIG_PATH, fileConfig, SECRET, signToken } from './helpers.js';
+import { accessToken, fileConfig, SECRET, signToken } from './helpers.js';
 
 const KB_DIR = join(import.meta.dirname, '..', 'kb');
 const PROMPTS_DIR = join(import.meta.dirname, '..', 'prompts');
@@ -39,6 +40,12 @@ describe('knowledge base', () => {
     expect(docsFor(kb, 'CUSTOMER')).toHaveLength(3);
   });
 
+  it('refuses KB files without title, audience or status instead of guessing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kb-'));
+    writeFileSync(join(dir, 'a.md'), '---\ntitle: A\nstatus: PUBLISHED\n---\nTài liệu nội bộ\n');
+    expect(() => loadKnowledgeBase(dir)).toThrow('"audience" phải là');
+  });
+
   it('publishes a file by changing its status, without code changes', () => {
     const dir = mkdtempSync(join(tmpdir(), 'kb-'));
     writeFileSync(join(dir, 'a.md'), '---\ntitle: A\naudience: TECHNICIAN\nstatus: EMPTY\n---\nNội dung\n');
@@ -51,7 +58,7 @@ describe('knowledge base', () => {
 });
 
 describe('PromptBuilder', () => {
-  const builder = new PromptBuilder(PROMPTS_DIR, 'v1', loadKnowledgeBase(KB_DIR));
+  const builder = new PromptBuilder(PROMPTS_DIR, 'v1', loadKnowledgeBase(KB_DIR), 3500);
 
   it('builds a stable role-specific prompt with the KB', () => {
     const technician = builder.build('TECHNICIAN', 'MVP');
@@ -90,9 +97,9 @@ describe('config', () => {
   const SECRETS = { JWT_SECRET: 'x', LOG_HASH_SECRET: 'x' };
 
   it('loads the committed config.json and takes only secrets from env', () => {
-    const config = loadConfig({ ...SECRETS, CONFIG_FILE: CONFIG_PATH, LLM_API_KEY: 'k' });
+    const config = loadConfig({ ...SECRETS, LLM_API_KEY: 'k' }, fileConfig());
     expect(config.llm).toEqual({ baseUrl: 'http://localhost:11434', model: 'qwen3:4b-instruct', apiKey: 'k' });
-    expect(config.featureLevel).toEqual({ TECHNICIAN: 'MVP', CUSTOMER: 'MVP' });
+    expect(config.featureLevel).toEqual({ TECHNICIAN: 'GOAL', CUSTOMER: 'GOAL' });
     expect(config.think).toBeUndefined();
     expect(config.fallbackLlm).toBeUndefined();
   });
@@ -105,16 +112,54 @@ describe('config', () => {
     expect(() => loadConfig({ LOG_HASH_SECRET: 'x' }, fileConfig())).toThrow('JWT_SECRET');
     expect(() => loadConfig(SECRETS, { ...fileConfig(), featureLevel: { TECHNICIAN: 'MAX', CUSTOMER: 'MVP' } })).toThrow('featureLevel.TECHNICIAN');
     expect(() => loadConfig(SECRETS, { ...fileConfig(), numCtx: '8192' })).toThrow('numCtx');
-    expect(() => loadConfig(SECRETS, { ...fileConfig(), chatModel: 'x' })).toThrow('unknown key chatModel');
+    expect(() => loadConfig(SECRETS, { ...fileConfig(), chatModel: 'x' })).toThrow('khóa lạ "chatModel"');
     const { maxBodyBytes: _omitted, ...missing } = fileConfig();
     expect(() => loadConfig(SECRETS, missing)).toThrow('maxBodyBytes');
   });
 
-  it('warns about settings still passed as env vars', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    loadConfig({ ...SECRETS, CHAT_MODEL: 'qwen3:4b' }, fileConfig());
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('CHAT_MODEL'));
-    warn.mockRestore();
+  it('lists every problem at once, so one run shows all of them', () => {
+    const { health: _health, port: _port, ...broken } = fileConfig();
+    try {
+      loadConfig({}, { ...broken, numCtx: 'x' });
+      throw new Error('expected a ConfigError');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConfigError);
+      expect((error as ConfigError).problems).toEqual(expect.arrayContaining([
+        'config.json: thiếu "health"', 'config.json: thiếu "port"', 'config.json: "numCtx" phải là số nguyên ≥ 0',
+        '.env: thiếu JWT_SECRET', '.env: thiếu LOG_HASH_SECRET']));
+    }
+  });
+
+  it('formats configuration errors as a box that stands out', () => {
+    const box = formatConfigError('KHÔNG KHỞI ĐỘNG ĐƯỢC', ['.env: thiếu JWT_SECRET'], 'Sửa rồi chạy lại.', false);
+    const lines = box.split('\n');
+    expect(lines[0]).toMatch(/^┏━+┓$/);
+    expect(lines.at(-1)).toMatch(/^┗━+┛$/);
+    expect(new Set(lines.map((line) => [...line].length)).size).toBe(1);
+    expect(box).toContain('• .env: thiếu JWT_SECRET');
+    expect(formatConfigError('X', ['y'], 'z', true)).toMatch(/^\x1b\[1;31m/);
+  });
+
+  it('lets an env var override any config.json key, named after its path', () => {
+    const config = loadConfig({
+      ...SECRETS, PORT: '9000', LLM_MODEL: 'qwen3:8b', THINK: 'false', FEATURE_LEVEL_CUSTOMER: 'MVP',
+      RAG_MIN_SCORE: '0.6', CORS_ORIGINS: 'https://a.example, https://b.example',
+      FALLBACK_LLM: '{"baseUrl":"http://cpu:11434","model":"qwen3:1.7b"}',
+    }, fileConfig());
+    expect(config.port).toBe(9000);
+    expect(config.llm.model).toBe('qwen3:8b');
+    expect(config.think).toBe(false);
+    expect(config.featureLevel).toEqual({ TECHNICIAN: 'GOAL', CUSTOMER: 'MVP' });
+    expect(config.rag.minScore).toBe(0.6);
+    expect(config.corsOrigins).toEqual(['https://a.example', 'https://b.example']);
+    expect(config.fallbackLlm).toEqual({ baseUrl: 'http://cpu:11434', model: 'qwen3:1.7b' });
+  });
+
+  it('accepts a key missing from config.json when its env var is set, and rejects bad env values', () => {
+    const { numCtx: _numCtx, ...rest } = fileConfig();
+    expect(loadConfig({ ...SECRETS, NUM_CTX: '4096' }, rest).numCtx).toBe(4096);
+    expect(() => loadConfig({ ...SECRETS, NUM_CTX: 'nhiều' }, fileConfig())).toThrow('"numCtx" phải là số nguyên ≥ 0');
+    expect(() => loadConfig({ ...SECRETS, FALLBACK_LLM: '{oops' }, fileConfig())).toThrow('FALLBACK_LLM: không phải JSON hợp lệ');
   });
 
   it('matches CORS origin patterns', () => {

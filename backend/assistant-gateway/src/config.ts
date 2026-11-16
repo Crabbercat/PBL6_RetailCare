@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { UserRole } from './auth.js';
+import { ConfigError } from './configError.js';
 import type { HealthOptions } from './health.js';
 
 export type FeatureLevel = 'OFF' | 'MVP' | 'GOAL_R' | 'GOAL';
@@ -19,16 +20,18 @@ export interface GatewayConfig {
   /** CPU model used when the GPU source fails; MVP only (detailed-spec 9.4.2). */
   fallbackLlm?: LlmTarget;
   /** Embedding model for MVP-b retrieval (detailed-spec 4.3, 9.1). */
-  embed: LlmTarget;
+  embed: LlmTarget & { timeoutMs: number };
   /** The role's KB goes into the prompt while it fits promptBudgetTokens, otherwise it is retrieved (MVP-b). */
   rag: RagConfig;
   firstByteTimeoutMs: number;
+  /** How long the warm-up request may take to load the model (a Modal cold start included). */
+  warmUpTimeoutMs: number;
   /** Periodic check of the main model while the assistant is in use (detailed-spec 9.4). */
   health: HealthOptions;
   numCtx: number;
   numPredict: number;
   keepAlive: string;
-  /** Sent as Ollama `think`; unset leaves the model default. */
+  /** Sent as Ollama `think`; null in config.json means it is not sent. */
   think?: boolean;
   promptVersion: string;
   promptsDir: string;
@@ -50,128 +53,208 @@ export interface RagConfig {
   overlapTokens: number;
   topK: number;
   minScore: number;
+  /** After the index failed to build (embedding model down), wait this long before trying again. */
+  retryMs: number;
 }
 
 type Env = Record<string, string | undefined>;
 type Json = Record<string, unknown>;
 
-/** Settings that used to be env vars; now ignored, so warn instead of failing silently. */
-const LEGACY_ENV = [
-  'CHAT_MODEL', 'CHAT_THINK', 'FIRST_BYTE_TIMEOUT_MS', 'NUM_CTX', 'NUM_PREDICT', 'KEEP_ALIVE', 'PROMPT_VERSION',
-  'PROMPTS_DIR', 'KB_DIR', 'DATA_DIR', 'FEATURE_LEVEL', 'FEATURE_LEVEL_TECHNICIAN', 'FEATURE_LEVEL_CUSTOMER',
-  'FALLBACK_LLM_BASE_URL', 'FALLBACK_CHAT_MODEL', 'RATE_LIMIT_PER_MINUTE', 'CORS_ALLOWED_ORIGINS',
-  'CONSENT_NOTICE_VERSION', 'LOG_RETENTION_DAYS', 'MAX_MESSAGES', 'MAX_MESSAGE_CHARS', 'MAX_BODY_BYTES',
-];
+export const CONFIG_FILE = 'config.json';
 
-function secret(env: Env, key: string): string {
-  const value = env[key]?.trim();
-  if (!value) throw new Error(`${key} must be set`);
-  return value;
-}
+type Leaf = 'str' | 'int' | 'num' | 'json' | 'list';
+type Schema = { [key: string]: Leaf | Schema };
 
-function object(value: unknown, path: string, keys: readonly string[]): Json {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error(`${path} must be an object`);
-  const unknown = Object.keys(value).filter((key) => !keys.includes(key));
-  if (unknown.length) throw new Error(`${path}: unknown key ${unknown.join(', ')}`);
-  return value as Json;
-}
+/** Every setting of config.json; its env var is the path in UPPER_SNAKE_CASE (llm.baseUrl -> LLM_BASE_URL). */
+const SCHEMA: Schema = {
+  port: 'int',
+  llm: { baseUrl: 'str', model: 'str' },
+  fallbackLlm: 'json',
+  embed: { baseUrl: 'str', model: 'str', timeoutMs: 'int' },
+  rag: { promptBudgetTokens: 'int', chunkTokens: 'int', overlapTokens: 'int', topK: 'int', minScore: 'num', retryMs: 'int' },
+  health: { intervalMs: 'int', timeoutMs: 'int', activeWindowMs: 'int', retryAfterMs: 'int' },
+  firstByteTimeoutMs: 'int', warmUpTimeoutMs: 'int', numCtx: 'int', numPredict: 'int', keepAlive: 'str', think: 'json',
+  promptVersion: 'str', promptsDir: 'str', kbDir: 'str', dataDir: 'str',
+  featureLevel: { TECHNICIAN: 'str', CUSTOMER: 'str' },
+  rateLimitPerMinute: 'int', corsOrigins: 'list', consentNoticeVersion: 'str', retentionDays: 'int',
+  maxMessages: 'int', maxMessageChars: 'int', maxBodyBytes: 'int',
+};
 
-function str(json: Json, key: string, path: string): string {
-  const value = json[key];
-  if (typeof value !== 'string' || !value.trim()) throw new Error(`${path}${key} must be a non-empty string`);
-  return value.trim();
-}
+export const envName = (path: string[]) => path.map((part) => part.replace(/([a-z0-9])([A-Z])/g, '$1_$2')).join('_').toUpperCase();
 
-function int(json: Json, key: string): number {
-  const value = json[key];
-  if (!Number.isInteger(value) || (value as number) < 0) throw new Error(`${key} must be a non-negative integer`);
-  return value as number;
-}
-
-function level(json: Json, role: UserRole): FeatureLevel {
-  const value = json[role];
-  if (!FEATURE_LEVELS.includes(value as FeatureLevel)) throw new Error(`featureLevel.${role} must be one of ${FEATURE_LEVELS.join(', ')}`);
-  return value as FeatureLevel;
-}
-
-function llmTarget(value: unknown, path: string): LlmTarget {
-  const json = object(value, path, ['baseUrl', 'model']);
-  return { baseUrl: str(json, 'baseUrl', `${path}.`).replace(/\/+$/, ''), model: str(json, 'model', `${path}.`) };
-}
-
-function ragConfig(value: unknown): RagConfig {
-  const json = object(value, 'rag', ['promptBudgetTokens', 'chunkTokens', 'overlapTokens', 'topK', 'minScore']);
-  const minScore = json.minScore;
-  if (typeof minScore !== 'number' || minScore < 0 || minScore > 1) throw new Error('rag.minScore must be a number between 0 and 1');
-  return {
-    promptBudgetTokens: int(json, 'promptBudgetTokens'), chunkTokens: int(json, 'chunkTokens'),
-    overlapTokens: int(json, 'overlapTokens'), topK: int(json, 'topK'), minScore,
+/** config.json with every set env var applied on top (env wins); a value env cannot parse is a problem. */
+function applyEnv(file: unknown, env: Env, problems: string[]): unknown {
+  if (typeof file !== 'object' || file === null || Array.isArray(file)) return file;
+  const walk = (node: Json, schema: Schema, path: string[]): Json => {
+    const out: Json = { ...node };
+    for (const [key, leaf] of Object.entries(schema)) {
+      const here = [...path, key];
+      if (typeof leaf === 'object') {
+        const child = out[key];
+        const anySet = Object.keys(env).some((name) => name.startsWith(`${envName(here)}_`) && env[name] !== undefined);
+        if (typeof child === 'object' && child !== null && !Array.isArray(child)) out[key] = walk(child as Json, leaf, here);
+        else if (child === undefined && anySet) out[key] = walk({}, leaf, here);
+        continue;
+      }
+      const raw = env[envName(here)];
+      if (raw === undefined) continue;
+      if (leaf === 'str') out[key] = raw;
+      else if (leaf === 'int' || leaf === 'num') out[key] = raw.trim() !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
+      else if (leaf === 'list') out[key] = raw.split(',').map((item) => item.trim()).filter(Boolean);
+      else {
+        try { out[key] = JSON.parse(raw); } catch { problems.push(`biến môi trường ${envName(here)}: không phải JSON hợp lệ`); }
+      }
+    }
+    return out;
   };
+  return walk(file as Json, SCHEMA, []);
 }
 
-function healthOptions(value: unknown): HealthOptions {
-  const json = object(value, 'health', ['intervalMs', 'timeoutMs', 'activeWindowMs', 'retryAfterMs']);
-  return { intervalMs: int(json, 'intervalMs'), timeoutMs: int(json, 'timeoutMs'),
-    activeWindowMs: int(json, 'activeWindowMs'), retryAfterMs: int(json, 'retryAfterMs') };
+/** Reads config.json values and records every problem instead of stopping at the first one. */
+class Reader {
+  readonly problems: string[] = [];
+  /** Objects reported as missing: their keys are not reported again one by one. */
+  private readonly absent = new Set<string>();
+
+  missing(where: string, key: string) {
+    this.problems.push(`${where}: thiếu ${key}`);
+  }
+
+  object(value: unknown, path: string, keys: readonly string[]): Json {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      this.problems.push(value === undefined ? `${CONFIG_FILE}: thiếu "${path}"` : `${CONFIG_FILE}: "${path}" phải là object`);
+      this.absent.add(path);
+      return {};
+    }
+    const unknown = Object.keys(value).filter((key) => !keys.includes(key));
+    for (const key of unknown) this.problems.push(`${CONFIG_FILE}: khóa lạ "${path ? `${path}.` : ''}${key}"`);
+    return value as Json;
+  }
+
+  private bad(path: string, what: string, value: unknown) {
+    if ([...this.absent].some((parent) => path.startsWith(`${parent}.`))) return;
+    this.problems.push(value === undefined ? `${CONFIG_FILE}: thiếu "${path}"` : `${CONFIG_FILE}: "${path}" phải là ${what}`);
+  }
+
+  str(json: Json, key: string, prefix = ''): string {
+    const value = json[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    this.bad(`${prefix}${key}`, 'chuỗi không rỗng', value);
+    return '';
+  }
+
+  int(json: Json, key: string, prefix = ''): number {
+    const value = json[key];
+    if (Number.isInteger(value) && (value as number) >= 0) return value as number;
+    this.bad(`${prefix}${key}`, 'số nguyên ≥ 0', value);
+    return 0;
+  }
+
+  level(json: Json, role: UserRole): FeatureLevel {
+    const value = json[role];
+    if (FEATURE_LEVELS.includes(value as FeatureLevel)) return value as FeatureLevel;
+    this.bad(`featureLevel.${role}`, FEATURE_LEVELS.join(' | '), value);
+    return 'OFF';
+  }
+
+  target(value: unknown, path: string): LlmTarget {
+    const json = this.object(value, path, ['baseUrl', 'model']);
+    return { baseUrl: this.str(json, 'baseUrl', `${path}.`).replace(/\/+$/, ''), model: this.str(json, 'model', `${path}.`) };
+  }
+
+  secret(env: Env, key: string): string {
+    const value = env[key]?.trim();
+    if (!value) this.missing('.env', key);
+    return value ?? '';
+  }
 }
 
 const KEYS = [
-  'port', 'llm', 'fallbackLlm', 'embed', 'rag', 'health', 'firstByteTimeoutMs', 'numCtx', 'numPredict', 'keepAlive', 'think', 'promptVersion',
-  'promptsDir', 'kbDir', 'dataDir', 'featureLevel', 'rateLimitPerMinute', 'corsOrigins', 'consentNoticeVersion',
-  'retentionDays', 'maxMessages', 'maxMessageChars', 'maxBodyBytes',
+  'port', 'llm', 'fallbackLlm', 'embed', 'rag', 'health', 'firstByteTimeoutMs', 'warmUpTimeoutMs', 'numCtx', 'numPredict',
+  'keepAlive', 'think', 'promptVersion', 'promptsDir', 'kbDir', 'dataDir', 'featureLevel', 'rateLimitPerMinute',
+  'corsOrigins', 'consentNoticeVersion', 'retentionDays', 'maxMessages', 'maxMessageChars', 'maxBodyBytes',
 ] as const;
 
+/** config.json of the working directory, parsed; a missing or broken file is a ConfigError. */
+export function readConfigFile(): unknown {
+  let text: string;
+  try {
+    text = readFileSync(CONFIG_FILE, 'utf8');
+  } catch {
+    throw new ConfigError([`không tìm thấy ${CONFIG_FILE} trong thư mục đang chạy`]);
+  }
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new ConfigError([`${CONFIG_FILE} không phải JSON hợp lệ: ${(error as Error).message}`]);
+  }
+}
+
 /**
- * Settings come from config.json (path: CONFIG_FILE, default ./config.json); every key is required.
- * Env vars hold only secrets (LLM_API_KEY, EMBED_API_KEY), plus LLM_BASE_URL / EMBED_BASE_URL to override the
- * base URLs where the Gateway runs (host vs container vs Modal).
+ * Non-secret settings come from config.json, and an env var overrides any of them when set (name: the key path in
+ * UPPER_SNAKE_CASE, e.g. LLM_BASE_URL, FEATURE_LEVEL_TECHNICIAN). Secrets come only from .env. Nothing has a default
+ * in code: a missing, wrong or unknown key, or a missing secret, ends in one ConfigError listing all problems.
+ * LLM_API_KEY / EMBED_API_KEY are optional secrets: only Modal needs them.
  */
-export function loadConfig(env: Env = process.env, file?: unknown): GatewayConfig {
-  const path = env.CONFIG_FILE?.trim() || 'config.json';
-  const json = object(file ?? JSON.parse(readFileSync(path, 'utf8')), path, KEYS);
-  const llm = llmTarget(json.llm, 'llm');
-  const baseUrlOverride = env.LLM_BASE_URL?.trim();
-  if (baseUrlOverride) llm.baseUrl = baseUrlOverride.replace(/\/+$/, '');
-  llm.apiKey = env.LLM_API_KEY?.trim() || undefined;
-  const embed = llmTarget(json.embed, 'embed');
-  const embedOverride = env.EMBED_BASE_URL?.trim();
-  if (embedOverride) embed.baseUrl = embedOverride.replace(/\/+$/, '');
-  embed.apiKey = env.EMBED_API_KEY?.trim() || undefined;
-  if (json.think !== null && typeof json.think !== 'boolean') throw new Error('think must be true, false or null');
+export function loadConfig(env: Env = process.env, file: unknown = readConfigFile()): GatewayConfig {
+  const r = new Reader();
+  const json = r.object(applyEnv(file, env, r.problems), '', KEYS);
+  const llm = r.target(json.llm, 'llm');
+  if (env.LLM_API_KEY?.trim()) llm.apiKey = env.LLM_API_KEY.trim();
+  const embedJson = r.object(json.embed, 'embed', ['baseUrl', 'model', 'timeoutMs']);
+  const embed = { ...r.target({ baseUrl: embedJson.baseUrl, model: embedJson.model }, 'embed'), timeoutMs: r.int(embedJson, 'timeoutMs', 'embed.') };
+  if (env.EMBED_API_KEY?.trim()) embed.apiKey = env.EMBED_API_KEY.trim();
+  const rag = r.object(json.rag, 'rag', ['promptBudgetTokens', 'chunkTokens', 'overlapTokens', 'topK', 'minScore', 'retryMs']);
+  if (typeof rag.minScore !== 'number' || rag.minScore < 0 || rag.minScore > 1) {
+    r.problems.push(rag.minScore === undefined ? `${CONFIG_FILE}: thiếu "rag.minScore"` : `${CONFIG_FILE}: "rag.minScore" phải là số từ 0 tới 1`);
+  }
+  const health = r.object(json.health, 'health', ['intervalMs', 'timeoutMs', 'activeWindowMs', 'retryAfterMs']);
+  if (!('think' in json)) r.problems.push(`${CONFIG_FILE}: thiếu "think" (true, false hoặc null)`);
+  else if (json.think !== null && typeof json.think !== 'boolean') r.problems.push(`${CONFIG_FILE}: "think" phải là true, false hoặc null`);
+  if (!('fallbackLlm' in json)) r.problems.push(`${CONFIG_FILE}: thiếu "fallbackLlm" (object hoặc null)`);
   const cors = json.corsOrigins;
-  if (!Array.isArray(cors) || !cors.every((origin) => typeof origin === 'string')) throw new Error('corsOrigins must be an array of strings');
-  const levels = object(json.featureLevel, 'featureLevel', ['TECHNICIAN', 'CUSTOMER']);
+  if (!Array.isArray(cors) || !cors.length || !cors.every((origin) => typeof origin === 'string')) {
+    r.problems.push(cors === undefined ? `${CONFIG_FILE}: thiếu "corsOrigins"` : `${CONFIG_FILE}: "corsOrigins" phải là mảng chuỗi`);
+  }
+  const levels = r.object(json.featureLevel, 'featureLevel', ['TECHNICIAN', 'CUSTOMER']);
 
-  const ignored = LEGACY_ENV.filter((key) => env[key] !== undefined);
-  if (ignored.length) console.warn(`[config] ignoring env ${ignored.join(', ')}: set them in ${path}`);
-
-  return {
-    port: int(json, 'port'),
-    jwtSecret: secret(env, 'JWT_SECRET'),
-    logHashSecret: secret(env, 'LOG_HASH_SECRET'),
+  const config: GatewayConfig = {
+    port: r.int(json, 'port'),
+    jwtSecret: r.secret(env, 'JWT_SECRET'),
+    logHashSecret: r.secret(env, 'LOG_HASH_SECRET'),
     llm,
-    fallbackLlm: json.fallbackLlm === null ? undefined : llmTarget(json.fallbackLlm, 'fallbackLlm'),
+    fallbackLlm: json.fallbackLlm === null || json.fallbackLlm === undefined ? undefined : r.target(json.fallbackLlm, 'fallbackLlm'),
     embed,
-    rag: ragConfig(json.rag),
-    firstByteTimeoutMs: int(json, 'firstByteTimeoutMs'),
-    health: healthOptions(json.health),
-    numCtx: int(json, 'numCtx'),
-    numPredict: int(json, 'numPredict'),
-    keepAlive: str(json, 'keepAlive', ''),
-    think: json.think === null ? undefined : json.think,
-    promptVersion: str(json, 'promptVersion', ''),
-    promptsDir: str(json, 'promptsDir', ''),
-    kbDir: str(json, 'kbDir', ''),
-    dataDir: str(json, 'dataDir', ''),
-    featureLevel: { TECHNICIAN: level(levels, 'TECHNICIAN'), CUSTOMER: level(levels, 'CUSTOMER') },
-    rateLimitPerMinute: int(json, 'rateLimitPerMinute'),
-    corsOrigins: cors.map((origin: string) => origin.trim()).filter(Boolean),
-    consentNoticeVersion: str(json, 'consentNoticeVersion', ''),
-    retentionDays: int(json, 'retentionDays'),
-    maxMessages: int(json, 'maxMessages'),
-    maxMessageChars: int(json, 'maxMessageChars'),
-    maxBodyBytes: int(json, 'maxBodyBytes'),
+    rag: {
+      promptBudgetTokens: r.int(rag, 'promptBudgetTokens', 'rag.'), chunkTokens: r.int(rag, 'chunkTokens', 'rag.'),
+      overlapTokens: r.int(rag, 'overlapTokens', 'rag.'), topK: r.int(rag, 'topK', 'rag.'),
+      minScore: rag.minScore as number, retryMs: r.int(rag, 'retryMs', 'rag.'),
+    },
+    firstByteTimeoutMs: r.int(json, 'firstByteTimeoutMs'),
+    warmUpTimeoutMs: r.int(json, 'warmUpTimeoutMs'),
+    health: {
+      intervalMs: r.int(health, 'intervalMs', 'health.'), timeoutMs: r.int(health, 'timeoutMs', 'health.'),
+      activeWindowMs: r.int(health, 'activeWindowMs', 'health.'), retryAfterMs: r.int(health, 'retryAfterMs', 'health.'),
+    },
+    numCtx: r.int(json, 'numCtx'),
+    numPredict: r.int(json, 'numPredict'),
+    keepAlive: r.str(json, 'keepAlive'),
+    think: typeof json.think === 'boolean' ? json.think : undefined,
+    promptVersion: r.str(json, 'promptVersion'),
+    promptsDir: r.str(json, 'promptsDir'),
+    kbDir: r.str(json, 'kbDir'),
+    dataDir: r.str(json, 'dataDir'),
+    featureLevel: { TECHNICIAN: r.level(levels, 'TECHNICIAN'), CUSTOMER: r.level(levels, 'CUSTOMER') },
+    rateLimitPerMinute: r.int(json, 'rateLimitPerMinute'),
+    corsOrigins: Array.isArray(cors) ? cors.map((origin) => String(origin).trim()).filter(Boolean) : [],
+    consentNoticeVersion: r.str(json, 'consentNoticeVersion'),
+    retentionDays: r.int(json, 'retentionDays'),
+    maxMessages: r.int(json, 'maxMessages'),
+    maxMessageChars: r.int(json, 'maxMessageChars'),
+    maxBodyBytes: r.int(json, 'maxBodyBytes'),
   };
+  if (r.problems.length) throw new ConfigError(r.problems);
+  return config;
 }
 
 /** Same pattern syntax as CORS_ALLOWED_ORIGINS of the API Gateway: `*` matches any run of characters. */

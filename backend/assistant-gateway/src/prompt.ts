@@ -35,7 +35,7 @@ export class PromptBuilder {
     private readonly promptsDir: string,
     readonly version: string,
     private kb: KnowledgeBase,
-    private readonly budgetTokens: number = Number.POSITIVE_INFINITY,
+    private readonly budgetTokens: number,
   ) {}
 
   get docs() {

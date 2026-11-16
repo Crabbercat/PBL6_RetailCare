@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { UserRole } from './auth.js';
+import { ConfigError } from './configError.js';
 
 export type Audience = 'CUSTOMER' | 'TECHNICIAN' | 'ALL';
 
@@ -9,7 +10,6 @@ export interface KbDoc {
   path: string;
   title: string;
   audience: Audience;
-  version: string;
   body: string;
 }
 
@@ -41,27 +41,43 @@ function listMarkdown(dir: string): string[] {
   });
 }
 
+const AUDIENCES = ['CUSTOMER', 'TECHNICIAN', 'ALL'];
+const STATUSES = ['EMPTY', 'DRAFT', 'PUBLISHED'];
+
 /**
- * Loads every published KB file. Files with `status: EMPTY` or an empty body are
- * skipped silently (detailed-spec 4.2), so adding content needs no code change.
+ * Loads every KB file that has content. Files with `status: EMPTY` or an empty body are skipped silently
+ * (detailed-spec 4.2), so adding content needs no code change. `title`, `audience` and `status` are required in the
+ * front-matter: a missing audience must never quietly show a technician document to customers.
  */
 export function loadKnowledgeBase(dir: string): KnowledgeBase {
   const hash = createHash('sha256');
   const docs: KbDoc[] = [];
-  for (const path of listMarkdown(dir)) {
+  const problems: string[] = [];
+  let files: string[];
+  try {
+    files = listMarkdown(dir);
+  } catch {
+    throw new ConfigError([`không đọc được thư mục KB "${dir}" (kbDir trong config.json)`]);
+  }
+  for (const path of files) {
     const { meta, body } = parseFrontMatter(readFileSync(path, 'utf8'));
-    if ((meta.status ?? '').toUpperCase() === 'EMPTY' || !body.trim()) continue;
-    const audience = (meta.audience ?? 'ALL').toUpperCase();
+    const name = `${dir}/${relative(dir, path)}`;
+    const status = meta.status?.toUpperCase();
+    const audience = meta.audience?.toUpperCase();
+    if (!meta.title) problems.push(`${name}: thiếu "title" trong front-matter`);
+    if (!audience || !AUDIENCES.includes(audience)) problems.push(`${name}: "audience" phải là ${AUDIENCES.join(' | ')}`);
+    if (!status || !STATUSES.includes(status)) problems.push(`${name}: "status" phải là ${STATUSES.join(' | ')}`);
+    if (status === 'EMPTY' || !body.trim() || !meta.title || !audience || !AUDIENCES.includes(audience)) continue;
     const doc: KbDoc = {
       path: relative(dir, path),
-      title: meta.title || relative(dir, path),
-      audience: audience === 'CUSTOMER' || audience === 'TECHNICIAN' ? audience : 'ALL',
-      version: meta.version ?? '0',
+      title: meta.title,
+      audience: audience as Audience,
       body: body.trim(),
     };
     hash.update(doc.path).update('\0').update(doc.body).update('\0');
     docs.push(doc);
   }
+  if (problems.length) throw new ConfigError(problems);
   return { docs, version: hash.digest('hex').slice(0, 12) };
 }
 

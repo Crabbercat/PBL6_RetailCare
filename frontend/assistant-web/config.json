@@ -1,0 +1,5 @@
+{
+  "apiGatewayUrl": "http://localhost:8100",
+  "assistantUrl": "http://localhost:8090",
+  "mainWebUrl": "http://localhost:5173"
+}

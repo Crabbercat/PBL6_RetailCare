@@ -7,9 +7,11 @@
   "fallbackLlm": null,
   "embed": {
     "baseUrl": "http://localhost:11434",
-    "model": "bge-m3"
+    "model": "bge-m3",
+    "timeoutMs": 120000
   },
   "firstByteTimeoutMs": 90000,
+  "warmUpTimeoutMs": 300000,
   "health": {
     "intervalMs": 120000,
     "timeoutMs": 5000,
@@ -25,8 +27,8 @@
   "kbDir": "kb",
   "dataDir": "data",
   "featureLevel": {
-    "TECHNICIAN": "MVP",
-    "CUSTOMER": "MVP"
+    "TECHNICIAN": "GOAL",
+    "CUSTOMER": "GOAL"
   },
   "rateLimitPerMinute": 20,
   "corsOrigins": ["http://localhost:*", "http://127.0.0.1:*"],
@@ -40,6 +42,7 @@
     "chunkTokens": 400,
     "overlapTokens": 50,
     "topK": 4,
-    "minScore": 0.45
+    "minScore": 0.45,
+    "retryMs": 60000
   }
 }

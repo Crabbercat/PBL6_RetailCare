@@ -17,7 +17,7 @@ const fakeEmbed: Embedder = async (inputs) => inputs.map((text) => {
 });
 
 const doc = (path: string, body: string, audience: KbDoc['audience'] = 'ALL'): KbDoc =>
-  ({ path, title: path, audience, version: '1', body });
+  ({ path, title: path, audience, body });
 
 const DOCS = [
   doc('policy.md', '# Bảo hành\nĐiều kiện bảo hành 12 tháng.\n\n# Phí\nGiá kiểm tra là 0 đồng, phí sửa theo báo giá.'),
@@ -69,7 +69,7 @@ describe('index', () => {
 
   it('calls Ollama /api/embed with the embedding model', async () => {
     const llm = fakeLlm(() => new Response(JSON.stringify({ embeddings: [[1, 0], [0, 1]] })));
-    const vectors = await embed({ baseUrl: 'http://ollama', model: 'bge-m3', apiKey: 'k' }, ['a', 'b'], llm.fetchImpl);
+    const vectors = await embed({ baseUrl: 'http://ollama', model: 'bge-m3', apiKey: 'k', timeoutMs: 1000 }, ['a', 'b'], llm.fetchImpl);
     expect(vectors).toEqual([[1, 0], [0, 1]]);
     expect(llm.calls[0]).toMatchObject({ url: 'http://ollama/api/embed', body: { model: 'bge-m3', input: ['a', 'b'] } });
     expect(llm.calls[0].headers.authorization).toBe('Bearer k');
@@ -96,7 +96,7 @@ describe('POST /chat with retrieval', () => {
   it('retrieves for the latest user message and logs the chunks used', async () => {
     const llm = fakeLlm(() => okStream('Phí kiểm tra là 0 đồng.'));
     const retrieve = vi.fn(async () => [{ id: 'kb#1', title: 'Phí', audience: 'ALL' as const, text: 'Giá kiểm tra là 0 đồng.', score: 0.8 }]);
-    const { app, dataDir } = buildApp({ rag: { promptBudgetTokens: 10, chunkTokens: 400, overlapTokens: 50, topK: 4, minScore: 0.45 } },
+    const { app, dataDir } = buildApp({ rag: { promptBudgetTokens: 10, chunkTokens: 400, overlapTokens: 50, topK: 4, minScore: 0.45, retryMs: 60000 } },
       llm.fetchImpl, { retrieve });
     const token = accessToken(42, 4);
     await app.request('/api/assistant/v1/consent', { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ granted: true }) });
@@ -117,7 +117,7 @@ describe('POST /chat with retrieval', () => {
   it('answers without documents when retrieval fails', async () => {
     const llm = fakeLlm(() => okStream());
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { app } = buildApp({ rag: { promptBudgetTokens: 10, chunkTokens: 400, overlapTokens: 50, topK: 4, minScore: 0.45 } },
+    const { app } = buildApp({ rag: { promptBudgetTokens: 10, chunkTokens: 400, overlapTokens: 50, topK: 4, minScore: 0.45, retryMs: 60000 } },
       llm.fetchImpl, { retrieve: async () => { throw new Error('embed down'); } });
     const response = await app.request('/api/assistant/v1/chat', {
       method: 'POST',

@@ -1,29 +1,48 @@
 """Modal app: Ollama on a GPU behind a Bearer-key HTTPS endpoint (detailed-spec 9.4.2).
 
 Deploy:  uv run modal deploy src/chatbot_api_deploy/modal_app.py
-The printed URL goes into LLM_BASE_URL of the Assistant Gateway, and the key
-stored in the Modal secret goes into LLM_API_KEY.
+Settings come from config.json next to pyproject.toml, read at deploy time and baked into the image, so the
+container runs with exactly what was deployed; nothing has a default in code. The printed URL goes into
+LLM_BASE_URL of the Assistant Gateway, and the key stored in the Modal secret goes into LLM_API_KEY.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
 
+from pathlib import Path
+
 import modal
+
+from chatbot_api_deploy.config import ConfigError, format_config_error, load_config
 
 APP_NAME = "repair-assistant-llm"
 SECRET_NAME = "repair-assistant-llm-key"  # must contain LLM_API_KEY
-CHAT_MODEL = os.environ.get("CHAT_MODEL", "qwen3:8b")
-GPU = os.environ.get("MODAL_GPU", "T4")
 OLLAMA_PORT = 11434
 MINUTES = 60
+CONFIG_FILE = Path(__file__).resolve().parents[2] / "config.json"
 
+if modal.is_local():
+    try:
+        CONFIG = load_config(json.loads(CONFIG_FILE.read_text()) if CONFIG_FILE.exists() else None, CONFIG_FILE.name, os.environ)
+    except (ConfigError, json.JSONDecodeError) as error:
+        problems = error.problems if isinstance(error, ConfigError) else [f"config.json không phải JSON hợp lệ: {error}"]
+        sys.stderr.write(f"\n{format_config_error('KHÔNG DEPLOY ĐƯỢC LÊN MODAL', problems, 'Sửa config.json rồi chạy lại.')}\n\n")
+        sys.exit(1)
+else:
+    # Inside the container: the values deployed with the image.
+    CONFIG = json.loads(os.environ["REPAIR_LLM_CONFIG"])
+
+CHAT_MODEL = CONFIG["chatModel"]
+GPU = CONFIG["gpu"]
 # Keep the container warm long enough for one conversation, then let Modal scale to zero.
-SCALEDOWN_WINDOW = 10 * MINUTES
+SCALEDOWN_WINDOW = CONFIG["scaledownWindowMinutes"] * MINUTES
 
 
 def _wait_for_ollama(proc: subprocess.Popen, timeout: float = 120) -> None:
@@ -56,7 +75,7 @@ image = (
     .apt_install("curl", "ca-certificates", "zstd")
     .run_commands("curl -fsSL https://ollama.com/install.sh | sh")
     .pip_install("starlette>=1.10", "httpx>=0.28")
-    .env({"CHAT_MODEL": CHAT_MODEL, "OLLAMA_KEEP_ALIVE": "-1"})
+    .env({"REPAIR_LLM_CONFIG": json.dumps(CONFIG), "CHAT_MODEL": CHAT_MODEL, "OLLAMA_KEEP_ALIVE": "-1"})
     .run_function(_pull_model)
     .add_local_python_source("chatbot_api_deploy")
 )

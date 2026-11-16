@@ -108,7 +108,7 @@ export function createApp({ config, prompts, store, retriever, fetchImpl = fetch
     const configured = config.featureLevel[caller.role];
     if (configured !== 'OFF') {
       health.touch();
-      if (!health.skipPrimary()) warmUp(config.llm, { keepAlive: config.keepAlive, numCtx: config.numCtx }, fetchImpl);
+      if (!health.skipPrimary()) warmUp(config.llm, { keepAlive: config.keepAlive, numCtx: config.numCtx, timeoutMs: config.warmUpTimeoutMs }, fetchImpl);
     }
     return c.json({
       contract_version: CONTRACT_VERSION,

@@ -35,44 +35,56 @@ ollama pull qwen3:4b-instruct     # 2,5 GB, không "suy nghĩ" nên trả lời 
 
 ## Cấu hình
 
-Hai nơi, không trùng nhau:
+Code không có giá trị mặc định nào. Gateway chỉ đọc:
 
-- **`config.json`** (commit vào git): mọi thiết lập không bí mật. Đủ mọi khóa, sai kiểu hoặc khóa lạ thì Gateway không khởi động. Đổi file khác bằng `CONFIG_FILE=<đường dẫn>`. Đường dẫn tương đối tính từ thư mục chạy (trong Docker là `/app`).
-- **Biến môi trường** (`.env`, không commit): chỉ bí mật, cộng `LLM_BASE_URL` để ghi đè `llm.baseUrl` theo nơi Gateway chạy.
+- **`config.json`** (commit vào git, luôn có trong thư mục chạy): mọi thiết lập không bí mật. Thiếu khóa, sai kiểu hay khóa lạ thì Gateway không khởi động. Đường dẫn tương đối tính từ thư mục chạy (trong Docker là `/app`).
+- **Biến môi trường ghi đè bất kỳ khóa nào** khi được đặt, tên là đường dẫn khóa viết `UPPER_SNAKE_CASE`: `llm.baseUrl` → `LLM_BASE_URL`, `featureLevel.CUSTOMER` → `FEATURE_LEVEL_CUSTOMER`, `rag.minScore` → `RAG_MIN_SCORE`, `corsOrigins` → `CORS_ORIGINS` (phân tách bằng dấu phẩy), `fallbackLlm` / `think` nhận JSON. `compose.yaml` dùng cách này để trỏ `LLM_BASE_URL`, `EMBED_BASE_URL` tới Ollama trên máy host.
+- **`.env`** (không commit): **chỉ bí mật**. Gateway tự đọc `.env` trong thư mục chạy; trong Docker, compose truyền cùng file qua `env_file`.
 
-| Biến | Bắt buộc | Ghi chú |
+| Bí mật | Bắt buộc | Ghi chú |
 |---|---|---|
 | `JWT_SECRET` | có | Trùng với stack `retailcare` |
 | `LOG_HASH_SECRET` | có | Khóa băm mã người dùng trong log |
-| `LLM_API_KEY` | không | Chỉ khi dùng Modal |
-| `EMBED_BASE_URL` / `EMBED_API_KEY` | không | Ghi đè `embed.baseUrl` và khoá cho model embedding, như `LLM_BASE_URL` |
-| `LLM_BASE_URL` | không | `npm run dev` dùng `llm.baseUrl` (`http://localhost:11434`); `compose.yaml` đặt sẵn `http://host.docker.internal:11434` |
+| `LLM_API_KEY` / `EMBED_API_KEY` | không | Chỉ khi model chạy trên Modal |
 
-Biến cũ như `CHAT_MODEL`, `FEATURE_LEVEL`… bị bỏ qua và Gateway in cảnh báo khi khởi động.
+Thiếu hay sai cấu hình thì Gateway in một khung đỏ liệt kê **mọi** lỗi cùng lúc, mỗi dòng ghi rõ khóa và file chứa nó, rồi thoát:
 
-`config.json` mặc định cho model local:
+```
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ✖  ASSISTANT GATEWAY KHÔNG KHỞI ĐỘNG ĐƯỢC      ┃
+┃                                                ┃
+┃    • config.json: thiếu "health"               ┃
+┃    • config.json: "port" phải là số nguyên ≥ 0 ┃
+┃    • .env: thiếu JWT_SECRET                    ┃
+┃                                                ┃
+┃    Sửa config.json / .env / kb rồi chạy lại.   ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+```
+
+Giá trị trong `config.json` hiện tại:
 
 | Khóa | Giá trị | Ý nghĩa |
 |---|---|---|
 | `llm.model` | `qwen3:4b-instruct` | Model đã chọn (2026-11-17); tool và tham số sẽ đánh giá theo phương pháp riêng |
 | `think` | `null` | Không gửi `think`: model instruct không có chế độ suy nghĩ. Model lai như `qwen3:8b` thì đặt `false` |
-| `firstByteTimeoutMs` | `90000` | Chờ byte đầu tiên của model |
-| `featureLevel` | `MVP` cho cả hai vai trò | `OFF`, `MVP`, `GOAL_R` (thêm tool đọc), `GOAL` (thêm tool ghi) |
+| `featureLevel` | `GOAL` cho cả hai vai trò | `OFF`, `MVP`, `GOAL_R` (thêm tool đọc), `GOAL` (thêm tool ghi, luôn qua thẻ xác nhận) |
+| `firstByteTimeoutMs` / `warmUpTimeoutMs` | `90000` / `300000` | Chờ byte đầu của một lượt chat / chờ lệnh làm ấm nạp xong model |
 | `fallbackLlm` | `null` | `{ "baseUrl": ..., "model": ... }` để bật model CPU dự phòng |
-| `embed` | `bge-m3` trên Ollama local | Model embedding cho RAG (`ollama pull bge-m3`, 1,2 GB) |
-| `rag` | ngân sách 3.500 token, đoạn 400 token, chồng 50, top-k 4, `minScore` 0,45 | Xem mục Knowledge base |
+| `embed` | `bge-m3` trên Ollama local, chờ tối đa 120 s | Model embedding cho RAG (`ollama pull bge-m3`, 1,2 GB) |
+| `rag` | ngân sách 3.500 token, đoạn 400, chồng 50, top-k 4, `minScore` 0,45, thử dựng lại index sau 60 s | Xem mục Knowledge base |
+| `health` | kiểm tra mỗi 2 phút khi có người dùng trong 10 phút, chờ 5 s, bỏ qua model chính 1 phút sau lỗi | Xem mục Ghi chú |
 
 Gateway bắt đầu nạp model khi người dùng mở khung chat (`GET /config`); nếu họ gửi câu đầu trước khi nạp xong thì lượt đó phải chờ, vì vậy `firstByteTimeoutMs` để rộng 90 giây.
 
 Không dùng tag `qwen3:4b`: đó là bản luôn suy nghĩ, với `think=false` nó vẫn đổ phần suy nghĩ vào câu trả lời, mỗi lượt mất ~16 giây. Muốn thử model lớn hơn (ví dụ `qwen3:8b`, 5,2 GB, cần ~6 GB RAM) thì đổi `llm.model` và đặt `"think": false`.
 
-Muốn chạy Ollama CPU trong Docker thay vì bản native: `docker compose --profile cpu up -d`, `docker compose exec ollama ollama pull qwen3:4b-instruct`, rồi đặt `LLM_BASE_URL=http://ollama:11434` trong `.env`.
+Muốn chạy Ollama CPU trong Docker thay vì bản native: `docker compose --profile cpu up -d`, `docker compose exec ollama ollama pull qwen3:4b-instruct`, rồi đặt biến môi trường `LLM_BASE_URL=http://ollama:11434` (trong `compose.yaml`, không phải `.env`).
 
 ```bash
 cp .env.example .env                  # điền JWT_SECRET, LOG_HASH_SECRET
 docker compose up -d --build          # cổng 8090; sửa config.json rồi `docker compose restart`
 # hoặc không Docker:
-npm install && set -a && . ./.env && set +a && npm run dev
+npm install && npm run dev            # Gateway tự đọc .env
 ```
 
 Khi Modal sẵn sàng: đổi `llm.baseUrl` (hoặc `LLM_BASE_URL`) sang URL Modal và điền `LLM_API_KEY` (xem `chatbot-api-deploy/README.md`). Không phải sửa mã.
@@ -116,7 +128,7 @@ Frontend (`frontend/assistant-web`) đọc `VITE_ASSISTANT_URL=http://localhost:
 
 ## Knowledge base và prompt
 
-- `kb/**.md`: front-matter `audience` (`CUSTOMER` | `TECHNICIAN` | `ALL`) và `status`. File `status: EMPTY` hoặc thân rỗng bị bỏ qua. Các file chính sách, hướng dẫn web và FAQ đang trống, bổ sung sau rồi đổi `status: PUBLISHED`.
+- `kb/**.md`: front-matter bắt buộc `title`, `audience` (`CUSTOMER` | `TECHNICIAN` | `ALL`) và `status` (`EMPTY` | `DRAFT` | `PUBLISHED`); thiếu hay sai thì Gateway không khởi động, còn khi nạp lại bằng SIGHUP thì in lỗi và giữ KB cũ. File `status: EMPTY` hoặc thân rỗng bị bỏ qua. Các file chính sách, hướng dẫn web và FAQ đang trống, bổ sung sau rồi đổi `status: PUBLISHED`.
 - `prompts/<promptVersion>/`: `common.md`, `technician.md`, `customer.md`.
 - Nạp lại không cần khởi động lại: `docker compose kill -s HUP assistant-gateway`.
 - **MVP-a / MVP-b tự chọn theo vai trò.** KB của vai trò (ước lượng 3 ký tự/token) còn vừa `rag.promptBudgetTokens` thì nhồi cả vào prompt; vượt thì chuyển sang RAG: chia tài liệu theo tiêu đề thành đoạn `chunkTokens` (chồng `overlapTokens`), embed bằng `embed.model`, giữ vector trong bộ nhớ, mỗi lượt lấy `topK` đoạn gần nhất có `audience` hợp vai trò và điểm ≥ `minScore`. Không đoạn nào đạt thì prompt ghi "không tìm thấy tài liệu" và trợ lý từ chối theo MVP-06. Đoạn truy xuất đặt cuối prompt để phần đầu cố định cho cache. Embedding lỗi thì lượt đó trả lời không có tài liệu và index được dựng lại sau 60 giây.

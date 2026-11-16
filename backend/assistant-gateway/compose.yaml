@@ -27,7 +27,7 @@ services:
   # Ollama on CPU inside Docker (Docker on macOS has no Metal access).
   # Main model: LLM_BASE_URL=http://ollama:11434, or MVP fallback: "fallbackLlm" in config.json.
   #   docker compose --profile cpu up -d
-  #   docker compose exec ollama ollama pull qwen3:8b
+  #   docker compose exec ollama ollama pull qwen3:4b-instruct
   ollama:
     image: ollama/ollama:latest
     profiles: [cpu]

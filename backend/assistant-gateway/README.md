@@ -30,7 +30,7 @@ Modal chưa dùng được, nên model chat chạy bằng Ollama trên máy dev.
 
 ```bash
 ollama serve                      # nếu chưa chạy
-ollama pull qwen3:8b              # 5.2 GB, cần ~6 GB RAM khi chạy; gọi được tool ghi (Goal)
+ollama pull qwen3:4b-instruct     # 2,5 GB, không "suy nghĩ" nên trả lời nhanh
 ```
 
 ## Cấu hình
@@ -54,19 +54,19 @@ Biến cũ như `CHAT_MODEL`, `FEATURE_LEVEL`… bị bỏ qua và Gateway in c�
 
 | Khóa | Giá trị | Ý nghĩa |
 |---|---|---|
-| `llm.model` | `qwen3:8b` | |
-| `think` | `false` | Tắt phần suy nghĩ của model lai; `null` để model tự quyết |
+| `llm.model` | `qwen3:4b-instruct` | Model đã chọn (2026-11-17); tool và tham số sẽ đánh giá theo phương pháp riêng |
+| `think` | `null` | Không gửi `think`: model instruct không có chế độ suy nghĩ. Model lai như `qwen3:8b` thì đặt `false` |
 | `firstByteTimeoutMs` | `90000` | Chờ byte đầu tiên của model |
 | `featureLevel` | `MVP` cho cả hai vai trò | `OFF`, `MVP`, `GOAL_R` (thêm tool đọc), `GOAL` (thêm tool ghi) |
 | `fallbackLlm` | `null` | `{ "baseUrl": ..., "model": ... }` để bật model CPU dự phòng |
 | `embed` | `bge-m3` trên Ollama local | Model embedding cho RAG (`ollama pull bge-m3`, 1,2 GB) |
 | `rag` | ngân sách 3.500 token, đoạn 400 token, chồng 50, top-k 4, `minScore` 0,45 | Xem mục Knowledge base |
 
-Nạp `qwen3:8b` mất khoảng 50 giây. Gateway bắt đầu nạp khi người dùng mở khung chat (`GET /config`); nếu họ gửi câu đầu trước khi nạp xong thì lượt đó phải chờ, vì vậy `firstByteTimeoutMs` là 90 giây.
+Gateway bắt đầu nạp model khi người dùng mở khung chat (`GET /config`); nếu họ gửi câu đầu trước khi nạp xong thì lượt đó phải chờ, vì vậy `firstByteTimeoutMs` để rộng 90 giây.
 
-Máy yếu hơn có thể dùng `qwen3:4b-instruct` (2,5 GB, nhanh hơn, đủ cho `MVP`/`GOAL_R` nhưng không gọi được tool ghi, xem bảng đo bên dưới) với `"think": null`. Không dùng tag `qwen3:4b`: đó là bản luôn suy nghĩ, với `think=false` nó vẫn đổ phần suy nghĩ vào câu trả lời, mỗi lượt mất ~16 giây.
+Không dùng tag `qwen3:4b`: đó là bản luôn suy nghĩ, với `think=false` nó vẫn đổ phần suy nghĩ vào câu trả lời, mỗi lượt mất ~16 giây. Muốn thử model lớn hơn (ví dụ `qwen3:8b`, 5,2 GB, cần ~6 GB RAM) thì đổi `llm.model` và đặt `"think": false`.
 
-Muốn chạy Ollama CPU trong Docker thay vì bản native: `docker compose --profile cpu up -d`, `docker compose exec ollama ollama pull qwen3:8b`, rồi đặt `LLM_BASE_URL=http://ollama:11434` trong `.env`.
+Muốn chạy Ollama CPU trong Docker thay vì bản native: `docker compose --profile cpu up -d`, `docker compose exec ollama ollama pull qwen3:4b-instruct`, rồi đặt `LLM_BASE_URL=http://ollama:11434` trong `.env`.
 
 ```bash
 cp .env.example .env                  # điền JWT_SECRET, LOG_HASH_SECRET
@@ -176,7 +176,7 @@ Kết quả trên MacBook M2 16 GB (chi tiết: `eval/reports/`):
 | Tới token đầu p50 / p95 | 0,6 s / 1,0 s | 0,4 s / 0,9 s |
 | Tới khi hiện thẻ xác nhận p50 | 6,7 s | 3,9 s |
 
-Model 4B đủ cho `MVP` và `GOAL_R`; tool ghi (`GOAL`) cần `qwen3:8b` trở lên hoặc fine-tune bằng dữ liệu ở mục Log. Lần đo `qwen3:8b` là trước đợt chỉnh prompt cuối (thu hẹp mẫu từ chối, quy tắc gọi tool ghi khi có mã phiếu); chạy lại `npm run eval -- --suite tools,mvp` để đo.
+Đã chọn `qwen3:4b-instruct` (2026-11-17): tốt hơn ở hỏi đáp, nhanh và nhẹ hơn. Chất lượng chọn tool và tham số sẽ được đánh giá theo phương pháp riêng của nhóm; bộ `tools.jsonl` ở trên chỉ là đo sơ bộ.
 
 Gateway chạy trong tiến trình với model thật; tool là đúng mã của frontend (`tools.ts`, `executor.ts`) gọi API giả từ `fixtures.json` có cùng luật phân quyền với Repair thật. Tool ghi dừng ở chỗ thẻ xác nhận sẽ hiện (bộ `authz` giả lập bấm Xác nhận để thấy 403). Kết quả: `eval/results/<lần chạy>/report.md` và JSONL từng bộ.
 

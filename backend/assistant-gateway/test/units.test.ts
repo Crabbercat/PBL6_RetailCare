@@ -91,9 +91,9 @@ describe('config', () => {
 
   it('loads the committed config.json and takes only secrets from env', () => {
     const config = loadConfig({ ...SECRETS, CONFIG_FILE: CONFIG_PATH, LLM_API_KEY: 'k' });
-    expect(config.llm).toEqual({ baseUrl: 'http://localhost:11434', model: 'qwen3:8b', apiKey: 'k' });
+    expect(config.llm).toEqual({ baseUrl: 'http://localhost:11434', model: 'qwen3:4b-instruct', apiKey: 'k' });
     expect(config.featureLevel).toEqual({ TECHNICIAN: 'MVP', CUSTOMER: 'MVP' });
-    expect(config.think).toBe(false);
+    expect(config.think).toBeUndefined();
     expect(config.fallbackLlm).toBeUndefined();
   });
 

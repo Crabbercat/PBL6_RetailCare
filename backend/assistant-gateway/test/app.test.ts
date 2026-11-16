@@ -85,7 +85,7 @@ describe('POST /chat', () => {
     const sent = llm.calls[0];
     expect(sent.url).toBe('https://modal.example/api/chat');
     expect(sent.headers.authorization).toBe('Bearer llm-key');
-    expect(sent.body.model).toBe('qwen3:8b');
+    expect(sent.body.model).toBe('qwen3:4b-instruct');
     const messages = sent.body.messages as { role: string; content: string }[];
     expect(messages.filter((m) => m.role === 'system')).toHaveLength(1);
     expect(messages[0].content).toContain('Khách hàng');

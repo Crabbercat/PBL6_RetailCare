@@ -2,7 +2,7 @@
   "port": 8090,
   "llm": {
     "baseUrl": "http://localhost:11434",
-    "model": "qwen3:8b"
+    "model": "qwen3:4b-instruct"
   },
   "fallbackLlm": null,
   "embed": {
@@ -19,7 +19,7 @@
   "numCtx": 8192,
   "numPredict": 1024,
   "keepAlive": "30m",
-  "think": false,
+  "think": null,
   "promptVersion": "v1",
   "promptsDir": "prompts",
   "kbDir": "kb",

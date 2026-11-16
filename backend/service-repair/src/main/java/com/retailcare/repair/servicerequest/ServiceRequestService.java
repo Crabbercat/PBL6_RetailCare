@@ -4,6 +4,7 @@ import com.retailcare.repair.api.model.CreateServiceRequestCommand;
 import com.retailcare.repair.api.model.ServiceRequestResult;
 import com.retailcare.repair.common.ApiException;
 import com.retailcare.repair.common.Caller;
+import com.retailcare.repair.common.CustomerAccounts;
 import com.retailcare.repair.idempotency.IdempotencyService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,7 @@ public class ServiceRequestService {
     private final ServiceRequestRepository repository;
     private final ServiceRequestMapper mapper;
     private final IdempotencyService idempotency;
+    private final CustomerAccounts customers;
 
     /** UC-01 (DetailedSpecification 5.6), Technician only: one repair record in status RECEIVED per item. */
     @Transactional
@@ -34,19 +36,25 @@ public class ServiceRequestService {
                 });
     }
 
-    /** UC-02. A Customer gets only their own requests; a Technician gets all, or filters by customerId. */
+    /**
+     * UC-02. A Technician gets all requests, or those of customerId. A Customer must pass their own customer_id,
+     * checked against Sales.
+     */
     public List<ServiceRequestResult> list(Caller caller, Long customerId) {
-        return mapper.toResults(repository.findAllOwnedBy(caller.isCustomer() ? caller.ownCustomerId() : customerId));
+        if (caller.isCustomer()) {
+            if (customerId == null) {
+                throw ApiException.validation("customer_id là bắt buộc khi người gọi là Customer", "customer_id");
+            }
+            caller.requireOwnerOf(customerId, customers, "Không có quyền truy cập yêu cầu của khách hàng này");
+        }
+        return mapper.toResults(repository.findAllOwnedBy(customerId));
     }
 
     /** UC-02. A Customer must own the request. */
     public ServiceRequestResult get(Caller caller, Long requestId) {
         ServiceRequest request = repository.findById(requestId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy yêu cầu sửa chữa"));
-        Long customerId = caller.ownCustomerId();
-        if (customerId != null && !customerId.equals(request.getCustomerId())) {
-            throw ApiException.forbidden("Không có quyền truy cập yêu cầu này");
-        }
+        caller.requireOwnerOf(request.getCustomerId(), customers, "Không có quyền truy cập yêu cầu này");
         return mapper.toResult(request);
     }
 }

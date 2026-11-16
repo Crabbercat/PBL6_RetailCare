@@ -64,8 +64,8 @@ class RepairRecordIT extends IntegrationTest {
         long repairId = createRequest(1).getItems().getFirst().getRepairId();
 
         // customer_id on the query is ignored: ownership comes from the caller's identity
-        assertThat(read(BASE + "/repair-records/" + repairId + "?customer_id=" + CUSTOMER, 43L, CUSTOMER_ROLE)).isEqualTo(403);
-        assertThat(read(BASE + "/repair-records/" + repairId, CUSTOMER, CUSTOMER_ROLE)).isEqualTo(200);
+        assertThat(read(BASE + "/repair-records/" + repairId + "?customer_id=" + CUSTOMER, OTHER_CUSTOMER_USER, CUSTOMER_ROLE)).isEqualTo(403);
+        assertThat(read(BASE + "/repair-records/" + repairId, CUSTOMER_USER, CUSTOMER_ROLE)).isEqualTo(200);
     }
 
     @Test

@@ -10,6 +10,7 @@ import com.retailcare.repair.api.model.CreateServiceRequestCommand;
 import com.retailcare.repair.api.model.CreateServiceRequestItemCommand;
 import com.retailcare.repair.api.model.ServiceRequestResult;
 import com.retailcare.repair.common.Caller;
+import com.retailcare.repair.common.CustomerAccounts;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -18,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -28,6 +30,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -47,12 +50,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(IntegrationTest.ContractValidation.class)
+@Import({IntegrationTest.ContractValidation.class, IntegrationTest.SalesAccounts.class})
 public abstract class IntegrationTest {
 
     protected static final String BASE = "/api/repair-service/v1";
     protected static final long TECHNICIAN = 7L;
     protected static final long CUSTOMER = 42L;
+    /** Sales accounts (stubbed, see SalesAccounts): customer 42 belongs to user 420, customer 43 to user 430. */
+    protected static final long CUSTOMER_USER = 420L;
+    protected static final long OTHER_CUSTOMER_USER = 430L;
     protected static final int STAFF_ROLE = 3;
     protected static final int CUSTOMER_ROLE = 4;
 
@@ -92,7 +98,7 @@ public abstract class IntegrationTest {
 
     /** A write request by the customer with a fresh Idempotency-Key. */
     protected MvcResult sendAsCustomer(MockHttpServletRequestBuilder request, Object body) throws Exception {
-        return sendAs(CUSTOMER, CUSTOMER_ROLE, request, UUID.randomUUID(), body);
+        return sendAs(CUSTOMER_USER, CUSTOMER_ROLE, request, UUID.randomUUID(), body);
     }
 
     /** Status code of a GET by the given caller. */
@@ -137,6 +143,17 @@ public abstract class IntegrationTest {
                             .build())
                     .build();
             return builder -> builder.alwaysExpect(OpenApiValidationMatchers.openApi().isValid(validator));
+        }
+    }
+
+    /** Sales is not part of the test stack: the customer accounts are fixed here. */
+    @TestConfiguration
+    static class SalesAccounts {
+
+        @Bean
+        @Primary
+        CustomerAccounts customerAccounts() {
+            return Map.of(CUSTOMER, CUSTOMER_USER, 43L, OTHER_CUSTOMER_USER)::get;
         }
     }
 

@@ -9,6 +9,7 @@ import com.retailcare.repair.api.model.RepairRecordResult;
 import com.retailcare.repair.api.model.UpdateRepairStatusCommand;
 import com.retailcare.repair.common.ApiException;
 import com.retailcare.repair.common.Caller;
+import com.retailcare.repair.common.CustomerAccounts;
 import com.retailcare.repair.idempotency.IdempotencyService;
 import com.retailcare.repair.notification.RepairNotificationPublisher;
 import lombok.extern.slf4j.Slf4j;
@@ -35,28 +36,31 @@ import java.util.function.Supplier;
 public class RepairRecordService {
 
     private static final String NOT_FOUND = "Không tìm thấy phiếu sửa chữa";
+    private static final String NOT_OWNER = "Khách hàng không sở hữu yêu cầu sửa chữa này";
 
     private final RepairRecordRepository records;
     private final RepairHistoryRepository histories;
     private final RepairRecordMapper mapper;
     private final IdempotencyService idempotency;
+    private final CustomerAccounts customers;
     private final RepairNotificationPublisher notifications;
 
     @Autowired
     public RepairRecordService(RepairRecordRepository records, RepairHistoryRepository histories,
                                RepairRecordMapper mapper, IdempotencyService idempotency,
-                               RepairNotificationPublisher notifications) {
+                               CustomerAccounts customers, RepairNotificationPublisher notifications) {
         this.records = records;
         this.histories = histories;
         this.mapper = mapper;
         this.idempotency = idempotency;
+        this.customers = customers;
         this.notifications = notifications;
     }
 
-    /** Backwards-compatible constructor for isolated unit tests and internal callers. */
+    /** Constructor for isolated unit tests: no notifications. */
     public RepairRecordService(RepairRecordRepository records, RepairHistoryRepository histories,
-                               RepairRecordMapper mapper, IdempotencyService idempotency) {
-        this(records, histories, mapper, idempotency, null);
+                               RepairRecordMapper mapper, IdempotencyService idempotency, CustomerAccounts customers) {
+        this(records, histories, mapper, idempotency, customers, null);
     }
 
     /** UC-04: RECEIVED -> DIAGNOSING (takes the job), DIAGNOSING / REPAIRING -> UNREPAIRABLE, ... -> RETURNED. */
@@ -117,27 +121,27 @@ public class RepairRecordService {
     @Transactional
     public RepairRecordResult submitDecision(Caller caller, Long repairId, UUID idempotencyKey, CustomerDecisionCommand command) {
         caller.requireCustomer();
-        long customerId = caller.userId();
-        return execute(repairId, command.getRepairId(), idempotencyKey, customerId, command, () -> {
+        return execute(repairId, command.getRepairId(), idempotencyKey, caller.userId(), command, () -> {
             RepairStatus to = command.getDecision() == CustomerDecisionCommand.DecisionEnum.APPROVE
                     ? RepairStatus.REPAIRING : RepairStatus.CANCELLED;
             RepairRecord record = lock(repairId);
-            requireOwner(record, customerId);
-            return transition(record, to, customerId, command.getNote(), r -> { });
+            caller.requireOwnerOf(record.getCustomerId(), customers, NOT_OWNER);
+            // [RS] 5.10: the history row of a decision carries the customer_id
+            return transition(record, to, record.getCustomerId(), command.getNote(), r -> { });
         });
     }
 
     /** UC-07, UC-08. A Customer must own the request. */
     public RepairRecordDetailResult get(Caller caller, Long repairId) {
         RepairRecord record = records.findById(repairId).orElseThrow(() -> ApiException.notFound(NOT_FOUND));
-        requireOwner(record, caller.ownCustomerId());
+        caller.requireOwnerOf(record.getCustomerId(), customers, NOT_OWNER);
         return mapper.toDetail(record);
     }
 
     /** UC-06: status changes in chronological order. A Customer must own the request. */
     public List<RepairHistoryResult> history(Caller caller, Long repairId) {
         RepairRecord record = records.findById(repairId).orElseThrow(() -> ApiException.notFound(NOT_FOUND));
-        requireOwner(record, caller.ownCustomerId());
+        caller.requireOwnerOf(record.getCustomerId(), customers, NOT_OWNER);
         return mapper.toResults(histories.findByRepairRecordRepairIdOrderByCreatedAtAscHistoryIdAsc(repairId));
     }
 
@@ -173,12 +177,6 @@ public class RepairRecordService {
     private static void requireTechnician(RepairRecord record, Long userId) {
         if (!userId.equals(record.getTechnicianId())) {
             throw ApiException.forbidden("Không phải kỹ thuật viên được giao phiếu sửa chữa này");
-        }
-    }
-
-    private static void requireOwner(RepairRecord record, Long customerId) {
-        if (customerId != null && !customerId.equals(record.getCustomerId())) {
-            throw ApiException.forbidden("Khách hàng không sở hữu yêu cầu sửa chữa này");
         }
     }
 }

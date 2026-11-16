@@ -1,5 +1,5 @@
 # Test stack of scripts/run-tests.*: service-repair (same image as in infrastructure/docker-compose.yml) on a
-# temporary PostgreSQL, plus the test runners. Standalone project that never touches the shared database and
+# temporary PostgreSQL, a stub of Sales' customer lookup, plus the test runners. Standalone project that never touches the shared database and
 # publishes no host port, so it runs next to the infrastructure stack.
 name: service-repair-test
 
@@ -15,10 +15,21 @@ services:
       context: .
       dockerfile: Dockerfile
     image: retailcare/service-repair:local
-    environment: *test-datasource
+    environment:
+      <<: *test-datasource
+      SALES_SERVICE_URL: http://sales-stub:8080
     depends_on:
       repair-test-db:
         condition: service_healthy
+      sales-stub:
+        condition: service_started
+
+  # Sales' GET /api/customers/{id} for the customers of the Postman collection (customer 42 -> user 420, 43 -> 430):
+  # Repair checks a Customer's ownership there (P1).
+  sales-stub:
+    image: wiremock/wiremock:3.13.1
+    volumes:
+      - ./src/test/resources/wiremock:/home/wiremock:ro
 
   # Throwaway PostgreSQL (data on tmpfs), removed with the test stack.
   repair-test-db:

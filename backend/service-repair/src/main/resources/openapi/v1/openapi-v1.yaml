@@ -8,9 +8,10 @@ info:
     - Repair Service chỉ nhận request từ Orchestrator (API Gateway) qua mạng nội bộ. Gateway xác minh access token
       (mục 5.5) rồi chèn header X-RetailCare-User-Id và X-RetailCare-Role-Id, sau khi xoá bản do client tự gửi.
       Repair lấy danh tính người gọi từ hai header này (điều kiện tiên quyết P1): created_by / updated_by là user_id
-      của người gọi; với Customer, customer_id là user_id (mục 5.5: user_id của khách hàng chính là customer_id).
-      Các trường created_by / updated_by / customer_id trong command và customer_id trên query của Customer bị bỏ qua.
-      Thiếu header -> 401 UNAUTHORIZED; vai trò không được phép -> 403 FORBIDDEN.
+      của người gọi; created_by / updated_by / customer_id trong command bị bỏ qua.
+      customer_id là mã khách hàng của Sales, khác user_id. Customer chỉ truy cập được yêu cầu có customer_id gắn với
+      tài khoản của mình (customers.user_id bên Sales); Repair hỏi Sales để kiểm tra.
+      Thiếu header -> 401 UNAUTHORIZED; vai trò hoặc quyền sở hữu không đạt -> 403 FORBIDDEN.
     - Mọi thao tác ghi nằm trong một transaction; phiếu sửa chữa được đọc bằng SELECT ... FOR UPDATE.
       Mỗi lần đổi trạng thái đều ghi thêm một dòng repair_history.
     - Mọi request ghi (POST, PUT, PATCH) bắt buộc có header Idempotency-Key (UUID của client, Orchestrator
@@ -158,8 +159,8 @@ paths:
       tags: [ServiceRequests]
       summary: Xem danh sách yêu cầu sửa chữa
       description: |
-        Customer chỉ nhận các yêu cầu mình sở hữu (customer_id = user_id), tham số customer_id bị bỏ qua.
-        Technician nhận tất cả, hoặc lọc theo customer_id.
+        Technician nhận tất cả, hoặc lọc theo customer_id. Customer bắt buộc truyền customer_id của chính mình
+        (thiếu -> 422); customer_id không gắn với tài khoản của người gọi -> 403.
       operationId: getServiceRequests
       parameters:
         - $ref: './components/parameters/UserId.yaml'
@@ -167,7 +168,7 @@ paths:
         - name: customer_id
           in: query
           required: false
-          description: Technician lọc theo khách hàng sở hữu yêu cầu; bị bỏ qua khi người gọi là Customer
+          description: Lọc theo khách hàng sở hữu yêu cầu. Bắt buộc khi người gọi là Customer và phải là customer_id của chính họ
           schema:
             type: integer
             format: int64
@@ -208,7 +209,7 @@ paths:
                     message: Thiếu hoặc sai danh tính người gọi
                     details: [X-RetailCare-User-Id]
         '403':
-          description: FORBIDDEN (vai trò của người gọi không được dùng Repair Service)
+          description: FORBIDDEN (vai trò không được phép, hoặc customer_id không gắn với tài khoản của Customer đang gọi)
           content:
             application/json:
               schema:
@@ -262,7 +263,7 @@ paths:
           in: query
           required: false
           deprecated: true
-          description: Không dùng nữa và bị bỏ qua; Customer chỉ xem được yêu cầu có customer_id = user_id của mình (khác thì 403)
+          description: Không dùng nữa và bị bỏ qua; quyền sở hữu của Customer được kiểm tra theo customer_id của chính yêu cầu (khác thì 403)
           schema:
             type: integer
             format: int64
@@ -755,12 +756,12 @@ paths:
       summary: Khách hàng xác nhận / hủy yêu cầu sửa chữa (Customer)
       description: |
         Khách hàng quyết định theo từng phiếu sửa chữa. Đổi status sang REPAIRING nếu decision = APPROVE,
-        hoặc CANCELLED nếu decision = REJECT; repair_history ghi updated_by = user_id của khách hàng.
+        hoặc CANCELLED nếu decision = REJECT; repair_history ghi updated_by = customer_id của yêu cầu.
 
         Thứ tự kiểm tra, gặp điều kiện đầu tiên không đạt thì dừng và trả lỗi:
         1. decision không thuộc {APPROVE, REJECT} -> 422
         2. Không tìm thấy phiếu sửa chữa theo repair_id -> 404
-        3. service_requests.customer_id của yêu cầu khác user_id của người gọi -> 403
+        3. service_requests.customer_id của yêu cầu không gắn với tài khoản của người gọi -> 403
         4. Trạng thái hiện tại khác WAITING_FOR_CUSTOMER_APPROVAL -> 409
       operationId: submitCustomerDecision
       parameters:
@@ -901,7 +902,7 @@ paths:
           in: query
           required: false
           deprecated: true
-          description: Không dùng nữa và bị bỏ qua; Customer chỉ xem được yêu cầu có customer_id = user_id của mình (khác thì 403)
+          description: Không dùng nữa và bị bỏ qua; quyền sở hữu của Customer được kiểm tra theo customer_id của chính yêu cầu (khác thì 403)
           schema:
             type: integer
             format: int64

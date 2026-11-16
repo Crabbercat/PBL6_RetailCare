@@ -45,9 +45,11 @@ class ApiContractIT extends IntegrationTest {
 
         assertThat(read(BASE + "/service-requests")).isEqualTo(200);
         assertThat(read(BASE + "/service-requests?customer_id=" + CUSTOMER)).isEqualTo(200);
-        assertThat(read(BASE + "/service-requests/1", 43L, CUSTOMER_ROLE)).isEqualTo(403);
-        assertThat(read(records(approved), CUSTOMER, CUSTOMER_ROLE)).isEqualTo(200);
-        assertThat(read(records(approved) + "/history", 43L, CUSTOMER_ROLE)).isEqualTo(403);
+        assertThat(read(BASE + "/service-requests/1", OTHER_CUSTOMER_USER, CUSTOMER_ROLE)).isEqualTo(403);
+        assertThat(read(BASE + "/service-requests?customer_id=" + CUSTOMER, CUSTOMER_USER, CUSTOMER_ROLE)).isEqualTo(200);
+        assertThat(read(BASE + "/service-requests?customer_id=" + CUSTOMER, OTHER_CUSTOMER_USER, CUSTOMER_ROLE)).isEqualTo(403);
+        assertThat(read(records(approved), CUSTOMER_USER, CUSTOMER_ROLE)).isEqualTo(200);
+        assertThat(read(records(approved) + "/history", OTHER_CUSTOMER_USER, CUSTOMER_ROLE)).isEqualTo(403);
         assertThat(read(records(approved) + "/history")).isEqualTo(200);
         assertThat(read(records(999_999L) + "/history")).isEqualTo(404);
     }

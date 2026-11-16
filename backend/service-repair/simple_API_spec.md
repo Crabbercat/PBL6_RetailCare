@@ -3,13 +3,14 @@
 Base path: `/api/repair-service/v1`
 
 Mọi endpoint cần header danh tính `X-RetailCare-User-Id`, `X-RetailCare-Role-Id` do API Gateway chèn sau khi xác minh token (P1). Thiếu hoặc sai -> 401;
-vai trò không được phép -> 403. Technician = role 1, 2, 3; Customer = role 4 (user_id chính là customer_id).
-`created_by` / `updated_by` / `customer_id` trong body và `customer_id` trên query của Customer bị bỏ qua.
+vai trò hoặc quyền sở hữu không đạt -> 403. Technician = role 1, 2, 3; Customer = role 4.
+`customer_id` là mã khách hàng của Sales: Customer chỉ truy cập được yêu cầu có `customer_id` gắn với tài khoản của mình
+(Repair hỏi Sales `GET /api/customers/{id}`). `created_by` / `updated_by` / `customer_id` trong body bị bỏ qua.
 
 | Method | Path | Header | Query | Body | Success | Errors |
 |---|---|---|---|---|---|---|
 | POST | `/service-requests` (Technician) | `Idempotency-Key` | | `CreateServiceRequestCommand` | 201 `ServiceRequestResult` | 401, 403, 422, 500 |
-| GET | `/service-requests` | | `customer_id` (Technician lọc) | | 200 `ServiceRequestResult[]` | 401, 403, 422, 500 |
+| GET | `/service-requests` | | `customer_id` (Technician: lọc; Customer: bắt buộc, của chính mình) | | 200 `ServiceRequestResult[]` | 401, 403, 422, 500 |
 | GET | `/service-requests/{request_id}` | | | | 200 `ServiceRequestResult` | 401, 403, 404, 422, 500 |
 | PATCH | `/repair-records/{repair_id}/status` (Technician) | `Idempotency-Key` | | `UpdateRepairStatusCommand` | 200 `RepairRecordResult` | 401, 403, 404, 409, 422, 500 |
 | PUT | `/repair-records/{repair_id}/diagnosis` (Technician) | `Idempotency-Key` | | `RecordDiagnosisCommand` | 200 `RepairRecordResult` | 401, 403, 404, 409, 422, 500 |

@@ -5,7 +5,7 @@ import java.util.Set;
 /**
  * The caller, from the headers the API Gateway sets after verifying the access token and stripping client copies
  * (prerequisite P1). Identity fields of the body (created_by, updated_by, customer_id) are never trusted.
- * For a Customer, user_id is the customer_id of service_requests (DetailedSpecification 5.5).
+ * A Customer owns the requests whose customer_id is linked to their user_id in Sales (see {@link CustomerAccounts}).
  */
 public record Caller(long userId, Role role) {
 
@@ -51,8 +51,10 @@ public record Caller(long userId, Role role) {
         }
     }
 
-    /** The only customer whose data the caller may see: themselves when Customer, anyone (null) when Technician. */
-    public Long ownCustomerId() {
-        return isCustomer() ? userId : null;
+    /** A Technician may act on any customer; a Customer only when customerId is linked to their own account. */
+    public void requireOwnerOf(Long customerId, CustomerAccounts accounts, String message) {
+        if (isCustomer() && (customerId == null || !Long.valueOf(userId).equals(accounts.userIdOf(customerId)))) {
+            throw ApiException.forbidden(message);
+        }
     }
 }

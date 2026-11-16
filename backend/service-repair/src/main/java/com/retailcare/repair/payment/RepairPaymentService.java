@@ -2,6 +2,7 @@ package com.retailcare.repair.payment;
 
 import com.retailcare.repair.common.ApiException;
 import com.retailcare.repair.common.Caller;
+import com.retailcare.repair.common.CustomerAccounts;
 import com.retailcare.repair.repairrecord.RepairRecord;
 import com.retailcare.repair.repairrecord.RepairRecordRepository;
 import lombok.RequiredArgsConstructor;
@@ -16,8 +17,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class RepairPaymentService {
+    private static final String NOT_OWNER = "Khách hàng không sở hữu phiếu sửa chữa này";
     private final RepairPaymentRepository payments;
     private final RepairRecordRepository records;
+    private final CustomerAccounts customers;
 
     @Transactional
     /** Paid by the owning Customer, or recorded by a Technician at the counter; the payer is the record's customer. */
@@ -27,7 +30,7 @@ public class RepairPaymentService {
         }
         RepairRecord record = records.findById(repairId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy phiếu sửa chữa"));
-        requireOwner(caller, record);
+        caller.requireOwnerOf(record.getCustomerId(), customers, NOT_OWNER);
         var previous = payments.findByRepairRecordRepairIdAndIdempotencyKey(repairId, idempotencyKey);
         if (previous.isPresent()) return RepairPaymentResponse.from(previous.get());
         BigDecimal cost = record.getCost() == null ? BigDecimal.ZERO : record.getCost();
@@ -47,15 +50,8 @@ public class RepairPaymentService {
     public List<RepairPaymentResponse> list(Caller caller, Long repairId) {
         RepairRecord record = records.findById(repairId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy phiếu sửa chữa"));
-        requireOwner(caller, record);
+        caller.requireOwnerOf(record.getCustomerId(), customers, NOT_OWNER);
         return payments.findByRepairRecordRepairIdOrderByCreatedAtAsc(repairId).stream()
                 .map(RepairPaymentResponse::from).toList();
-    }
-
-    private static void requireOwner(Caller caller, RepairRecord record) {
-        Long customerId = caller.ownCustomerId();
-        if (customerId != null && !customerId.equals(record.getCustomerId())) {
-            throw ApiException.forbidden("Khách hàng không sở hữu phiếu sửa chữa này");
-        }
     }
 }

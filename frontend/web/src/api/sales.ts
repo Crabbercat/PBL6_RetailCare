@@ -21,7 +21,14 @@ export type Order = {
 
 export type OrderItemRequest = { variantId: number; quantity: number; unitPrice: number };
 export type OrderItem = { orderItemId: number; orderId: number; variantId: number; quantity: number; unitPrice: number; subtotal: number };
-export type OrderStatusHistory = { historyId: number; orderId: number; status: string; changedAt: string };
+export type OrderStatusHistory = {
+  historyId: number;
+  orderId: number;
+  fromStatus: string | null;
+  toStatus: string;
+  reason: string | null;
+  createdAt: string;
+};
 export type Payment = { paymentId: number; orderId: number; amount: number; method: string; status: string; paidAt: string | null };
 export type PaymentCase = { caseId: number; orderId: number; paymentId: number | null; type: 'RETURN' | 'REFUND' | 'DISPUTE'; status: string; amount: number; reason: string; createdAt: string; approvedAt: string | null; decisionReason: string | null; restockedAt: string | null };
 export type ProductUnit = { unitId: number; orderItemId: number; variantId: number | null; customerId: number | null; serialNumber: string; soldAt: string | null; status: string };

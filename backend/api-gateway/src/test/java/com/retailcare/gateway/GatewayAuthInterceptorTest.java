@@ -48,6 +48,23 @@ class GatewayAuthInterceptorTest {
     }
 
     @Test
+    void acceptsCustomerNotificationRequestsForDownstreamOwnershipCheck() throws Exception {
+        when(verifier.verifyAccess("customer")).thenReturn(Map.of("sub", "42", "role_id", 4, "type", "access"));
+        GatewayAuthInterceptor interceptor = new GatewayAuthInterceptor(verifier, true);
+
+        MockHttpServletRequest listRequest = request("/api/identity/v1/users/42/notifications", "GET");
+        listRequest.addHeader("Authorization", "Bearer customer");
+        MockHttpServletRequest readRequest = request("/api/identity/v1/notifications/7/read", "PATCH");
+        readRequest.addHeader("Authorization", "Bearer customer");
+        MockHttpServletRequest deleteRequest = request("/api/identity/v1/notifications/7", "DELETE");
+        deleteRequest.addHeader("Authorization", "Bearer customer");
+
+        assertThat(interceptor.preHandle(listRequest, new MockHttpServletResponse(), new Object())).isTrue();
+        assertThat(interceptor.preHandle(readRequest, new MockHttpServletResponse(), new Object())).isTrue();
+        assertThat(interceptor.preHandle(deleteRequest, new MockHttpServletResponse(), new Object())).isTrue();
+    }
+
+    @Test
     void deniesCustomerFromCatalogMutationWith403() throws Exception {
         when(verifier.verifyAccess("customer")).thenReturn(Map.of("sub", "42", "role_id", 4, "type", "access"));
         GatewayAuthInterceptor interceptor = new GatewayAuthInterceptor(verifier, true);

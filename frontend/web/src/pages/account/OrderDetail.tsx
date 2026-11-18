@@ -47,7 +47,7 @@ export default function OrderDetail() {
     <div className="account-panels">
       <section className="account-panel"><h2>Order information</h2><p>Created: {new Date(order.createdAt).toLocaleString('en-US')}</p><p>Status: <span className="status-pill">{order.status}</span></p><p className="order-total">Total: <strong>{money(Number(order.totalAmount))}</strong></p></section>
       <section className="account-panel"><h2>Payment</h2>{payments.length ? payments.map((payment) => <div className="data-row" key={payment.paymentId}><div><strong>{payment.method}</strong><small>{payment.paidAt ? new Date(payment.paidAt).toLocaleString('en-US') : 'Not completed'}</small></div><span className="status-pill">{payment.status}</span></div>) : <p>No payment transactions yet.</p>}</section>
-      <section className="account-panel"><h2>Status history</h2>{history.length ? <ol className="timeline">{history.map((item) => <li key={item.historyId}><strong>{item.status}</strong><span>{new Date(item.changedAt).toLocaleString('en-US')}</span></li>)}</ol> : <p>No status history yet.</p>}</section>
+      <section className="account-panel"><h2>Status history</h2>{history.length ? <ol className="timeline">{history.map((item) => <li key={item.historyId}><strong>{item.toStatus}</strong><span>{new Date(item.createdAt).toLocaleString('en-US')}{item.reason ? ` · ${item.reason}` : ''}</span></li>)}</ol> : <p>No status history yet.</p>}</section>
     </div>
     <section className="account-section"><h2>Returns, refunds &amp; disputes</h2><p>Requests are recorded for review. Approval, policy eligibility and any refund remain controlled by the backend.</p>
       {caseError && <p className="form-error" role="alert">{caseError}</p>}

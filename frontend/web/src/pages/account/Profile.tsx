@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { listCustomers, listOrders, updateCustomer, type Customer, type Order } from '../../api/sales';
 import { useAuth } from '../../auth/AuthContext';
-const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
+const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
 export default function Profile() { const { user } = useAuth(); const [params] = useSearchParams(); const [customer, setCustomer] = useState<Customer | null>(null); const [orders, setOrders] = useState<Order[]>([]); const [form, setForm] = useState({ fullname: '', phone: '', address: '', email: '' }); const [message, setMessage] = useState(''); const [error, setError] = useState('');
   useEffect(() => { if (!user) return; listCustomers().then((all) => { const found = all.find((item) => item.userId === user.userId); if (found) { setCustomer(found); setForm({ fullname: found.fullname, phone: found.phone, address: found.address ?? '', email: found.email ?? '' }); return listOrders(found.customerId); } return []; }).then(setOrders).catch((e) => setError(e instanceof Error ? e.message : 'Unable to load profile')); }, [user]);
   const save = async (event: FormEvent) => { event.preventDefault(); if (!customer) return; try { const updated = await updateCustomer(customer.customerId, form); setCustomer(updated); setMessage('Profile updated successfully.'); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to update profile'); } };

@@ -4,7 +4,7 @@ import { listCustomers, listProductUnits, type ProductUnit } from '../../api/sal
 import { createServiceRequest, getRepairHistory, getRepairRecord, listRepairPayments, listServiceRequests, payRepair, submitCustomerDecision, type RepairHistory, type RepairPayment, type RepairRecord, type ServiceRequest } from '../../api/repair';
 import { useAuth } from '../../auth/AuthContext';
 
-const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
+const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
 
 export default function Repair() {
   const { user } = useAuth();

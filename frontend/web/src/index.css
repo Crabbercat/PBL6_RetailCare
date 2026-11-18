@@ -44,6 +44,10 @@ ul { margin: 0; padding: 0; list-style: none; }
 .btn--primary:active { background: var(--color-primary-active); }
 .btn--ghost { border-color: var(--color-border); color: var(--color-text); }
 .btn--ghost:hover { background: var(--color-surface-secondary); }
+.state-message { padding: 25px; color: var(--color-text-secondary); border: 1px dashed var(--color-border); border-radius: 16px; }
+.state-message--error { display: grid; gap: 8px; color: var(--color-text); border-color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 5%, var(--color-surface)); }
+.state-message--error > span { color: var(--color-text-secondary); }
+.state-message__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .btn:focus-visible, .category:focus-visible {
 	outline: 2px solid var(--color-primary);
 	outline-offset: 2px;

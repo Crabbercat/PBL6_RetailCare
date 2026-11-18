@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
-import { Bell, Menu, Moon, Search, ShoppingCart, Sun, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Menu, Moon, Search, Settings, ShoppingCart, Sun, UserRound, X } from 'lucide-react';
 import { isAdminUser, useAuth } from '../auth/AuthContext';
 import { useCart } from '../cart/CartContext';
 import { SHOP_NAME } from '../config';
@@ -12,15 +12,75 @@ const TABS = [{ label: 'Home', to: '/' }, { label: 'Products', to: '/shop' }, { 
 export default function Header() {
   const { user, signOut } = useAuth();
   const { count } = useCart();
+  const navigate = useNavigate();
   const [theme, setTheme] = useState<ThemeMode>(getStoredTheme);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
+  const settingsRef = useRef<HTMLDivElement>(null);
   const tabs = isAdminUser(user) ? [...TABS, { label: 'Admin', to: '/admin' }] : TABS;
-  const toggleTheme = () => { const next = theme === 'light' ? 'dark' : 'light'; applyTheme(next); setTheme(next); };
-  const closeMenu = () => setMenuOpen(false);
 
-  return <header className="header"><div className="header__inner">
-    <Link to="/" className="brand" aria-label={`${SHOP_NAME} – home`}><svg className="brand__logo" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor" /><path d="M9 12h14l-1.4 9.2a2 2 0 0 1-2 1.8h-7.2a2 2 0 0 1-2-1.8L9 12Z" fill="var(--color-on-primary)" /><path d="M12.5 12v-1.5a3.5 3.5 0 0 1 7 0V12" fill="none" stroke="var(--color-on-primary)" strokeWidth="1.8" strokeLinecap="round" /></svg><span>{SHOP_NAME}</span></Link>
-    <nav id="main-navigation" className={`nav${menuOpen ? ' is-open' : ''}`} aria-label="Main">{tabs.map((tab) => <NavLink key={tab.to} to={tab.to} end={tab.to === '/'} onClick={closeMenu} className={({ isActive }) => `nav__link${isActive ? ' is-active' : ''}`}>{tab.label}</NavLink>)}</nav>
-    <div className="actions"><Link to="/shop" className="icon-btn" aria-label="Search products" title="Search"><Search size={20} /></Link><Link to="/cart" className="icon-btn" aria-label={`Cart, ${count} items`} title="Cart"><ShoppingCart size={20} />{count > 0 && <span className="icon-btn__badge">{count}</span>}</Link>{user && <Link to="/notifications" className="icon-btn" aria-label="Notifications" title="Notifications"><Bell size={20} /></Link>}<button type="button" className="icon-btn" aria-label="Toggle theme" onClick={toggleTheme}>{theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}</button>{user ? <><Link to="/profile" className="sign-in-btn">{user.username}</Link><button type="button" className="icon-btn" onClick={signOut} aria-label="Sign out">↪</button></> : <Link to="/login" className="sign-in-btn">Sign in</Link>}<button type="button" className="menu-toggle icon-btn" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="main-navigation" onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? <X size={20} /> : <Menu size={20} />}</button></div>
-  </div></header>;
+  const toggleTheme = () => {
+    const next = theme === 'light' ? 'dark' : 'light';
+    applyTheme(next);
+    setTheme(next);
+  };
+
+  useEffect(() => {
+    const closePopovers = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!profileRef.current?.contains(target)) setProfileOpen(false);
+      if (!settingsRef.current?.contains(target)) setSettingsOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setProfileOpen(false);
+        setSettingsOpen(false);
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', closePopovers);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closePopovers);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
+
+  const closeMenu = () => setMenuOpen(false);
+  const openSearch = () => navigate('/shop?focus=search');
+  const handleProfile = () => {
+    setSettingsOpen(false);
+    if (user) navigate('/profile');
+    else setProfileOpen((open) => !open);
+  };
+
+  return <header className="header">
+    <div className="header__inner">
+      <div className="header__left">
+        <button type="button" className="menu-toggle icon-btn" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="sidebar-navigation" onClick={() => setMenuOpen((open) => !open)}>
+          {menuOpen ? <X size={20} /> : <Menu size={20} />}
+        </button>
+        <Link to="/" className="brand" aria-label={`${SHOP_NAME} – home`}><svg className="brand__logo" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor" /><path d="M9 12h14l-1.4 9.2a2 2 0 0 1-2 1.8h-7.2a2 2 0 0 1-2-1.8L9 12Z" fill="var(--color-on-primary)" /><path d="M12.5 12v-1.5a3.5 3.5 0 0 1 7 0V12" fill="none" stroke="var(--color-on-primary)" strokeWidth="1.8" strokeLinecap="round" /></svg><span>{SHOP_NAME}</span></Link>
+      </div>
+
+      <nav id="main-navigation" className="nav" aria-label="Main">{tabs.map((tab) => <NavLink key={tab.to} to={tab.to} end={tab.to === '/'} className={({ isActive }) => `nav__link${isActive ? ' is-active' : ''}`}>{tab.label}</NavLink>)}</nav>
+
+      <div className="actions">
+        <button type="button" className="icon-btn" aria-label="Search products" title="Search products" onClick={openSearch}><Search size={20} /></button>
+        <Link to="/cart" className="icon-btn" aria-label={`Cart, ${count} items`} title="Cart"><ShoppingCart size={20} />{count > 0 && <span className="icon-btn__badge">{count}</span>}</Link>
+        <div className="popover-anchor" ref={profileRef}>
+          <button type="button" className="icon-btn" aria-label="Profile" aria-expanded={profileOpen} aria-haspopup="dialog" title="Profile" onClick={handleProfile}><UserRound size={20} /></button>
+          {profileOpen && <div className="popover profile-popover" role="dialog" aria-label="Profile options"><strong>{user ? `Signed in as ${user.username}` : 'You are not signed in'}</strong>{user ? <><Link to="/profile" onClick={() => setProfileOpen(false)}>View profile</Link><button type="button" onClick={() => { signOut(); setProfileOpen(false); }}>Sign out</button></> : <><p>Sign in to view your orders, devices and warranty.</p><Link className="btn btn--primary btn--sm" to="/auth/login" onClick={() => setProfileOpen(false)}>Sign in</Link><Link className="btn btn--ghost btn--sm" to="/auth/register" onClick={() => setProfileOpen(false)}>Create account</Link></>}</div>}
+        </div>
+        <div className="popover-anchor settings-anchor" ref={settingsRef}>
+          <button type="button" className="icon-btn" aria-label="Settings" aria-expanded={settingsOpen} aria-haspopup="dialog" title="Settings" onClick={() => { setProfileOpen(false); setSettingsOpen((open) => !open); }}><Settings size={20} /></button>
+          {settingsOpen && <div className="popover settings-popover" role="dialog" aria-label="Settings"><strong>Settings</strong><div className="setting-row"><span>Theme</span><button type="button" className="setting-toggle" onClick={toggleTheme}>{theme === 'light' ? <><Moon size={16} /> Dark</> : <><Sun size={16} /> Light</>}</button></div></div>}
+        </div>
+      </div>
+    </div>
+
+    {menuOpen && <><button type="button" className="sidebar-backdrop" aria-label="Close navigation menu" onClick={closeMenu} /><aside id="sidebar-navigation" className="sidebar" aria-label="Navigation menu"><div className="sidebar__header"><strong>Menu</strong><button type="button" className="icon-btn" aria-label="Close navigation menu" onClick={closeMenu}><X size={20} /></button></div><nav className="sidebar__nav">{tabs.map((tab) => <NavLink key={tab.to} to={tab.to} end={tab.to === '/'} onClick={closeMenu} className={({ isActive }) => `sidebar__link${isActive ? ' is-active' : ''}`}>{tab.label}</NavLink>)}</nav><div className="sidebar__footer"><span>Theme</span><button type="button" className="setting-toggle" onClick={toggleTheme}>{theme === 'light' ? <><Moon size={17} /> Dark</> : <><Sun size={17} /> Light</>}</button></div></aside></>}
+  </header>;
 }

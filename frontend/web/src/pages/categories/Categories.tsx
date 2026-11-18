@@ -33,12 +33,11 @@ export default function Categories() {
         <p role="status">No categories available.</p>
       ) : (
         <ul className="category-list">
-          {categories.map(({ category_id, parent_id, name, description }) => (
+          {categories.map(({ category_id, name, description }) => (
             <li key={category_id}>
               <Link to={`/shop?category_id=${category_id}`} className="category">
                 <strong>{name}</strong>
                 {description && <span className="category__description">{description}</span>}
-                <span className="category__id">Category #{category_id}{parent_id ? ` · Parent #${parent_id}` : ''}</span>
               </Link>
             </li>
           ))}

@@ -4,7 +4,7 @@ import { createOrder, createPayment, listCustomers, updateOrderStatus, updatePay
 import { useAuth } from '../../auth/AuthContext';
 import { useCart } from '../../cart/CartContext';
 
-const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
+const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
 
 export default function Checkout() {
   const { user } = useAuth();

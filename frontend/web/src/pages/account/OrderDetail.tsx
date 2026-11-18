@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { createPaymentCase, getOrder, getOrderStatusHistory, listOrderPayments, listPaymentCases, type Order, type OrderStatusHistory, type Payment, type PaymentCase } from '../../api/sales';
 
-const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
+const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
 
 export default function OrderDetail() {
   const { orderId } = useParams();

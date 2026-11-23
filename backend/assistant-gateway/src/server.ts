@@ -11,7 +11,7 @@ import { KbRetriever } from './rag.js';
 import { InteractionStore } from './store.js';
 
 const TITLE = 'ASSISTANT GATEWAY KHÔNG KHỞI ĐỘNG ĐƯỢC';
-const HINT = 'Sửa config.json / .env / kb rồi chạy lại.';
+const HINT = 'Sửa config.json / .env / ~/.config/retail-care/assistant-gateway/config.json / kb rồi chạy lại.';
 
 /** Settings and secrets, the KB and the prompt files must all be valid before anything starts. */
 function boot() {

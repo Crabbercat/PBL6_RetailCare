@@ -1,7 +1,6 @@
 {
   "port": 8090,
   "llm": {
-    "baseUrl": "http://localhost:11434",
     "model": "qwen3:4b-instruct"
   },
   "fallbackLlm": null,

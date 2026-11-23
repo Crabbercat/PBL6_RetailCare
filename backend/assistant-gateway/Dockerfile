@@ -8,7 +8,8 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
 WORKDIR /app
-# Settings: /app/config.json (paths in it are relative to /app). Env: secrets and LLM_BASE_URL only.
+# Settings: /app/config.json (paths in it are relative to /app). Model endpoint: mounted at
+# /home/node/.config/retail-care/assistant-gateway/config.json (see compose.yaml). Env: secrets only.
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist

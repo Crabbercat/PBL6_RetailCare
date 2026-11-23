@@ -56,6 +56,8 @@ export function okStream(text = 'Xin chào') {
 
 export const CONFIG_PATH = join(import.meta.dirname, '..', 'config.json');
 export const fileConfig = () => JSON.parse(readFileSync(CONFIG_PATH, 'utf8')) as Record<string, unknown>;
+/** Stands in for ~/.config/retail-care/assistant-gateway/config.json: tests never read the real one. */
+export const userConfig = () => ({ llm: { baseUrl: 'http://localhost:11434', apiKey: null } }) as Record<string, unknown>;
 
 /** App built from the repo config.json with top-level `overrides`, a temp data dir and test secrets. */
 export function buildApp(overrides: Record<string, unknown> = {}, fetchImpl?: typeof fetch, retriever?: Retriever) {
@@ -69,6 +71,7 @@ export function buildApp(overrides: Record<string, unknown> = {}, fetchImpl?: ty
       promptsDir: join(import.meta.dirname, '..', 'prompts'),
       ...overrides,
     },
+    userConfig(),
   );
   const prompts = new PromptBuilder(config.promptsDir, config.promptVersion, loadKnowledgeBase(config.kbDir),
     config.rag.promptBudgetTokens);

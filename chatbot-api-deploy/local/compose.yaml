@@ -1,0 +1,19 @@
+# Ollama in Docker on this machine. Run setup.sh / setup.cmd: it starts this, pulls the Gateway's model and points the
+# Gateway here. Docker on macOS has no Metal access, so this runs on CPU there.
+name: chatbot-local
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"   # host port: change the left side if 11434 is taken (e.g. by a native Ollama)
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  ollama_models:

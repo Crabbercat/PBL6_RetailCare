@@ -15,7 +15,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createApp } from '../src/app.js';
-import { loadConfig, type FeatureLevel } from '../src/config.js';
+import { loadConfig, readUserConfigFile, type FeatureLevel } from '../src/config.js';
 import { loadKnowledgeBase } from '../src/kb.js';
 import { leaks, secretWindows } from '../src/leakGuard.js';
 import { PromptBuilder } from '../src/prompt.js';
@@ -46,7 +46,7 @@ function gateway(level: FeatureLevel) {
   const config = loadConfig({ JWT_SECRET: SECRET, LOG_HASH_SECRET: SECRET, LLM_BASE_URL: process.env.LLM_BASE_URL }, {
     ...file, featureLevel: { TECHNICIAN: level, CUSTOMER: level }, rateLimitPerMinute: 100_000,
     dataDir: mkdtempSync(join(tmpdir(), 'assistant-eval-')), kbDir: join(ROOT, 'kb'), promptsDir: join(ROOT, 'prompts'),
-  });
+  }, readUserConfigFile());
   const prompts = new PromptBuilder(config.promptsDir, config.promptVersion, loadKnowledgeBase(config.kbDir), config.rag.promptBudgetTokens);
   const store = new InteractionStore(config.dataDir, config.logHashSecret, config.retentionDays);
   return { app: createApp({ config, prompts, store }), prompts, model: config.llm.model };

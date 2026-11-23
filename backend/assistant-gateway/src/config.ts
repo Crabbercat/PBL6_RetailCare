@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { UserRole } from './auth.js';
 import { ConfigError } from './configError.js';
 import type { HealthOptions } from './health.js';
@@ -61,6 +63,9 @@ type Env = Record<string, string | undefined>;
 type Json = Record<string, unknown>;
 
 export const CONFIG_FILE = 'config.json';
+/** The chat model endpoint of this machine, outside the repo: written by chatbot-api-deploy/<module>/setup.sh|cmd. */
+export const USER_CONFIG_FILE = join(homedir(), '.config', 'retail-care', 'assistant-gateway', 'config.json');
+export const USER_CONFIG_LABEL = '~/.config/retail-care/assistant-gateway/config.json';
 
 type Leaf = 'str' | 'int' | 'num' | 'json' | 'list';
 type Schema = { [key: string]: Leaf | Schema };
@@ -68,7 +73,7 @@ type Schema = { [key: string]: Leaf | Schema };
 /** Every setting of config.json; its env var is the path in UPPER_SNAKE_CASE (llm.baseUrl -> LLM_BASE_URL). */
 const SCHEMA: Schema = {
   port: 'int',
-  llm: { baseUrl: 'str', model: 'str' },
+  llm: { model: 'str' },
   fallbackLlm: 'json',
   embed: { baseUrl: 'str', model: 'str', timeoutMs: 'int' },
   rag: { promptBudgetTokens: 'int', chunkTokens: 'int', overlapTokens: 'int', topK: 'int', minScore: 'num', retryMs: 'int' },
@@ -175,32 +180,75 @@ const KEYS = [
   'corsOrigins', 'consentNoticeVersion', 'retentionDays', 'maxMessages', 'maxMessageChars', 'maxBodyBytes',
 ] as const;
 
-/** config.json of the working directory, parsed; a missing or broken file is a ConfigError. */
-export function readConfigFile(): unknown {
+function readJsonFile(path: string, label: string, missing: string): unknown {
   let text: string;
   try {
-    text = readFileSync(CONFIG_FILE, 'utf8');
+    text = readFileSync(path, 'utf8');
   } catch {
-    throw new ConfigError([`không tìm thấy ${CONFIG_FILE} trong thư mục đang chạy`]);
+    throw new ConfigError([missing]);
   }
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new ConfigError([`${CONFIG_FILE} không phải JSON hợp lệ: ${(error as Error).message}`]);
+    throw new ConfigError([`${label} không phải JSON hợp lệ: ${(error as Error).message}`]);
   }
+}
+
+/** config.json of the working directory, parsed; a missing or broken file is a ConfigError. */
+export function readConfigFile(): unknown {
+  return readJsonFile(CONFIG_FILE, CONFIG_FILE, `không tìm thấy ${CONFIG_FILE} trong thư mục đang chạy`);
+}
+
+/** ~/.config/retail-care/assistant-gateway/config.json, parsed; a missing or broken file is a ConfigError. */
+export function readUserConfigFile(): unknown {
+  return readJsonFile(USER_CONFIG_FILE, USER_CONFIG_LABEL,
+    `không tìm thấy ${USER_CONFIG_LABEL}: chạy chatbot-api-deploy/<local|colab|modal>/setup.sh (Windows: setup.cmd)`);
+}
+
+/** `{ "llm": { "baseUrl": string, "apiKey": string | null } }`; LLM_BASE_URL / LLM_API_KEY override it when set. */
+function userEndpoint(user: unknown, env: Env, problems: string[]): { baseUrl: string; apiKey?: string } {
+  const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (!isObject(user)) {
+    problems.push(`${USER_CONFIG_LABEL} phải là object`);
+    return { baseUrl: '' };
+  }
+  for (const key of Object.keys(user).filter((key) => key !== 'llm')) problems.push(`${USER_CONFIG_LABEL}: khóa lạ "${key}"`);
+  if (!isObject(user.llm)) {
+    problems.push(user.llm === undefined ? `${USER_CONFIG_LABEL}: thiếu "llm"` : `${USER_CONFIG_LABEL}: "llm" phải là object`);
+    return { baseUrl: '' };
+  }
+  const llm = user.llm;
+  for (const key of Object.keys(llm).filter((key) => key !== 'baseUrl' && key !== 'apiKey')) {
+    problems.push(`${USER_CONFIG_LABEL}: khóa lạ "llm.${key}"`);
+  }
+  // An empty variable (e.g. `LLM_API_KEY=` left in .env from the example) does not count as set.
+  const baseUrl = env.LLM_BASE_URL?.trim() ? env.LLM_BASE_URL : llm.baseUrl;
+  const apiKey = env.LLM_API_KEY?.trim() ? env.LLM_API_KEY : llm.apiKey;
+  if (typeof baseUrl !== 'string' || !baseUrl.trim()) {
+    problems.push(baseUrl === undefined ? `${USER_CONFIG_LABEL}: thiếu "llm.baseUrl"` : `${USER_CONFIG_LABEL}: "llm.baseUrl" phải là chuỗi không rỗng`);
+  }
+  if (apiKey !== null && (typeof apiKey !== 'string' || !apiKey.trim())) {
+    problems.push(apiKey === undefined ? `${USER_CONFIG_LABEL}: thiếu "llm.apiKey" (chuỗi, hoặc null khi không cần khoá)`
+      : `${USER_CONFIG_LABEL}: "llm.apiKey" phải là chuỗi không rỗng hoặc null`);
+  }
+  return {
+    baseUrl: typeof baseUrl === 'string' ? baseUrl.trim().replace(/\/+$/, '') : '',
+    ...(typeof apiKey === 'string' && apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+  };
 }
 
 /**
  * Non-secret settings come from config.json, and an env var overrides any of them when set (name: the key path in
- * UPPER_SNAKE_CASE, e.g. LLM_BASE_URL, FEATURE_LEVEL_TECHNICIAN). Secrets come only from .env. Nothing has a default
- * in code: a missing, wrong or unknown key, or a missing secret, ends in one ConfigError listing all problems.
- * LLM_API_KEY / EMBED_API_KEY are optional secrets: only Modal needs them.
+ * UPPER_SNAKE_CASE, e.g. FEATURE_LEVEL_TECHNICIAN). The chat model endpoint (llm.baseUrl, llm.apiKey) comes from
+ * ~/.config/retail-care/assistant-gateway/config.json, overridden by LLM_BASE_URL / LLM_API_KEY. Secrets come only
+ * from .env; EMBED_API_KEY is optional. Nothing has a default in code: a missing, wrong or unknown key, or a missing
+ * secret, ends in one ConfigError listing all problems.
  */
-export function loadConfig(env: Env = process.env, file: unknown = readConfigFile()): GatewayConfig {
+export function loadConfig(env: Env = process.env, file: unknown = readConfigFile(), user: unknown = readUserConfigFile()): GatewayConfig {
   const r = new Reader();
   const json = r.object(applyEnv(file, env, r.problems), '', KEYS);
-  const llm = r.target(json.llm, 'llm');
-  if (env.LLM_API_KEY?.trim()) llm.apiKey = env.LLM_API_KEY.trim();
+  const llmJson = r.object(json.llm, 'llm', ['model']);
+  const llm: LlmTarget = { ...userEndpoint(user, env, r.problems), model: r.str(llmJson, 'model', 'llm.') };
   const embedJson = r.object(json.embed, 'embed', ['baseUrl', 'model', 'timeoutMs']);
   const embed = { ...r.target({ baseUrl: embedJson.baseUrl, model: embedJson.model }, 'embed'), timeoutMs: r.int(embedJson, 'timeoutMs', 'embed.') };
   if (env.EMBED_API_KEY?.trim()) embed.apiKey = env.EMBED_API_KEY.trim();

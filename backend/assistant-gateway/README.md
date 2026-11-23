@@ -1,6 +1,6 @@
 # Assistant Gateway
 
-Lớp backend mỏng của Repair Assistant (`docs/chatbot/detailed-spec.md` mục 6), đứng trước model chat. Hiện model chạy bằng Ollama local; sau này chuyển sang Modal (`chatbot-api-deploy/`) chỉ bằng cách đổi biến môi trường.
+Lớp backend mỏng của Repair Assistant (`docs/chatbot/detailed-spec.md` mục 6), đứng trước model chat. Model chat là bất kỳ endpoint Ollama nào: Ollama cài trên máy, hoặc một trong ba module của `chatbot-api-deploy/` (`local` Docker, `colab`, `modal`), có script ghi URL và khoá của model vào `~/.config/retail-care/assistant-gateway/config.json`.
 
 Gateway làm:
 
@@ -24,28 +24,31 @@ Gateway không gọi API nghiệp vụ và không giữ state hội thoại.
 | `POST /events` | Tín hiệu chất lượng: `type` ∈ `rating`, `action`, `api_result`, `follow_up` |
 | `GET /healthz` | Không cần token |
 
-## Chạy với Ollama local (hiện tại)
+## Chọn nguồn model chat
 
-Modal chưa dùng được, nên model chat chạy bằng Ollama trên máy dev. Ollama cài thẳng trên macOS (Homebrew) tự dùng Apple Metal; Ollama trong Docker trên Mac chỉ có CPU.
+URL và khoá của model chat là của từng máy nên nằm ngoài repo, trong `~/.config/retail-care/assistant-gateway/config.json` (`{ "llm": { "baseUrl": ..., "apiKey": chuỗi hoặc null } }`). Thiếu file này thì Gateway không khởi động. Dùng Ollama cài thẳng trên máy dev: `LLM_API_KEY= node scripts/llm-target.mjs set http://localhost:11434` (Gateway trong Docker: `http://host.docker.internal:11434`). Trên macOS (Homebrew) Ollama tự dùng Apple Metal; Ollama trong Docker trên Mac chỉ có CPU.
 
 ```bash
 ollama serve                      # nếu chưa chạy
 ollama pull qwen3:4b-instruct     # 2,5 GB, không "suy nghĩ" nên trả lời nhanh
 ```
 
+Muốn dùng nguồn khác thì chạy một trong `chatbot-api-deploy/{local,colab,modal}/setup.sh` (Windows: `setup.cmd`), xem `chatbot-api-deploy/README.md`. Script ghi file trên (qua `scripts/llm-target.mjs`), rồi bạn khởi động lại Gateway.
+
 ## Cấu hình
 
 Code không có giá trị mặc định nào. Gateway chỉ đọc:
 
 - **`config.json`** (commit vào git, luôn có trong thư mục chạy): mọi thiết lập không bí mật. Thiếu khóa, sai kiểu hay khóa lạ thì Gateway không khởi động. Đường dẫn tương đối tính từ thư mục chạy (trong Docker là `/app`).
-- **Biến môi trường ghi đè bất kỳ khóa nào** khi được đặt, tên là đường dẫn khóa viết `UPPER_SNAKE_CASE`: `llm.baseUrl` → `LLM_BASE_URL`, `featureLevel.CUSTOMER` → `FEATURE_LEVEL_CUSTOMER`, `rag.minScore` → `RAG_MIN_SCORE`, `corsOrigins` → `CORS_ORIGINS` (phân tách bằng dấu phẩy), `fallbackLlm` / `think` nhận JSON. `compose.yaml` dùng cách này để trỏ `LLM_BASE_URL`, `EMBED_BASE_URL` tới Ollama trên máy host.
+- **Biến môi trường ghi đè bất kỳ khóa nào** khi được đặt, tên là đường dẫn khóa viết `UPPER_SNAKE_CASE`: `llm.model` → `LLM_MODEL`, `featureLevel.CUSTOMER` → `FEATURE_LEVEL_CUSTOMER`, `rag.minScore` → `RAG_MIN_SCORE`, `corsOrigins` → `CORS_ORIGINS` (phân tách bằng dấu phẩy), `fallbackLlm` / `think` nhận JSON. `compose.yaml` dùng cách này để trỏ `EMBED_BASE_URL` tới Ollama trên máy host.
+- **`~/.config/retail-care/assistant-gateway/config.json`** (ngoài repo): chỉ `llm.baseUrl` và `llm.apiKey`; `LLM_BASE_URL`, `LLM_API_KEY` ghi đè khi được đặt. Trong Docker, `compose.yaml` mount thư mục này. Đừng để `LLM_API_KEY` trong `.env` nữa: nó sẽ ghi đè khoá trong file này.
 - **`.env`** (không commit): **chỉ bí mật**. Gateway tự đọc `.env` trong thư mục chạy; trong Docker, compose truyền cùng file qua `env_file`.
 
 | Bí mật | Bắt buộc | Ghi chú |
 |---|---|---|
 | `JWT_SECRET` | có | Trùng với stack `retailcare` |
 | `LOG_HASH_SECRET` | có | Khóa băm mã người dùng trong log |
-| `LLM_API_KEY` / `EMBED_API_KEY` | không | Chỉ khi model chạy trên Modal |
+| `EMBED_API_KEY` | không | Khi model embedding cần khoá. Khoá model chat nằm ở `llm.apiKey` của `~/.config/...` |
 
 Thiếu hay sai cấu hình thì Gateway in một khung đỏ liệt kê **mọi** lỗi cùng lúc, mỗi dòng ghi rõ khóa và file chứa nó, rồi thoát:
 
@@ -78,7 +81,7 @@ Gateway bắt đầu nạp model khi người dùng mở khung chat (`GET /confi
 
 Không dùng tag `qwen3:4b`: đó là bản luôn suy nghĩ, với `think=false` nó vẫn đổ phần suy nghĩ vào câu trả lời, mỗi lượt mất ~16 giây. Muốn thử model lớn hơn (ví dụ `qwen3:8b`, 5,2 GB, cần ~6 GB RAM) thì đổi `llm.model` và đặt `"think": false`.
 
-Muốn chạy Ollama CPU trong Docker thay vì bản native: `docker compose --profile cpu up -d`, `docker compose exec ollama ollama pull qwen3:4b-instruct`, rồi đặt biến môi trường `LLM_BASE_URL=http://ollama:11434` (trong `compose.yaml`, không phải `.env`).
+Muốn chạy Ollama trong Docker thay vì bản native: `chatbot-api-deploy/local/setup.sh`.
 
 ```bash
 cp .env.example .env                  # điền JWT_SECRET, LOG_HASH_SECRET
@@ -86,8 +89,6 @@ docker compose up -d --build          # cổng 8090; sửa config.json rồi `do
 # hoặc không Docker:
 npm install && npm run dev            # Gateway tự đọc .env
 ```
-
-Khi Modal sẵn sàng: đổi `llm.baseUrl` (hoặc `LLM_BASE_URL`) sang URL Modal và điền `LLM_API_KEY` (xem `chatbot-api-deploy/README.md`). Không phải sửa mã.
 
 ### Đo thử trên MacBook M2 16 GB với `qwen3:4b-instruct` (2026-11-15)
 
@@ -124,7 +125,7 @@ Lưu ý: seed của Identity chỉ có hash mật khẩu giả, tài khoản tro
 
 Dùng `qwen3:8b` (5,2 GB, cần khoảng 5,7 GB RAM/VRAM khi chạy) nếu muốn bật Goal. Lần đo này có trước khi Gateway tự nạp model lúc mở khung chat và trước khi `firstByteTimeoutMs` lên 90 giây.
 
-Frontend (`frontend/assistant-web`) đọc `VITE_ASSISTANT_URL=http://localhost:8090`.
+Frontend (`frontend/assistant-web`) trỏ tới Gateway bằng `assistantUrl` trong `config.json` của nó.
 
 ## Knowledge base và prompt
 
@@ -194,7 +195,7 @@ Gateway chạy trong tiến trình với model thật; tool là đúng mã của
 
 ## Ghi chú so với spec
 
-- `featureLevel` mặc định là `MVP`. Chỉ bật `GOAL` (tool ghi) ở dev cho tới khi Repair Service lấy danh tính từ header tin cậy (P1).
+- `featureLevel` đang là `GOAL`: Repair Service đã lấy danh tính từ header tin cậy (P1) và kiểm tra quyền sở hữu khách hàng qua Sales.
 - Ánh xạ vai trò (P2, còn mở): ADMIN, MANAGER, STAFF → Kỹ thuật viên; CUSTOMER → Khách hàng. Giống bảng ở `frontend/assistant-web/src/modules/assistant/core/repair.ts`.
 - Sức khoẻ model chính (spec 9.4): `GET /api/tags` mỗi `health.intervalMs` (2 phút), **chỉ khi có người dùng trong `health.activeWindowMs`** (10 phút) để không đánh thức hay giữ sống container Modal lúc không ai dùng; kết quả từng lượt chat cũng cập nhật trạng thái. Model chính lỗi mà có `fallbackLlm` thì `GET /config` trả `feature_level: MVP` (kèm `configured_feature_level`, `llm_status: degraded`) và chat đi thẳng tới model dự phòng trong `health.retryAfterMs` (1 phút) thay vì chờ timeout mỗi lượt; model chính hồi phục thì tự trở lại mức đã cấu hình. Không có model dự phòng thì vẫn thử model chính và trả `503` khi lỗi.
 - Ngân sách GPU: log `ops` ghi `gpu_ms` (thời lượng stream trên model chính) cho mỗi lượt; cộng theo ngày bằng `npm run data -- usage` (mục Log).

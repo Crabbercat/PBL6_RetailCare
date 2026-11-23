@@ -1,10 +1,11 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { KbDoc } from '../src/kb.js';
 import { embed } from '../src/llm.js';
 import { PromptBuilder } from '../src/prompt.js';
-import { chunkDocs, KbIndex, KbRetriever, type Embedder } from '../src/rag.js';
+import { chunkDocs, EmbeddingCache, KbIndex, KbRetriever, type Embedder } from '../src/rag.js';
 import { accessToken, buildApp, fakeLlm, okStream } from './helpers.js';
 
 const PROMPTS = join(import.meta.dirname, '..', 'prompts');
@@ -65,6 +66,72 @@ describe('index', () => {
     clock = 1500;
     expect((await retriever.retrieve('CUSTOMER', 'giá phí')).map((chunk) => chunk.id)).toEqual(['policy.md#1.0']);
     warn.mockRestore();
+  });
+});
+
+describe('embedding cache', () => {
+  const OPTIONS = { chunkTokens: 400, overlapTokens: 50, topK: 4, minScore: 0.3, retryMs: 1000 };
+  /** fakeEmbed that records every text it was asked to embed. */
+  const counting = () => {
+    const seen: string[] = [];
+    const embedder: Embedder = async (inputs) => { seen.push(...inputs); return fakeEmbed(inputs); };
+    return { seen, embedder };
+  };
+  const cacheFile = () => join(mkdtempSync(join(tmpdir(), 'emb-cache-')), 'data', 'embedding-cache.json');
+  const entries = (file: string) => Object.keys(JSON.parse(readFileSync(file, 'utf8'))).length;
+
+  it('embeds the KB once; a restart reuses the vectors and ranks the same', async () => {
+    const file = cacheFile();
+    const first = counting();
+    const fresh = await KbIndex.build(chunkDocs(DOCS, 400, 50), first.embedder, new EmbeddingCache(file, 'bge-m3'));
+    expect(first.seen).toHaveLength(4);
+    expect(entries(file)).toBe(4);
+
+    const second = counting();
+    const cached = await KbIndex.build(chunkDocs(DOCS, 400, 50), second.embedder, new EmbeddingCache(file, 'bge-m3'));
+    expect(second.seen).toEqual([]);
+    const [query] = await fakeEmbed(['giá phí sửa bao nhiêu']);
+    expect(cached.search(query, 'CUSTOMER', 4, 0.3)).toEqual(fresh.search(query, 'CUSTOMER', 4, 0.3));
+  });
+
+  it('embeds only edited chunks and forgets removed ones', async () => {
+    const file = cacheFile();
+    await KbIndex.build(chunkDocs(DOCS, 400, 50), fakeEmbed, new EmbeddingCache(file, 'bge-m3'));
+    const edited = [doc('hours.md', '# Giờ mở cửa\nCửa hàng mở cửa 7 giờ tới 22 giờ.'), DOCS[2]];
+    const run = counting();
+    await KbIndex.build(chunkDocs(edited, 400, 50), run.embedder, new EmbeddingCache(file, 'bge-m3'));
+    expect(run.seen).toEqual(['hours.md\n# Giờ mở cửa\nCửa hàng mở cửa 7 giờ tới 22 giờ.']);
+    expect(entries(file)).toBe(2);
+  });
+
+  it('never reuses vectors of another embedding model', async () => {
+    const file = cacheFile();
+    await KbIndex.build(chunkDocs(DOCS, 400, 50), fakeEmbed, new EmbeddingCache(file, 'bge-m3'));
+    const run = counting();
+    await KbIndex.build(chunkDocs(DOCS, 400, 50), run.embedder, new EmbeddingCache(file, 'nomic-embed-text'));
+    expect(run.seen).toHaveLength(4);
+  });
+
+  it('embeds again when the file is unreadable', async () => {
+    const file = cacheFile();
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, '{broken');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const run = counting();
+    await KbIndex.build(chunkDocs(DOCS, 400, 50), run.embedder, new EmbeddingCache(file, 'bge-m3'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('unreadable'), expect.any(String));
+    expect(run.seen).toHaveLength(4);
+    expect(entries(file)).toBe(4);
+    warn.mockRestore();
+  });
+
+  it('never writes user questions to the file', async () => {
+    const file = cacheFile();
+    const retriever = new KbRetriever(DOCS, fakeEmbed, OPTIONS, Date.now, new EmbeddingCache(file, 'bge-m3'));
+    expect((await retriever.retrieve('CUSTOMER', 'giá phí')).map((chunk) => chunk.id)).toEqual(['policy.md#1.0']);
+    await retriever.retrieve('CUSTOMER', 'mật khẩu của tôi là 1234');
+    expect(entries(file)).toBe(4);
+    expect(readFileSync(file, 'utf8')).not.toContain('1234');
   });
 
   it('calls Ollama /api/embed with the embedding model', async () => {

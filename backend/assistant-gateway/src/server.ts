@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
@@ -7,7 +8,7 @@ import { loadKnowledgeBase } from './kb.js';
 import { LlmHealth } from './health.js';
 import { embed } from './llm.js';
 import { PromptBuilder } from './prompt.js';
-import { KbRetriever } from './rag.js';
+import { EmbeddingCache, KbRetriever } from './rag.js';
 import { InteractionStore } from './store.js';
 
 const TITLE = 'ASSISTANT GATEWAY KHÔNG KHỞI ĐỘNG ĐƯỢC';
@@ -37,7 +38,8 @@ try {
   exitWithConfigError(TITLE, error, HINT);
 }
 const { config, kb, prompts } = booted;
-const retriever = new KbRetriever(kb.docs, (inputs) => embed(config.embed, inputs), config.rag);
+const retriever = new KbRetriever(kb.docs, (inputs) => embed(config.embed, inputs), config.rag, Date.now,
+  new EmbeddingCache(join(config.dataDir, 'embedding-cache.json'), config.embed.model));
 const ragRoles = () => (['TECHNICIAN', 'CUSTOMER'] as const).filter((role) => prompts.usesRag(role));
 if (ragRoles().length) void retriever.warm();
 const store = new InteractionStore(config.dataDir, config.logHashSecret, config.retentionDays);

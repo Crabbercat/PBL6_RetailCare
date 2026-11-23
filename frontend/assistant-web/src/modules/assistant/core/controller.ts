@@ -9,19 +9,18 @@ import type {
 import { AuthExpiredError, currentStatus, executeTool } from './executor';
 import { createChatFetch, fetchConfig, postEvent, putConsent, toAssistantError, type ChatFetchHooks } from './gateway';
 import { buildAgentGraph, CONFIRM_NODE, confirmableCall, pendingToolCalls, type AgentGraph, type Decision } from './graph';
-import { toModelTool, toolsFor, type ToolContext, type ToolDef } from './tools';
+import { buildTools, type ContractTool, type ToolContext, type ToolDef } from './tools';
 
 export const CONFIRMATION_TTL_MS = 10 * 60 * 1000;
 const STORAGE_PREFIX = 'assistant:conversation:';
 
-/** Minimal surface of a tool-bound chat model (ChatOllama.bindTools(...) satisfies it). */
+/** Minimal surface of the chat model (ChatOllama satisfies it). The Gateway adds the tools, so none are bound here. */
 export interface ChatModelLike {
   stream(messages: BaseMessage[], options?: { signal?: AbortSignal }): Promise<AsyncIterable<AIMessageChunk>>;
 }
 
 export type ModelFactory = (input: {
   host: AssistantHost;
-  tools: ReturnType<typeof toModelTool>[];
   fetch: typeof fetch;
 }) => ChatModelLike;
 
@@ -91,8 +90,11 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     set({ messages: snapshot.messages.map((message) => (message.id === id ? update(message) : message)) });
   const removeMessage = (id: string) => set({ messages: snapshot.messages.filter((message) => message.id !== id) });
 
+  // A customer account without a customer profile gets no tools (detailed-spec 5.2).
+  const toolsOff = ctx.role === 'CUSTOMER' && ctx.customerId === null;
   const chatHooks: ChatFetchHooks = {
     conversationId: () => conversationId,
+    toolsOff: () => toolsOff,
     onResponse: (info) => {
       correlationId = info.correlationId;
       if (info.featureLevel && info.featureLevel !== snapshot.featureLevel) set({ featureLevel: info.featureLevel });
@@ -100,9 +102,10 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
   };
   const chatFetch = createChatFetch(host, chatHooks);
 
-  function configureTools(level: FeatureLevel) {
-    offered = new Map(toolsFor(ctx, level).map((def) => [def.name, def]));
-    model = options.createModel({ host, tools: [...offered.values()].map(toModelTool), fetch: chatFetch });
+  /** The tools of the Gateway's contract (GET /config) that this app can run. */
+  function configureTools(contract: ContractTool[]) {
+    offered = new Map(buildTools(toolsOff ? [] : contract).map((def) => [def.name, def]));
+    model = options.createModel({ host, fetch: chatFetch });
   }
 
   async function callModel(messages: BaseMessage[]): Promise<AIMessage> {
@@ -281,7 +284,7 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
         set({ status: 'unavailable', featureLevel: 'OFF', consent: config.consent, error: { code: 'UNAVAILABLE', message: 'Trợ lý đang tắt.', retryable: false } });
         return false;
       }
-      configureTools(configured);
+      configureTools(config.tools);
       set({ status: 'idle', featureLevel: configured, consent: config.consent, error: null });
       return true;
     } catch (error) {

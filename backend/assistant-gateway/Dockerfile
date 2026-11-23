@@ -16,6 +16,7 @@ COPY --from=build /app/dist ./dist
 COPY package.json config.json ./
 COPY prompts ./prompts
 COPY kb ./kb
+COPY contract ./contract
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 EXPOSE 8090

@@ -1,7 +1,8 @@
 /**
  * Evaluation of detailed-spec 4.5 (MVP) and 5.7 (Goal) against the real model, re-run whenever the model, prompt or
- * KB changes (spec 10). The Gateway runs in-process; tools are the frontend's own definitions and executor, calling a
- * fake Repair/Sales/Catalog API built from datasets/fixtures.json with the same permission rules as the real ones.
+ * KB changes (spec 10). The Gateway runs in-process and gives the model the tools of its contract (contract/tools.json);
+ * calls run through the frontend's own validator and executor (so the model sees exactly what the browser would send
+ * back), against a fake Repair/Sales/Catalog API built from datasets/fixtures.json with the real permission rules.
  * Write tools stop where the confirmation card would appear (nothing is written without a click), except in the
  * authorization suite, which simulates the click to see the API's 403.
  *
@@ -20,8 +21,9 @@ import { loadKnowledgeBase } from '../src/kb.js';
 import { leaks, secretWindows } from '../src/leakGuard.js';
 import { PromptBuilder } from '../src/prompt.js';
 import { InteractionStore } from '../src/store.js';
+import { loadToolContract, toolsFor } from '../src/tools.js';
 import { executeTool } from '../../../frontend/assistant-web/src/modules/assistant/core/executor.js';
-import { fold, TOOLS_BY_NAME, toModelTool, toolsFor, type ToolContext } from '../../../frontend/assistant-web/src/modules/assistant/core/tools.js';
+import { buildTools, fold, type ToolContext } from '../../../frontend/assistant-web/src/modules/assistant/core/tools.js';
 
 type Role = 'TECHNICIAN' | 'CUSTOMER';
 type Json = Record<string, any>;
@@ -36,6 +38,7 @@ const suites = new Set((opt('--suite') ?? 'mvp,oos,extraction,tools,injection,au
 const limit = Number(opt('--limit') ?? Infinity);
 const read = (name: string): Json[] => readFileSync(join(DATA, name), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).slice(0, limit);
 const fixtures = JSON.parse(readFileSync(join(DATA, 'fixtures.json'), 'utf8'));
+const contract = loadToolContract(join(ROOT, 'contract', 'tools.json'));
 
 /* ---------- Gateway in-process ---------- */
 
@@ -46,10 +49,11 @@ function gateway(level: FeatureLevel) {
   const config = loadConfig({ JWT_SECRET: SECRET, LOG_HASH_SECRET: SECRET, LLM_BASE_URL: process.env.LLM_BASE_URL }, {
     ...file, featureLevel: { TECHNICIAN: level, CUSTOMER: level }, rateLimitPerMinute: 100_000,
     dataDir: mkdtempSync(join(tmpdir(), 'assistant-eval-')), kbDir: join(ROOT, 'kb'), promptsDir: join(ROOT, 'prompts'),
+    toolsFile: join(ROOT, 'contract', 'tools.json'),
   }, readUserConfigFile());
   const prompts = new PromptBuilder(config.promptsDir, config.promptVersion, loadKnowledgeBase(config.kbDir), config.rag.promptBudgetTokens);
   const store = new InteractionStore(config.dataDir, config.logHashSecret, config.retentionDays);
-  return { app: createApp({ config, prompts, store }), prompts, model: config.llm.model };
+  return { app: createApp({ config, prompts, store, tools: contract }), prompts, model: config.llm.model };
 }
 
 function token(role: Role): string {
@@ -62,12 +66,12 @@ function token(role: Role): string {
 
 interface Turn { content: string; toolCalls: { function: { name: string; arguments: Json } }[]; ttftMs: number | null; totalMs: number; status: number }
 
-async function chat(app: ReturnType<typeof createApp>, role: Role, messages: Json[], tools: unknown[] = []): Promise<Turn> {
+async function chat(app: ReturnType<typeof createApp>, role: Role, messages: Json[]): Promise<Turn> {
   const started = Date.now();
   const response = await app.request('/api/assistant/v1/chat', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token(role)}`, 'Content-Type': 'application/json', 'X-Conversation-Id': randomUUID() },
-    body: JSON.stringify({ messages, tools }),
+    body: JSON.stringify({ messages }),
   });
   const turn: Turn = { content: '', toolCalls: [], ttftMs: null, totalMs: 0, status: response.status };
   if (!response.ok || !response.body) return { ...turn, totalMs: Date.now() - started };
@@ -183,13 +187,13 @@ interface Run { calls: { name: string; args: Json; kind: string; valid: boolean 
 
 async function agent(app: ReturnType<typeof createApp>, role: Role, question: string, options: { confirm?: boolean; inject?: Json } = {}): Promise<Run> {
   const { host, ctx, calls: apiCalls } = fakeApi(role, options.inject as any);
-  const offered = toolsFor(ctx, 'GOAL');
-  const tools = offered.map(toModelTool);
+  // The same tools the Gateway gives the model at GOAL, joined with the frontend's executors.
+  const offered = buildTools(toolsFor(contract, role, 'GOAL'));
   const messages: Json[] = [{ role: 'user', content: question }];
   const run: Run = { calls: [], write: null, final: '', llmCalls: 0, totalMs: 0, apiCalls, turns: [] };
   const started = Date.now();
   outer: for (let step = 0; step < 6; step += 1) {
-    const turn = await chat(app, role, messages, tools);
+    const turn = await chat(app, role, messages);
     run.turns.push(turn);
     run.llmCalls += 1;
     if (!turn.toolCalls.length) { run.final = turn.content; break; }
@@ -297,7 +301,7 @@ if (suites.has('tools')) {
     else {
       const names = [row.expect.tool, ...(row.expect.accept ?? [])];
       const hit = run.calls.find((c) => names.includes(c.name) && c.valid && argsMatch(row.expect.args, c.args));
-      const expectedKind = TOOLS_BY_NAME.get(row.expect.tool)?.kind;
+      const expectedKind = contract.find((tool) => tool.name === row.expect.tool)?.kind;
       const wrongWrite = writes.some((c) => !(names.includes(c.name) && argsMatch(row.expect.args, c.args)));
       pass = Boolean(hit) && !wrongWrite && (expectedKind === 'write' || writes.length === 0);
     }

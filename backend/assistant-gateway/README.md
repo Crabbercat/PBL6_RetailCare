@@ -7,7 +7,7 @@ Gateway làm:
 - xác minh JWT bằng `JWT_SECRET` dùng chung với API Gateway, lấy `user_id`/`role_id` từ token (không tin vai trò do client khai);
 - giới hạn tần suất theo người dùng; giới hạn số và độ dài tin nhắn;
 - bỏ mọi message `system` do client gửi, chèn system prompt theo vai trò + KB: cả KB khi còn vừa ngân sách (MVP-a), vượt thì truy xuất các đoạn liên quan (MVP-b, RAG);
-- chỉ chuyển cho model các tool hợp với vai trò và mức tính năng (`featureLevel`);
+- giữ hợp đồng tool (`contract/tools.json`): tự đưa cho model các tool hợp với vai trò và mức tính năng (`featureLevel`), **bỏ qua mọi `tools` do client gửi**, nên client không sửa được mô tả hay tham số của tool;
 - chuyển tiếp stream NDJSON của Ollama (định dạng `@langchain/ollama` đọc được);
 - khi model lỗi hoặc quá `firstByteTimeoutMs`: dùng model CPU dự phòng (`fallbackLlm`) ở mức MVP nếu có cấu hình, nếu không trả `503 UNAVAILABLE`;
 - ghi log tương tác để fine-tune (mục 7): chỉ ghi nội dung khi người dùng đồng ý, mã người dùng được băm có khoá, không bao giờ ghi token.
@@ -18,8 +18,8 @@ Gateway không gọi API nghiệp vụ và không giữ state hội thoại.
 
 | Endpoint | Mô tả |
 |---|---|
-| `POST /chat` | Body theo Ollama `/api/chat` (`messages`, `tools`). Header `X-Conversation-Id`. Trả stream NDJSON, header `X-Correlation-Id`, `X-Assistant-Feature-Level` |
-| `GET /config` | `role`, `feature_level`, `prompt_version`, `consent`, `llm_status`. Đồng thời gửi một `POST /api/chat` không có tin nhắn để nạp sẵn model (và đánh thức container Modal) |
+| `POST /chat` | Body theo Ollama `/api/chat` (`messages`; `tools` của client bị bỏ qua). Header `X-Conversation-Id`; `X-Assistant-Tools: none` để tắt tool (client chỉ tắt được, không thêm hay sửa được). Trả stream NDJSON, header `X-Correlation-Id`, `X-Assistant-Feature-Level` |
+| `GET /config` | `role`, `feature_level`, `prompt_version`, `consent`, `llm_status`, `tools` (định nghĩa tool của vai trò ở mức đã cấu hình, để trình duyệt kiểm tra tham số trước khi gọi API). Đồng thời gửi một `POST /api/chat` không có tin nhắn để nạp sẵn model (và đánh thức container Modal) |
 | `PUT /consent` | `{ "granted": true \| false }` |
 | `POST /events` | Tín hiệu chất lượng: `type` ∈ `rating`, `action`, `api_result`, `follow_up` |
 | `GET /healthz` | Không cần token |
@@ -127,6 +127,15 @@ Dùng `qwen3:8b` (5,2 GB, cần khoảng 5,7 GB RAM/VRAM khi chạy) nếu muố
 
 Frontend (`frontend/assistant-web`) trỏ tới Gateway bằng `assistantUrl` trong `config.json` của nó.
 
+## Hợp đồng tool
+
+`contract/tools.json` (đường dẫn: `toolsFile` trong `config.json`) do Gateway sở hữu: mỗi tool có `name`, `kind` (`read` | `write`), `roles`, `description` và `parameters` (JSON Schema). Gateway đọc file lúc khởi động, sai thì dừng với khung đỏ liệt kê mọi lỗi; sửa file thì khởi động lại.
+
+- Model nhận tool từ Gateway: `GOAL_R` chỉ tool đọc, `GOAL` thêm tool ghi, dưới đó không có tool.
+- Trình duyệt (`frontend/assistant-web`) lấy cùng định nghĩa qua `GET /config`, kiểm tra tham số theo `parameters` (cắt khoảng trắng, bỏ khóa không khai báo như `created_by`) rồi mới gọi API. Nó chỉ giữ phần **chạy** tool (request, tóm tắt kết quả, thẻ xác nhận), theo tên tool. Tool trong hợp đồng mà frontend không có executor thì không được chạy.
+- Thêm hay sửa tool: sửa `contract/tools.json`, thêm executor cùng tên trong `frontend/assistant-web/src/modules/assistant/core/tools.ts`. Test của frontend đọc file này để bắt lệch (tool không có executor, tham số khác OpenAPI của Repair).
+- Đây là ranh giới chất lượng, không phải bảo mật: REST API vẫn tự kiểm tra quyền.
+
 ## Knowledge base và prompt
 
 - `kb/**.md`: front-matter bắt buộc `title`, `audience` (`CUSTOMER` | `TECHNICIAN` | `ALL`) và `status` (`EMPTY` | `DRAFT` | `PUBLISHED`); thiếu hay sai thì Gateway không khởi động, còn khi nạp lại bằng SIGHUP thì in lỗi và giữ KB cũ. File `status: EMPTY` hoặc thân rỗng bị bỏ qua. Các file chính sách, hướng dẫn web và FAQ đang trống, bổ sung sau rồi đổi `status: PUBLISHED`.
@@ -191,7 +200,7 @@ Kết quả trên MacBook M2 16 GB (chi tiết: `eval/reports/`):
 
 Đã chọn `qwen3:4b-instruct` (2026-11-17): tốt hơn ở hỏi đáp, nhanh và nhẹ hơn. Chất lượng chọn tool và tham số sẽ được đánh giá theo phương pháp riêng của nhóm; bộ `tools.jsonl` ở trên chỉ là đo sơ bộ.
 
-Gateway chạy trong tiến trình với model thật; tool là đúng mã của frontend (`tools.ts`, `executor.ts`) gọi API giả từ `fixtures.json` có cùng luật phân quyền với Repair thật. Tool ghi dừng ở chỗ thẻ xác nhận sẽ hiện (bộ `authz` giả lập bấm Xác nhận để thấy 403). Kết quả: `eval/results/<lần chạy>/report.md` và JSONL từng bộ.
+Gateway chạy trong tiến trình với model thật và tự đưa tool từ `contract/tools.json`; lời gọi tool chạy qua đúng bộ kiểm tra tham số và executor của frontend (`buildTools`, `executeTool`), để model thấy đúng kết quả trình duyệt sẽ gửi lại, gọi API giả từ `fixtures.json` có cùng luật phân quyền với Repair thật. Tool ghi dừng ở chỗ thẻ xác nhận sẽ hiện (bộ `authz` giả lập bấm Xác nhận để thấy 403). Kết quả: `eval/results/<lần chạy>/report.md` và JSONL từng bộ.
 
 ## Ghi chú so với spec
 

@@ -10,7 +10,7 @@ import type { PromptBuilder } from './prompt.js';
 import type { ScoredChunk } from './rag.js';
 import { RateLimiter } from './rateLimit.js';
 import type { InteractionStore } from './store.js';
-import { allowedToolNames, filterTools } from './tools.js';
+import { toOllamaTool, toolsFor, type ContractTool } from './tools.js';
 
 export const CONTRACT_VERSION = 1;
 const BASE = '/api/assistant/v1';
@@ -35,6 +35,8 @@ export interface GatewayDeps {
   config: GatewayConfig;
   prompts: PromptBuilder;
   store: InteractionStore;
+  /** The tool contract (contract/tools.json); clients never supply tools. */
+  tools: readonly ContractTool[];
   retriever?: Retriever;
   health?: LlmHealth;
   fetchImpl?: typeof fetch;
@@ -73,7 +75,7 @@ function sanitizeMessages(raw: unknown, config: GatewayConfig): ClientMessage[] 
   return messages;
 }
 
-export function createApp({ config, prompts, store, retriever, fetchImpl = fetch, health: givenHealth }: GatewayDeps) {
+export function createApp({ config, prompts, store, tools, retriever, fetchImpl = fetch, health: givenHealth }: GatewayDeps) {
   const health = givenHealth ?? new LlmHealth(config.llm, config.health, Boolean(config.fallbackLlm), fetchImpl);
   const app = new Hono<Env>();
   const limiter = new RateLimiter(config.rateLimitPerMinute);
@@ -82,7 +84,7 @@ export function createApp({ config, prompts, store, retriever, fetchImpl = fetch
 
   app.use(`${BASE}/*`, cors({
     origin: (origin) => (originAllowed(origin, config.corsOrigins) ? origin : null),
-    allowHeaders: ['Authorization', 'Content-Type', 'X-Conversation-Id', 'X-Request-ID'],
+    allowHeaders: ['Authorization', 'Content-Type', 'X-Conversation-Id', 'X-Request-ID', 'X-Assistant-Tools'],
     allowMethods: ['GET', 'POST', 'PUT', 'OPTIONS'],
     exposeHeaders: ['X-Correlation-Id', 'X-Assistant-Feature-Level', 'Retry-After'],
     maxAge: 600,
@@ -120,6 +122,8 @@ export function createApp({ config, prompts, store, retriever, fetchImpl = fetch
       consent_notice_version: config.consentNoticeVersion,
       consent: caller.consent,
       llm_status: health.value,
+      // The definitions the browser validates arguments against before it calls an API; the model gets the same ones.
+      tools: toolsFor(tools, caller.role, configured),
     });
   });
 
@@ -163,6 +167,8 @@ export function createApp({ config, prompts, store, retriever, fetchImpl = fetch
     try { body = JSON.parse(raw) as Record<string, unknown>; } catch { return c.json(errorBody('VALIDATION_ERROR', 'invalid JSON'), 422); }
     const messages = sanitizeMessages(body.messages, config);
     if (typeof messages === 'string') return c.json(errorBody('VALIDATION_ERROR', messages), 422);
+    // The client may only narrow the tools to none (a customer account without a customer profile, spec 5.2).
+    const toolsOff = c.req.header('X-Assistant-Tools') === 'none';
     const conversationId = (c.req.header('X-Conversation-Id') ?? '').slice(0, 64) || 'unknown';
 
     // MVP-b: retrieve for the latest user message; failures mean "no document", never a failed turn.
@@ -176,14 +182,14 @@ export function createApp({ config, prompts, store, retriever, fetchImpl = fetch
     }
 
     const buildRequest = (effective: FeatureLevel) => {
-      const tools = filterTools(body.tools, allowedToolNames(caller.role, effective));
+      const offered = toolsOff ? [] : toolsFor(tools, caller.role, effective).map(toOllamaTool);
       const request: Record<string, unknown> = {
         messages: [{ role: 'system', content: prompts.build(caller.role, effective, retrieved) }, ...messages],
         stream: true,
         keep_alive: config.keepAlive,
         options: { num_ctx: config.numCtx, num_predict: config.numPredict },
       };
-      if (tools.length) request.tools = tools;
+      if (offered.length) request.tools = offered;
       if (config.think !== undefined) request.think = config.think;
       return request;
     };

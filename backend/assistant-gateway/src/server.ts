@@ -10,6 +10,7 @@ import { embed } from './llm.js';
 import { PromptBuilder } from './prompt.js';
 import { EmbeddingCache, KbRetriever } from './rag.js';
 import { InteractionStore } from './store.js';
+import { loadToolContract } from './tools.js';
 
 const TITLE = 'ASSISTANT GATEWAY KHÔNG KHỞI ĐỘNG ĐƯỢC';
 const HINT = 'Sửa config.json / .env / ~/.config/retail-care/assistant-gateway/config.json / kb rồi chạy lại.';
@@ -28,7 +29,7 @@ function boot() {
   } catch (error) {
     throw new ConfigError([`thiếu file prompt trong ${config.promptsDir}/${config.promptVersion}: ${(error as Error).message}`]);
   }
-  return { config, kb, prompts };
+  return { config, kb, prompts, tools: loadToolContract(config.toolsFile) };
 }
 
 let booted: ReturnType<typeof boot>;
@@ -37,7 +38,7 @@ try {
 } catch (error) {
   exitWithConfigError(TITLE, error, HINT);
 }
-const { config, kb, prompts } = booted;
+const { config, kb, prompts, tools } = booted;
 const retriever = new KbRetriever(kb.docs, (inputs) => embed(config.embed, inputs), config.rag, Date.now,
   new EmbeddingCache(join(config.dataDir, 'embedding-cache.json'), config.embed.model));
 const ragRoles = () => (['TECHNICIAN', 'CUSTOMER'] as const).filter((role) => prompts.usesRag(role));
@@ -70,7 +71,7 @@ setInterval(purge, 24 * 60 * 60 * 1000).unref();
 const health = new LlmHealth(config.llm, config.health, Boolean(config.fallbackLlm));
 health.start();
 
-serve({ fetch: createApp({ config, prompts, store, retriever, health }).fetch, port: config.port }, (info) => {
-  console.log(`[gateway] listening on :${info.port}; kb ${kb.docs.length} docs (${kb.version}); levels`, config.featureLevel,
+serve({ fetch: createApp({ config, prompts, store, tools, retriever, health }).fetch, port: config.port }, (info) => {
+  console.log(`[gateway] listening on :${info.port}; kb ${kb.docs.length} docs (${kb.version}); ${tools.length} tools; levels`, config.featureLevel,
     '; retrieval for', ragRoles());
 });

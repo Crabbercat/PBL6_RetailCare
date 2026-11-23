@@ -24,6 +24,7 @@ beforeEach(() => { gateway = stubGatewayFetch('GOAL'); });
 afterEach(() => gateway.restore());
 
 function setup(steps: ScriptStep[], options: { handler?: ApiHandler; role?: 'TECHNICIAN' | 'CUSTOMER'; customerId?: number | null; storage?: ReturnType<typeof memoryStorage> } = {}) {
+  gateway.role = options.role ?? 'TECHNICIAN';
   const api = fakeHost(options.handler ?? repairApi, options.role, options.customerId === undefined ? 42 : options.customerId);
   const model = scriptedModel(steps);
   const controller = createAssistantController(api.host, { createModel: model.factory, storage: options.storage ?? null });
@@ -209,16 +210,25 @@ describe('limits and errors', () => {
     expect(controller.getSnapshot().messages.at(-1)).toMatchObject({ kind: 'assistant', text: 'Đã ổn.' });
   });
 
-  it('offers no tools to a customer account without a customer profile', async () => {
-    let offered = -1;
+  it('turns the tools off for a customer account without a customer profile', async () => {
+    gateway.role = 'CUSTOMER';
     const api = fakeHost(repairApi, 'CUSTOMER', null);
-    const model = scriptedModel([{ text: 'Tài khoản chưa gắn khách hàng.' }]);
+    const model = scriptedModel([
+      { toolCalls: [{ name: 'get_repair_record', args: { repair_id: 9001 } }] },
+      { text: 'Tài khoản chưa gắn khách hàng.' },
+    ]);
+    let chatFetch: typeof fetch | null = null;
     const controller = createAssistantController(api.host, {
-      createModel: (input) => { offered = input.tools.length; return model.factory(input); },
+      createModel: (input) => { chatFetch = input.fetch; return model.factory(input); },
       storage: null,
     });
     await controller.send('Máy tôi sao rồi?');
-    expect(offered).toBe(0);
+    expect(api.calls).toHaveLength(0);
+    expect(String(model.seen[1].at(-1)!.content)).toContain('không tồn tại');
+    // Every model request tells the Gateway to send no tools.
+    await chatFetch!('http://assistant/api/assistant/v1/api/chat', { method: 'POST', body: '{}' });
+    expect(gateway.requests.at(-1)).toMatchObject({ url: 'http://assistant/api/assistant/v1/chat' });
+    expect(gateway.requests.at(-1)!.headers['x-assistant-tools']).toBe('none');
   });
 });
 

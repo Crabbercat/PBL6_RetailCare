@@ -38,6 +38,8 @@ export interface GatewayConfig {
   promptVersion: string;
   promptsDir: string;
   kbDir: string;
+  /** The tool contract (contract/tools.json): what the model may call, owned by the Gateway. */
+  toolsFile: string;
   dataDir: string;
   featureLevel: Record<UserRole, FeatureLevel>;
   rateLimitPerMinute: number;
@@ -79,7 +81,7 @@ const SCHEMA: Schema = {
   rag: { promptBudgetTokens: 'int', chunkTokens: 'int', overlapTokens: 'int', topK: 'int', minScore: 'num', retryMs: 'int' },
   health: { intervalMs: 'int', timeoutMs: 'int', activeWindowMs: 'int', retryAfterMs: 'int' },
   firstByteTimeoutMs: 'int', warmUpTimeoutMs: 'int', numCtx: 'int', numPredict: 'int', keepAlive: 'str', think: 'json',
-  promptVersion: 'str', promptsDir: 'str', kbDir: 'str', dataDir: 'str',
+  promptVersion: 'str', promptsDir: 'str', kbDir: 'str', toolsFile: 'str', dataDir: 'str',
   featureLevel: { TECHNICIAN: 'str', CUSTOMER: 'str' },
   rateLimitPerMinute: 'int', corsOrigins: 'list', consentNoticeVersion: 'str', retentionDays: 'int',
   maxMessages: 'int', maxMessageChars: 'int', maxBodyBytes: 'int',
@@ -176,7 +178,7 @@ class Reader {
 
 const KEYS = [
   'port', 'llm', 'fallbackLlm', 'embed', 'rag', 'health', 'firstByteTimeoutMs', 'warmUpTimeoutMs', 'numCtx', 'numPredict',
-  'keepAlive', 'think', 'promptVersion', 'promptsDir', 'kbDir', 'dataDir', 'featureLevel', 'rateLimitPerMinute',
+  'keepAlive', 'think', 'promptVersion', 'promptsDir', 'kbDir', 'toolsFile', 'dataDir', 'featureLevel', 'rateLimitPerMinute',
   'corsOrigins', 'consentNoticeVersion', 'retentionDays', 'maxMessages', 'maxMessageChars', 'maxBodyBytes',
 ] as const;
 
@@ -291,6 +293,7 @@ export function loadConfig(env: Env = process.env, file: unknown = readConfigFil
     promptVersion: r.str(json, 'promptVersion'),
     promptsDir: r.str(json, 'promptsDir'),
     kbDir: r.str(json, 'kbDir'),
+    toolsFile: r.str(json, 'toolsFile'),
     dataDir: r.str(json, 'dataDir'),
     featureLevel: { TECHNICIAN: r.level(levels, 'TECHNICIAN'), CUSTOMER: r.level(levels, 'CUSTOMER') },
     rateLimitPerMinute: r.int(json, 'rateLimitPerMinute'),

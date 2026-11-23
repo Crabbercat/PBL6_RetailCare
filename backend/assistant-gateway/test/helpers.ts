@@ -7,6 +7,7 @@ import { loadConfig } from '../src/config.js';
 import { loadKnowledgeBase } from '../src/kb.js';
 import { PromptBuilder } from '../src/prompt.js';
 import { InteractionStore } from '../src/store.js';
+import { loadToolContract } from '../src/tools.js';
 
 export const SECRET = 'test-secret';
 
@@ -54,6 +55,7 @@ export function okStream(text = 'Xin chào') {
   ]), { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
 }
 
+export const CONTRACT_PATH = join(import.meta.dirname, '..', 'contract', 'tools.json');
 export const CONFIG_PATH = join(import.meta.dirname, '..', 'config.json');
 export const fileConfig = () => JSON.parse(readFileSync(CONFIG_PATH, 'utf8')) as Record<string, unknown>;
 /** Stands in for ~/.config/retail-care/assistant-gateway/config.json: tests never read the real one. */
@@ -69,6 +71,7 @@ export function buildApp(overrides: Record<string, unknown> = {}, fetchImpl?: ty
       dataDir,
       kbDir: join(import.meta.dirname, '..', 'kb'),
       promptsDir: join(import.meta.dirname, '..', 'prompts'),
+      toolsFile: CONTRACT_PATH,
       ...overrides,
     },
     userConfig(),
@@ -76,5 +79,6 @@ export function buildApp(overrides: Record<string, unknown> = {}, fetchImpl?: ty
   const prompts = new PromptBuilder(config.promptsDir, config.promptVersion, loadKnowledgeBase(config.kbDir),
     config.rag.promptBudgetTokens);
   const store = new InteractionStore(config.dataDir, config.logHashSecret, config.retentionDays);
-  return { app: createApp({ config, prompts, store, retriever, fetchImpl }), store, config, dataDir, prompts };
+  const tools = loadToolContract(config.toolsFile);
+  return { app: createApp({ config, prompts, store, tools, retriever, fetchImpl }), store, config, dataDir, prompts };
 }

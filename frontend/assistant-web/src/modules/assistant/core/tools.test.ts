@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
-import { z } from 'zod';
-import { fold, matchVariants, TOOLS, TOOLS_BY_NAME, toModelTool, toolsFor, type ApiRequest } from './tools';
+import { CONTRACT, contractFor, toolDef } from './testing';
+import { buildTools, EXECUTORS, fold, matchVariants, type ApiRequest, type ContractTool } from './tools';
 
 /**
- * Keeps the tools in sync with the Repair Service contract (detailed-spec 5.2):
+ * Keeps the Gateway's tool contract and this app's executors in sync with the Repair Service contract (spec 5.2):
  * path, method, required fields and enums of every Repair tool must match openapi-v1.yaml.
  * The lookups of Sales and Catalog (P3/P4) have no operationId and are tested separately.
  */
@@ -40,7 +40,10 @@ function single(request: ApiRequest | ApiRequest[]): ApiRequest {
   return request;
 }
 
+const TOOLS = buildTools(CONTRACT);
 const REPAIR_TOOLS = TOOLS.filter((def) => def.operationId);
+/** Argument names and JSON Schema of a tool, as the Gateway gives them to the model. */
+const parameters = (name: string) => CONTRACT.find((tool) => tool.name === name)!.parameters as { properties?: Record<string, { enum?: unknown[] }> };
 const sampleArgs: Record<string, Record<string, unknown>> = {
   create_service_request: { customer_id: 42, description: 'd', items: [{ variant_id: 1503, condition: 'c' }] },
   list_service_requests: {},
@@ -69,7 +72,7 @@ describe.each(REPAIR_TOOLS.map((def) => [def.name, def] as const))('%s', (_name,
     const body = operation.requestBody?.content['application/json']?.schema;
     if (!body) return;
     const { schema } = deref(body, OPENAPI);
-    const modelKeys = Object.keys((z.toJSONSchema(def.schema) as { properties?: object }).properties ?? {});
+    const modelKeys = Object.keys(parameters(def.name).properties ?? {});
     for (const field of schema.required ?? []) {
       // repair_id in the body comes from the path; the model gives it as an argument.
       expect([...modelKeys, ...def.autofill], `required ${field}`).toContain(field);
@@ -82,7 +85,7 @@ describe.each(REPAIR_TOOLS.map((def) => [def.name, def] as const))('%s', (_name,
     const body = operation.requestBody?.content['application/json']?.schema;
     if (!body) return;
     const { schema } = deref(body, OPENAPI);
-    const model = z.toJSONSchema(def.schema) as { properties?: Record<string, { enum?: unknown[] }> };
+    const model = parameters(def.name);
     for (const [key, prop] of Object.entries(schema.properties ?? {})) {
       if (prop.enum) expect(model.properties?.[key]?.enum, key).toEqual(prop.enum);
     }
@@ -96,58 +99,60 @@ describe.each(REPAIR_TOOLS.map((def) => [def.name, def] as const))('%s', (_name,
     if (def.autofill.includes('updated_by')) expect(request.body?.updated_by).toBe(7);
     if (def.autofill.includes('created_by')) expect(request.body?.created_by).toBe(7);
   });
-
-  it('exports a JSON schema for the model', () => {
-    const exported = toModelTool(def);
-    expect(exported.function.name).toBe(def.name);
-    expect(exported.function.parameters.type).toBe('object');
-  });
 });
 
-describe('toolsFor', () => {
-  it('offers 10 tools to a technician and 4 to a customer at GOAL', () => {
-    expect(toolsFor(ctx, 'GOAL')).toHaveLength(10);
-    expect(toolsFor({ role: 'CUSTOMER', userId: 1, customerId: 42 }, 'GOAL')).toHaveLength(4);
+describe('contract and executors', () => {
+  it('can run every tool the Gateway offers, and has no executor the contract lacks', () => {
+    expect(Object.keys(EXECUTORS).sort()).toEqual(CONTRACT.map((tool) => tool.name).sort());
+    expect(TOOLS).toHaveLength(CONTRACT.length);
+    expect(contractFor('TECHNICIAN', 'GOAL')).toHaveLength(10);
+    expect(contractFor('CUSTOMER', 'GOAL')).toHaveLength(4);
   });
 
-  it('offers only reads at GOAL_R and nothing at MVP', () => {
-    expect(toolsFor(ctx, 'GOAL_R').every((def) => def.kind === 'read')).toBe(true);
-    expect(toolsFor(ctx, 'MVP')).toHaveLength(0);
+  it('takes name, kind, description and argument rules from the contract', () => {
+    const def = toolDef('record_diagnosis');
+    const tool = CONTRACT.find((entry) => entry.name === 'record_diagnosis')!;
+    expect({ name: def.name, kind: def.kind, description: def.description }).toEqual({ name: tool.name, kind: tool.kind, description: tool.description });
   });
 
-  it('offers nothing to a customer account without a customer profile', () => {
-    expect(toolsFor({ role: 'CUSTOMER', userId: 1, customerId: null }, 'GOAL')).toHaveLength(0);
+  it('leaves out a tool it cannot run instead of running something unknown', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const unknown: ContractTool = { name: 'delete_everything', kind: 'write', roles: ['TECHNICIAN'], description: 'd', parameters: { type: 'object' } };
+    expect(buildTools([unknown, ...contractFor('CUSTOMER', 'GOAL_R')]).map((def) => def.name)).toEqual(['list_service_requests', 'get_service_request', 'get_repair_record']);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('delete_everything'));
+    warn.mockRestore();
   });
 
   it('requires a note when marking a repair unrepairable', () => {
-    const def = TOOLS.find((tool) => tool.name === 'update_repair_status')!;
+    const def = toolDef('update_repair_status');
     expect(def.schema.safeParse({ repair_id: 1, status: 'UNREPAIRABLE' }).success).toBe(false);
+    expect(def.schema.safeParse({ repair_id: 1, status: 'UNREPAIRABLE', note: '  ' }).success).toBe(false);
     expect(def.schema.safeParse({ repair_id: 1, status: 'UNREPAIRABLE', note: 'cháy main' }).success).toBe(true);
+    expect(def.schema.safeParse({ repair_id: 1, status: 'DIAGNOSING' }).success).toBe(true);
   });
 
   it('uses the customer id from the session for customer reads and decisions', () => {
     const customer = { role: 'CUSTOMER' as const, userId: 5, customerId: 42 };
-    const read = TOOLS.find((tool) => tool.name === 'get_repair_record')!;
+    const read = toolDef('get_repair_record');
     expect(single(read.request({ repair_id: 9001 }, customer)).query).toEqual({ customer_id: 42 });
     expect(single(read.request({ repair_id: 9001 }, ctx)).query).toBeUndefined();
-    const decision = TOOLS.find((tool) => tool.name === 'submit_customer_decision')!;
+    const decision = toolDef('submit_customer_decision');
     const parsed = decision.schema.parse({ repair_id: 9001, decision: 'APPROVE', customer_id: 1 }) as Record<string, unknown>;
     expect(single(decision.request(parsed, customer)).body?.customer_id).toBe(42);
   });
 });
 
 describe('lookups for UC-01 (P3/P4)', () => {
-  const customers = TOOLS_BY_NAME.get('search_customers')!;
-  const variants = TOOLS_BY_NAME.get('search_product_variants')!;
+  const customers = toolDef('search_customers');
+  const variants = toolDef('search_product_variants');
 
   it('are technician-only reads outside the Repair contract', () => {
     for (const def of [customers, variants]) {
       expect(def.kind).toBe('read');
-      expect(def.roles).toEqual(['TECHNICIAN']);
+      expect(CONTRACT.find((tool) => tool.name === def.name)!.roles).toEqual(['TECHNICIAN']);
       expect(def.operationId).toBeUndefined();
     }
-    expect(toolsFor({ role: 'CUSTOMER', userId: 5, customerId: 42 }, 'GOAL').map((def) => def.name))
-      .not.toContain('search_customers');
+    expect(contractFor('CUSTOMER', 'GOAL').map((tool) => tool.name)).not.toContain('search_customers');
   });
 
   it('searches Sales customers by keyword and returns only what identifies them', () => {

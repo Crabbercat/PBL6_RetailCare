@@ -24,6 +24,7 @@
   "promptVersion": "v1",
   "promptsDir": "prompts",
   "kbDir": "kb",
+  "toolsFile": "contract/tools.json",
   "dataDir": "data",
   "featureLevel": {
     "TECHNICIAN": "GOAL",

@@ -9,8 +9,8 @@ import { docsFor, loadKnowledgeBase } from '../src/kb.js';
 import { PromptBuilder } from '../src/prompt.js';
 import { RateLimiter } from '../src/rateLimit.js';
 import { InteractionStore } from '../src/store.js';
-import { allowedToolNames, filterTools } from '../src/tools.js';
-import { accessToken, fileConfig, SECRET, signToken, userConfig } from './helpers.js';
+import { loadToolContract, toOllamaTool, toolsFor } from '../src/tools.js';
+import { accessToken, CONTRACT_PATH, fileConfig, SECRET, signToken, userConfig } from './helpers.js';
 
 const KB_DIR = join(import.meta.dirname, '..', 'kb');
 const PROMPTS_DIR = join(import.meta.dirname, '..', 'prompts');
@@ -74,22 +74,59 @@ describe('PromptBuilder', () => {
   });
 });
 
-describe('tools filter', () => {
-  const tool = (name: string) => ({ type: 'function', function: { name, description: 'd', parameters: {} } });
+describe('tool contract', () => {
+  const contract = loadToolContract(CONTRACT_PATH);
+  const names = (role: 'TECHNICIAN' | 'CUSTOMER', level: 'OFF' | 'MVP' | 'GOAL_R' | 'GOAL') =>
+    toolsFor(contract, role, level).map((tool) => tool.name);
 
   it('offers no tools at MVP, reads at GOAL_R, all role tools at GOAL', () => {
-    expect(allowedToolNames('TECHNICIAN', 'MVP').size).toBe(0);
-    expect([...allowedToolNames('CUSTOMER', 'GOAL_R')]).not.toContain('submit_customer_decision');
-    expect(allowedToolNames('TECHNICIAN', 'GOAL_R')).toEqual(new Set(['list_service_requests', 'get_service_request',
+    expect(names('TECHNICIAN', 'MVP')).toEqual([]);
+    expect(names('TECHNICIAN', 'OFF')).toEqual([]);
+    expect(names('CUSTOMER', 'GOAL_R')).not.toContain('submit_customer_decision');
+    expect(new Set(names('TECHNICIAN', 'GOAL_R'))).toEqual(new Set(['list_service_requests', 'get_service_request',
       'get_repair_record', 'get_repair_history', 'search_customers', 'search_product_variants']));
-    expect([...allowedToolNames('CUSTOMER', 'GOAL')]).not.toContain('search_customers');
-    expect(allowedToolNames('TECHNICIAN', 'GOAL').size).toBe(10);
-    expect(allowedToolNames('CUSTOMER', 'GOAL').size).toBe(4);
+    expect(names('CUSTOMER', 'GOAL')).not.toContain('search_customers');
+    expect(names('TECHNICIAN', 'GOAL')).toHaveLength(10);
+    expect(names('CUSTOMER', 'GOAL')).toHaveLength(4);
   });
 
-  it('drops tools of other roles and malformed entries', () => {
-    const tools = [tool('get_repair_record'), tool('record_diagnosis'), { type: 'function' }, 'x'];
-    expect(filterTools(tools, allowedToolNames('CUSTOMER', 'GOAL')).map((t) => t.function.name)).toEqual(['get_repair_record']);
+  it('describes every tool with an object JSON Schema and no identity fields', () => {
+    for (const tool of contract) {
+      const properties = Object.keys((tool.parameters as { properties?: object }).properties ?? {});
+      expect(tool.parameters.type, tool.name).toBe('object');
+      for (const identity of ['created_by', 'updated_by']) expect(properties, tool.name).not.toContain(identity);
+    }
+    // A customer's own customer_id comes from the session; only the technician's create request names a customer.
+    const customerTools = contract.filter((tool) => tool.roles.includes('CUSTOMER'));
+    for (const tool of customerTools) expect(Object.keys((tool.parameters as { properties?: object }).properties ?? {}), tool.name).not.toContain('customer_id');
+  });
+
+  it('turns a tool into the Ollama format', () => {
+    const [first] = contract;
+    expect(toOllamaTool(first)).toEqual({ type: 'function', function: { name: first.name, description: first.description, parameters: first.parameters } });
+  });
+
+  it('reports every problem of a broken contract at once', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'contract-')), 'tools.json');
+    writeFileSync(file, JSON.stringify({ tools: [
+      { name: 'get_x', kind: 'read', roles: ['CUSTOMER'], description: 'd', parameters: { type: 'object' } },
+      { name: 'get_x', kind: 'delete', roles: ['ADMIN'], description: '', parameters: { type: 'string' }, extra: 1 },
+    ] }));
+    try {
+      loadToolContract(file);
+      throw new Error('expected a ConfigError');
+    } catch (error) {
+      expect((error as ConfigError).problems.map((problem) => problem.replace(`${file}: `, ''))).toEqual([
+        'tools[1] (get_x): khóa lạ "extra"',
+        'tools[1] (get_x): trùng tên',
+        'tools[1] (get_x): "kind" phải là read hoặc write',
+        'tools[1] (get_x): "roles" phải là mảng khác rỗng gồm TECHNICIAN, CUSTOMER',
+        'tools[1] (get_x): "description" phải là chuỗi không rỗng',
+        'tools[1] (get_x): "parameters" phải là JSON Schema có "type": "object"',
+      ]);
+    }
+    writeFileSync(file, '[]');
+    expect(() => loadToolContract(file)).toThrow('phải là { "tools": [...] }');
   });
 });
 

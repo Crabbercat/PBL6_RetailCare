@@ -1,8 +1,31 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
-import type { AssistantHost, UserRole } from '../contract';
+import type { AssistantHost, FeatureLevel, UserRole } from '../contract';
 import type { ChatModelLike, ModelFactory } from './controller';
+import { buildTools, type ContractTool, type ToolDef } from './tools';
 
 /** Test doubles shared by the core tests. Not exported from the module. */
+
+/**
+ * The tool contract the Gateway publishes (it serves the same file through GET /config). Reading it here makes these
+ * consumer tests fail when the Gateway offers a tool this app cannot run, or changes arguments under an executor.
+ */
+export const CONTRACT_FILE = resolve(import.meta.dirname, '../../../../../../backend/assistant-gateway/contract/tools.json');
+export const CONTRACT = (JSON.parse(readFileSync(CONTRACT_FILE, 'utf8')) as { tools: ContractTool[] }).tools;
+
+/** What GET /config returns for a role and level: the same selection as the Gateway's toolsFor. */
+export function contractFor(role: UserRole, level: FeatureLevel): ContractTool[] {
+  if (level !== 'GOAL_R' && level !== 'GOAL') return [];
+  return CONTRACT.filter((tool) => tool.roles.includes(role) && (level === 'GOAL' || tool.kind === 'read'));
+}
+
+/** A runnable tool (contract + executor) by name. */
+export function toolDef(name: string): ToolDef {
+  const def = buildTools(CONTRACT).find((tool) => tool.name === name);
+  if (!def) throw new Error(`no tool ${name}`);
+  return def;
+}
 
 export interface ApiCall {
   url: string;
@@ -70,18 +93,23 @@ export function scriptedModel(steps: ScriptStep[]) {
   return { factory, seen, calls: () => index };
 }
 
-/** Replaces global fetch for Gateway calls (config, consent, events). */
-export function stubGatewayFetch(featureLevel = 'GOAL', consent: boolean | null = null) {
-  const requests: { url: string; method: string; body?: unknown }[] = [];
+/** Replaces global fetch for Gateway calls (config, consent, events). Set `role` to the role of the test's user. */
+export function stubGatewayFetch(featureLevel: FeatureLevel = 'GOAL', consent: boolean | null = null) {
+  const requests: { url: string; method: string; headers: Record<string, string>; body?: unknown }[] = [];
   const original = globalThis.fetch;
+  const stub = { role: 'TECHNICIAN' as UserRole, requests, restore: () => { globalThis.fetch = original; } };
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
-    requests.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    if (url.endsWith('/config')) return json({ role: 'TECHNICIAN', feature_level: featureLevel, prompt_version: 'v1', consent_notice_version: '1', consent });
+    requests.push({ url, method: init?.method ?? 'GET', headers: Object.fromEntries(new Headers(init?.headers).entries()),
+      body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (url.endsWith('/config')) {
+      return json({ role: stub.role, feature_level: featureLevel, prompt_version: 'v1', consent_notice_version: '1', consent,
+        tools: contractFor(stub.role, featureLevel) });
+    }
     if (url.endsWith('/consent')) return new Response(null, { status: 204 });
     return new Response(null, { status: 202 });
   }) as typeof fetch;
-  return { requests, restore: () => { globalThis.fetch = original; } };
+  return stub;
 }
 
 export async function waitFor(check: () => boolean, timeoutMs = 2000) {

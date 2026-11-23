@@ -1,4 +1,5 @@
 import type { AssistantError, AssistantHost, FeatureLevel, UserRole } from '../contract';
+import type { ContractTool } from './tools';
 
 export const LLM_FIRST_BYTE_TIMEOUT_MS = 60_000;
 const BASE = '/api/assistant/v1';
@@ -9,6 +10,8 @@ export interface GatewayConfigResult {
   prompt_version: string;
   consent_notice_version: string;
   consent: boolean | null;
+  /** The Gateway's tool contract for this user and level: what the model may call and with which arguments. */
+  tools: ContractTool[];
 }
 
 export class GatewayError extends Error {
@@ -60,6 +63,8 @@ export function postEvent(host: AssistantHost, event: Record<string, unknown>): 
 
 export interface ChatFetchHooks {
   conversationId(): string;
+  /** True when this user must get no tools (a customer account without a customer profile, spec 5.2). */
+  toolsOff(): boolean;
   onResponse(info: { correlationId: string | null; featureLevel: FeatureLevel | null }): void;
 }
 
@@ -74,6 +79,8 @@ export function createChatFetch(host: AssistantHost, hooks: ChatFetchHooks): typ
     const headers = new Headers(init.headers);
     for (const [key, value] of Object.entries(await authHeaders(host))) headers.set(key, value);
     headers.set('X-Conversation-Id', hooks.conversationId());
+    // The Gateway picks the tools; a client can only turn them off.
+    if (hooks.toolsOff()) headers.set('X-Assistant-Tools', 'none');
     const timeout = AbortSignal.timeout(LLM_FIRST_BYTE_TIMEOUT_MS);
     const response = await fetch(target, {
       ...init,

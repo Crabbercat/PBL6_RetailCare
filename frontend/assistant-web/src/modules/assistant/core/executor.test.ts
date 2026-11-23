@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AuthExpiredError, executeTool } from './executor';
-import { fakeHost, json } from './testing';
-import { TOOLS_BY_NAME } from './tools';
+import { fakeHost, json, toolDef } from './testing';
 
 const ctx = { role: 'TECHNICIAN' as const, userId: 7, customerId: null };
 const record = { repair_id: 9001, item_id: 1, technician_id: 7, status: 'DIAGNOSING', diagnosis: null, type: null, cost: null, repair_result: null, completed_at: null };
-const diagnosis = TOOLS_BY_NAME.get('record_diagnosis')!;
-const getRecord = TOOLS_BY_NAME.get('get_repair_record')!;
+const diagnosis = toolDef('record_diagnosis');
+const getRecord = toolDef('get_repair_record');
 const args = { repair_id: 9001, diagnosis: 'Hỏng IC nguồn', type: 'REPAIR', cost: 1500000 };
 
 describe('executeTool', () => {
@@ -81,7 +80,7 @@ describe('executeTool', () => {
   });
 
   it('runs a lookup of another service through the API Gateway and combines its requests', async () => {
-    const lookup = TOOLS_BY_NAME.get('search_product_variants')!;
+    const lookup = toolDef('search_product_variants');
     const { host, calls } = fakeHost((call) => (call.url.endsWith('/products')
       ? json([{ product_id: 1, name: 'iPhone 15', brand: 'Apple', status: 'ACTIVE' }])
       : json([{ variant_id: 11, product_id: 1, sku: 'IP15-128', name: '128GB', status: 'ACTIVE' }])));
@@ -92,7 +91,7 @@ describe('executeTool', () => {
   });
 
   it('stops a multi-request lookup at the first error', async () => {
-    const lookup = TOOLS_BY_NAME.get('search_product_variants')!;
+    const lookup = toolDef('search_product_variants');
     const { host, calls } = fakeHost(() => json({ code: 'NOT_FOUND' }, 404));
     const outcome = await executeTool(host, lookup, { keyword: 'iphone' }, ctx);
     expect(calls).toHaveLength(1);

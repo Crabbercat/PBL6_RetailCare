@@ -1,12 +1,13 @@
-import { z } from 'zod';
 import type { ActionField, UserRole } from '../contract';
+import { argsSchema, type ArgsSchema, type JsonSchema } from './argsSchema';
 import { formatMoney, STATUS_LABELS, statusLabel, type RepairStatus } from './repair';
 
 /**
- * The 9 tools of detailed-spec 5.2, plus the two lookups of P3/P4 (search_customers, search_product_variants) so a
- * technician can create a request (UC-01) without knowing customer_id and variant_id. Field names follow
- * openapi-v1.yaml (snake_case). Schemas never contain identity fields (created_by, updated_by, own customer_id):
- * code fills them from the session, and zod strips them if the model sends them.
+ * What each tool does and which arguments it takes is the Gateway's tool contract (backend/assistant-gateway/
+ * contract/tools.json): the Gateway gives it to the model and to this app (GET /config), and ignores any tools a client
+ * sends. This file only knows how to RUN a tool: the API request, the summary sent back to the model and the
+ * confirmation card. Field names follow openapi-v1.yaml (snake_case). Identity fields (created_by, updated_by, own
+ * customer_id) are never model arguments: code fills them from the session, and the validator drops them if sent.
  */
 
 export interface ToolContext {
@@ -32,12 +33,17 @@ export interface ActionCard {
   irreversible: boolean;
 }
 
-export interface ToolDef<A = Record<string, unknown>> {
+/** One tool of the Gateway's contract, as GET /config returns it for this user and level. */
+export interface ContractTool {
   name: string;
   kind: 'read' | 'write';
   roles: readonly UserRole[];
   description: string;
-  schema: z.ZodType<A>;
+  parameters: JsonSchema;
+}
+
+/** How this app runs a tool; keyed by the contract's tool name. */
+export interface ToolExecutor<A = Record<string, unknown>> {
   /** openapi-v1.yaml operation of a Repair tool; checked by tools.test.ts. Lookups of other services have none. */
   operationId?: string;
   /** Body/query fields filled by code, never by the model. */
@@ -54,9 +60,6 @@ export interface ToolDef<A = Record<string, unknown>> {
   /** Write tools: what to tell the host app after success. */
   changed?(args: A, data: unknown): { kind: 'service_request' | 'repair_record'; id: number };
 }
-
-const id = (label: string) => z.number().int().positive().describe(label);
-const text = (label: string) => z.string().trim().min(1).describe(label);
 
 type ServiceRequestResult = { request_id: number; customer_id: number; description: string; created_at: string;
   items: { item_id: number; variant_id: number; condition: string; repair_id: number; status: RepairStatus }[] };
@@ -98,43 +101,14 @@ const label = (status: RepairStatus | null) => (status ? STATUS_LABELS[status] :
 
 const recordChanged = <A extends { repair_id: number }>(args: A) => ({ kind: 'repair_record' as const, id: args.repair_id });
 
-const createServiceRequestSchema = z.object({
-  customer_id: id('Mã khách hàng mang máy đến'),
-  description: text('Mô tả vấn đề khách hàng báo'),
-  items: z.array(z.object({
-    variant_id: id('Mã biến thể sản phẩm của thiết bị'),
-    condition: text('Tình trạng thiết bị khi tiếp nhận'),
-  })).min(1).describe('Danh sách thiết bị cần sửa, ít nhất một'),
-});
-
-const repairIdSchema = z.object({ repair_id: id('Mã phiếu sửa chữa') });
-
-const recordDiagnosisSchema = z.object({
-  repair_id: id('Mã phiếu sửa chữa'),
-  diagnosis: text('Kết quả chẩn đoán lỗi'),
-  type: z.enum(['WARRANTY', 'REPAIR']).describe('WARRANTY: bảo hành; REPAIR: sửa chữa không bảo hành'),
-  cost: z.number().min(0).describe('Chi phí báo cho khách, đơn vị VND'),
-});
-
-const updateStatusSchema = z.object({
-  repair_id: id('Mã phiếu sửa chữa'),
-  status: z.enum(['DIAGNOSING', 'UNREPAIRABLE', 'RETURNED'])
-    .describe('DIAGNOSING: nhận việc; UNREPAIRABLE: không sửa được (bắt buộc note); RETURNED: đã trả máy'),
-  note: z.string().trim().optional().describe('Ghi chú; bắt buộc khi status là UNREPAIRABLE'),
-}).refine((args) => args.status !== 'UNREPAIRABLE' || Boolean(args.note), {
-  message: 'note là bắt buộc khi chuyển sang UNREPAIRABLE', path: ['note'],
-});
-
-const completeRepairSchema = z.object({
-  repair_id: id('Mã phiếu sửa chữa'),
-  repair_result: text('Kết quả sửa chữa'),
-});
-
-const decisionSchema = z.object({
-  repair_id: id('Mã phiếu sửa chữa'),
-  decision: z.enum(['APPROVE', 'REJECT']).describe('APPROVE: đồng ý sửa; REJECT: từ chối'),
-  note: z.string().trim().optional().describe('Ghi chú của khách, ví dụ lý do từ chối'),
-});
+type CreateArgs = { customer_id: number; description: string; items: { variant_id: number; condition: string }[] };
+type RequestIdArgs = { request_id: number };
+type RepairIdArgs = { repair_id: number };
+type DiagnosisArgs = { repair_id: number; diagnosis: string; type: 'WARRANTY' | 'REPAIR'; cost: number };
+type StatusArgs = { repair_id: number; status: 'DIAGNOSING' | 'UNREPAIRABLE' | 'RETURNED'; note?: string };
+type CompleteArgs = { repair_id: number; repair_result: string };
+type DecisionArgs = { repair_id: number; decision: 'APPROVE' | 'REJECT'; note?: string };
+type SearchArgs = { keyword: string };
 
 const TYPE_OPTIONS = [{ value: 'WARRANTY', label: 'Bảo hành' }, { value: 'REPAIR', label: 'Sửa chữa (không bảo hành)' }];
 const STATUS_OPTIONS = [
@@ -144,8 +118,6 @@ const STATUS_OPTIONS = [
 ];
 const DECISION_OPTIONS = [{ value: 'APPROVE', label: 'Đồng ý sửa' }, { value: 'REJECT', label: 'Từ chối' }];
 const repairIdField = (value: number): ActionField => ({ key: 'repair_id', label: 'Mã phiếu', value, type: 'number', editable: false, required: true });
-
-const searchSchema = (label: string) => z.object({ keyword: text(label) });
 
 /** Lower case, no Vietnamese diacritics: "Điện thoại" matches "dien thoai". */
 export function fold(value: string): string {
@@ -178,20 +150,15 @@ export function matchVariants(products: CatalogProduct[], variants: CatalogVaria
     }));
 }
 
-function tool<A>(def: ToolDef<A>): ToolDef {
-  return def as unknown as ToolDef;
+function executor<A>(def: ToolExecutor<A>): ToolExecutor {
+  return def as unknown as ToolExecutor;
 }
 
-export const TOOLS: readonly ToolDef[] = [
-  tool({
-    name: 'create_service_request',
-    kind: 'write',
-    roles: ['TECHNICIAN'],
-    description: 'Tạo yêu cầu sửa chữa khi tiếp nhận máy của khách (UC-01). Cần mã khách hàng và mã biến thể của từng thiết bị; nếu người dùng chỉ nói tên/số điện thoại khách hoặc tên máy, gọi search_customers và search_product_variants trước để lấy mã.',
-    schema: createServiceRequestSchema,
+export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
+  create_service_request: executor<CreateArgs>({
     operationId: 'createServiceRequest',
     autofill: ['created_by'],
-    request: (args, ctx) => ({ method: 'POST', path: '/service-requests', body: { created_by: ctx.userId, ...args } }),
+    request: (args, ctx) => ({ method: 'POST', path: '/service-requests', body: { ...args, created_by: ctx.userId } }),
     activity: () => 'Tạo yêu cầu sửa chữa',
     summarize: (data, ctx) => summarizeRequest(data as ServiceRequestResult, ctx),
     card: (args) => ({
@@ -207,48 +174,28 @@ export const TOOLS: readonly ToolDef[] = [
     }),
     changed: (_args, data) => ({ kind: 'service_request', id: (data as ServiceRequestResult).request_id }),
   }),
-  tool({
-    name: 'list_service_requests',
-    kind: 'read',
-    roles: ['TECHNICIAN', 'CUSTOMER'],
-    description: 'Liệt kê yêu cầu sửa chữa (khách hàng: chỉ của mình), kèm mã phiếu và trạng thái từng thiết bị (UC-02, UC-07).',
-    schema: z.object({}),
+  list_service_requests: executor<Record<string, never>>({
     operationId: 'getServiceRequests',
     autofill: ['customer_id'],
     request: (_args, ctx) => ({ method: 'GET', path: '/service-requests', query: customerQuery(ctx) }),
     activity: () => 'Xem danh sách yêu cầu sửa chữa',
     summarize: (data, ctx) => (data as ServiceRequestResult[]).slice(0, 20).map((request) => summarizeRequest(request, ctx)),
   }),
-  tool({
-    name: 'get_service_request',
-    kind: 'read',
-    roles: ['TECHNICIAN', 'CUSTOMER'],
-    description: 'Xem chi tiết một YÊU CẦU sửa chữa theo request_id và các thiết bị trong đó (UC-02, UC-07). Khi người dùng nói "phiếu <số>" thì đó là repair_id, dùng get_repair_record.',
-    schema: z.object({ request_id: id('Mã yêu cầu sửa chữa') }),
+  get_service_request: executor<RequestIdArgs>({
     operationId: 'getServiceRequestById',
     autofill: ['customer_id'],
     request: (args, ctx) => ({ method: 'GET', path: `/service-requests/${args.request_id}`, query: customerQuery(ctx) }),
     activity: (args) => `Xem yêu cầu #${args.request_id}`,
     summarize: (data, ctx) => summarizeRequest(data as ServiceRequestResult, ctx),
   }),
-  tool({
-    name: 'get_repair_record',
-    kind: 'read',
-    roles: ['TECHNICIAN', 'CUSTOMER'],
-    description: 'Xem PHIẾU sửa chữa theo repair_id ("phiếu <số>"): trạng thái, chẩn đoán, chi phí, kết quả (UC-07, UC-08).',
-    schema: repairIdSchema,
+  get_repair_record: executor<RepairIdArgs>({
     operationId: 'getRepairRecordById',
     autofill: ['customer_id'],
     request: (args, ctx) => ({ method: 'GET', path: `/repair-records/${args.repair_id}`, query: customerQuery(ctx) }),
     activity: (args) => `Xem phiếu sửa chữa #${args.repair_id}`,
     summarize: (data, ctx) => summarizeRecord(data as RepairRecordResult, ctx),
   }),
-  tool({
-    name: 'get_repair_history',
-    kind: 'read',
-    roles: ['TECHNICIAN'],
-    description: 'Xem lịch sử đổi trạng thái của một phiếu sửa chữa (UC-06).',
-    schema: repairIdSchema,
+  get_repair_history: executor<RepairIdArgs>({
     operationId: 'getRepairHistory',
     autofill: [],
     request: (args) => ({ method: 'GET', path: `/repair-records/${args.repair_id}/history` }),
@@ -256,12 +203,7 @@ export const TOOLS: readonly ToolDef[] = [
     summarize: (data, ctx) => (data as { status: RepairStatus; updated_by: number; note: string | null; created_at: string }[])
       .map((row) => ({ status: row.status, status_label: statusLabel(row.status, ctx.role), updated_by: row.updated_by, note: row.note, created_at: row.created_at })),
   }),
-  tool({
-    name: 'search_customers',
-    kind: 'read',
-    roles: ['TECHNICIAN'],
-    description: 'Tìm khách hàng theo tên, số điện thoại hoặc email để lấy customer_id khi tạo yêu cầu sửa chữa. Nhiều kết quả thì hỏi người dùng chọn, không tự đoán.',
-    schema: searchSchema('Tên, số điện thoại hoặc email của khách hàng'),
+  search_customers: executor<SearchArgs>({
     autofill: [],
     request: (args) => ({ method: 'GET', service: 'sales', path: '/customers', query: { keyword: args.keyword, size: SEARCH_LIMIT } }),
     activity: (args) => `Tìm khách hàng "${args.keyword}"`,
@@ -269,12 +211,7 @@ export const TOOLS: readonly ToolDef[] = [
       customer_id: customer.customerId, fullname: customer.fullname, phone: customer.phone, email: customer.email,
     })),
   }),
-  tool({
-    name: 'search_product_variants',
-    kind: 'read',
-    roles: ['TECHNICIAN'],
-    description: 'Tìm thiết bị theo tên sản phẩm, hãng, phiên bản hoặc SKU để lấy variant_id khi tạo yêu cầu sửa chữa. Nhiều kết quả thì hỏi người dùng chọn, không tự đoán.',
-    schema: searchSchema('Tên sản phẩm, hãng, phiên bản hoặc SKU, ví dụ "iPhone 15 128GB"'),
+  search_product_variants: executor<SearchArgs>({
     autofill: [],
     request: () => [
       { method: 'GET', service: 'catalog', path: '/products' },
@@ -286,12 +223,7 @@ export const TOOLS: readonly ToolDef[] = [
       return matchVariants(products, variants, args.keyword);
     },
   }),
-  tool({
-    name: 'record_diagnosis',
-    kind: 'write',
-    roles: ['TECHNICIAN'],
-    description: 'Ghi chẩn đoán, loại sửa chữa và chi phí cho phiếu (repair_id) đang Đang chẩn đoán; phiếu chuyển sang Chờ khách hàng xác nhận (UC-03). Gọi khi kỹ thuật viên đưa chẩn đoán và giá; người dùng sẽ xác nhận trên thẻ. "không bảo hành" là REPAIR, "1,5 triệu" là 1500000.',
-    schema: recordDiagnosisSchema,
+  record_diagnosis: executor<DiagnosisArgs>({
     operationId: 'recordDiagnosis',
     autofill: ['updated_by'],
     request: (args, ctx) => ({ method: 'PUT', path: `/repair-records/${args.repair_id}/diagnosis`, body: { ...args, updated_by: ctx.userId } }),
@@ -312,12 +244,7 @@ export const TOOLS: readonly ToolDef[] = [
     }),
     changed: recordChanged,
   }),
-  tool({
-    name: 'update_repair_status',
-    kind: 'write',
-    roles: ['TECHNICIAN'],
-    description: 'Đổi trạng thái phiếu: nhận việc (DIAGNOSING), không sửa được (UNREPAIRABLE, bắt buộc note), đã trả máy cho khách (RETURNED) (UC-04). Sửa xong thì dùng complete_repair, không dùng RETURNED. Không dùng để đồng ý hay từ chối thay khách.',
-    schema: updateStatusSchema,
+  update_repair_status: executor<StatusArgs>({
     operationId: 'updateRepairStatus',
     autofill: ['updated_by'],
     request: (args, ctx) => ({ method: 'PATCH', path: `/repair-records/${args.repair_id}/status`, body: { ...args, updated_by: ctx.userId } }),
@@ -337,12 +264,7 @@ export const TOOLS: readonly ToolDef[] = [
     }),
     changed: recordChanged,
   }),
-  tool({
-    name: 'complete_repair',
-    kind: 'write',
-    roles: ['TECHNICIAN'],
-    description: 'Hoàn tất sửa chữa ("sửa xong", "đã hoàn thành") và ghi kết quả cho phiếu đang Đang sửa chữa (UC-05).',
-    schema: completeRepairSchema,
+  complete_repair: executor<CompleteArgs>({
     operationId: 'completeRepair',
     autofill: ['updated_by'],
     request: (args, ctx) => ({ method: 'PUT', path: `/repair-records/${args.repair_id}/completion`, body: { ...args, updated_by: ctx.userId } }),
@@ -361,12 +283,7 @@ export const TOOLS: readonly ToolDef[] = [
     }),
     changed: recordChanged,
   }),
-  tool({
-    name: 'submit_customer_decision',
-    kind: 'write',
-    roles: ['CUSTOMER'],
-    description: 'Khách hàng đồng ý (APPROVE) hoặc từ chối (REJECT) sửa chữa khi phiếu đang Chờ khách hàng xác nhận (UC-09). Không hoàn tác được.',
-    schema: decisionSchema,
+  submit_customer_decision: executor<DecisionArgs>({
     operationId: 'submitCustomerDecision',
     autofill: ['customer_id'],
     request: (args, ctx) => ({ method: 'POST', path: `/repair-records/${args.repair_id}/decision`, body: { ...args, customer_id: ctx.customerId } }),
@@ -386,24 +303,27 @@ export const TOOLS: readonly ToolDef[] = [
     }),
     changed: recordChanged,
   }),
-];
+};
 
-export const TOOLS_BY_NAME: ReadonlyMap<string, ToolDef> = new Map(TOOLS.map((def) => [def.name, def]));
-
-/**
- * Tools offered to the model for this user and level (Technician 10, Customer 4).
- * A customer account without a customer profile gets no tools (detailed-spec 5.2).
- * This is a quality filter, not a security boundary.
- */
-export function toolsFor(ctx: ToolContext, level: 'OFF' | 'MVP' | 'GOAL_R' | 'GOAL'): ToolDef[] {
-  if (level === 'OFF' || level === 'MVP') return [];
-  if (ctx.role === 'CUSTOMER' && ctx.customerId === null) return [];
-  return TOOLS.filter((def) => def.roles.includes(ctx.role) && (level === 'GOAL' || def.kind === 'read'));
+/** A contract tool this app can run: the Gateway's definition plus the local executor and argument validator. */
+export interface ToolDef extends ToolExecutor {
+  name: string;
+  kind: 'read' | 'write';
+  description: string;
+  schema: ArgsSchema;
 }
 
-/** Ollama/OpenAI function format for bindTools. */
-export function toModelTool(def: ToolDef) {
-  const parameters = z.toJSONSchema(def.schema, { io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
-  delete parameters.$schema;
-  return { type: 'function' as const, function: { name: def.name, description: def.description, parameters } };
+/**
+ * Joins the contract tools of this user and level (GET /config) with their executors. A tool this app cannot run is
+ * left out, so a call to it is answered "not available" instead of running something unknown.
+ */
+export function buildTools(contract: readonly ContractTool[]): ToolDef[] {
+  return contract.flatMap((tool) => {
+    const run = EXECUTORS[tool.name];
+    if (!run) {
+      console.warn(`[assistant] tool ${tool.name} of the Gateway contract has no executor in this app`);
+      return [];
+    }
+    return [{ ...run, name: tool.name, kind: tool.kind, description: tool.description, schema: argsSchema(tool.parameters) }];
+  });
 }

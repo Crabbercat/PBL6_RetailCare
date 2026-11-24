@@ -1,0 +1,235 @@
+package gateway
+
+import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// dataRoot holds config.json, kb/, prompts/ and contract/ of the Gateway.
+var dataRoot = filepath.Join("..", "..")
+
+const testSecret = "test-secret"
+
+func signToken(claims map[string]any, secret, alg string) string {
+	enc := func(value any) string { return base64.RawURLEncoding.EncodeToString(Marshal(value)) }
+	head, body := enc(map[string]any{"alg": alg, "typ": "JWT"}), enc(claims)
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(head + "." + body))
+	return head + "." + body + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func accessTokenExp(userID, roleID int, expIn int64) string {
+	return signToken(map[string]any{"sub": strconv.Itoa(userID), "role_id": roleID, "type": "access",
+		"exp": time.Now().Unix() + expIn}, testSecret, "HS256")
+}
+
+func accessToken(userID, roleID int) string { return accessTokenExp(userID, roleID, 600) }
+
+func ndjson(lines ...any) string {
+	var out strings.Builder
+	for _, line := range lines {
+		out.WriteString(MarshalLine(line))
+	}
+	return out.String()
+}
+
+func okLines(text string) string {
+	return ndjson(
+		map[string]any{"message": map[string]any{"role": "assistant", "content": text}, "done": false},
+		map[string]any{"message": map[string]any{"role": "assistant", "content": ""}, "done": true, "prompt_eval_count": 10, "eval_count": 3},
+	)
+}
+
+type llmCall struct {
+	Path   string
+	Header http.Header
+	Body   map[string]any
+}
+
+// fakeLLM is an HTTP server standing in for Modal/Ollama; it records every request.
+type fakeLLM struct {
+	*httptest.Server
+	mu    sync.Mutex
+	calls []llmCall
+}
+
+func newFakeLLM(t *testing.T, respond func(call llmCall, w http.ResponseWriter, r *http.Request)) *fakeLLM {
+	t.Helper()
+	f := &fakeLLM{}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		call := llmCall{Path: r.URL.Path, Header: r.Header.Clone(), Body: map[string]any{}}
+		_ = json.Unmarshal(raw, &call.Body)
+		f.mu.Lock()
+		f.calls = append(f.calls, call)
+		f.mu.Unlock()
+		respond(call, w, r)
+	}))
+	t.Cleanup(f.Close)
+	return f
+}
+
+func (f *fakeLLM) Calls() []llmCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]llmCall(nil), f.calls...)
+}
+
+func okStream(text string) func(llmCall, http.ResponseWriter, *http.Request) {
+	return func(_ llmCall, w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, okLines(text)) }
+}
+
+func fileConfig(t *testing.T) map[string]any {
+	t.Helper()
+	text, err := os.ReadFile(filepath.Join(dataRoot, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config map[string]any
+	if err := json.Unmarshal(text, &config); err != nil {
+		t.Fatal(err)
+	}
+	return config
+}
+
+// userConfig stands in for ~/.config/retail-care/assistant-gateway/config.json: tests never read the real one.
+func userConfig() map[string]any {
+	return map[string]any{"llm": map[string]any{"baseUrl": "http://localhost:11434", "apiKey": nil}}
+}
+
+type testApp struct {
+	handler http.Handler
+	store   *InteractionStore
+	config  *Config
+	dataDir string
+	prompts *PromptBuilder
+}
+
+// buildApp builds the Gateway from the repo config.json with top-level overrides, a temp data dir and test secrets;
+// the main model is llm.
+func buildApp(t *testing.T, overrides map[string]any, llm *fakeLLM, retriever Retriever) *testApp {
+	t.Helper()
+	dataDir := t.TempDir()
+	file := fileConfig(t)
+	file["dataDir"] = dataDir
+	file["kbDir"] = filepath.Join(dataRoot, "kb")
+	file["promptsDir"] = filepath.Join(dataRoot, "prompts")
+	file["toolsFile"] = filepath.Join(dataRoot, "contract", "tools.json")
+	// Through JSON, so overrides look like a parsed config.json (numbers as float64).
+	var parsed map[string]any
+	if err := json.Unmarshal(Marshal(overrides), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	maps.Copy(file, parsed)
+	llmURL := "http://127.0.0.1:1"
+	if llm != nil {
+		llmURL = llm.URL
+	}
+	env := map[string]string{"JWT_SECRET": testSecret, "LOG_HASH_SECRET": "hash-secret", "LLM_BASE_URL": llmURL, "LLM_API_KEY": "llm-key"}
+	config, err := LoadConfig(env, file, userConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	kb, err := LoadKnowledgeBase(config.KBDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompts := NewPromptBuilder(config.PromptsDir, config.PromptVersion, kb, config.Rag.PromptBudgetTokens)
+	store, err := NewInteractionStore(config.DataDir, config.LogHashSecret, config.RetentionDays, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools, err := LoadToolContract(config.ToolsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := func() int64 { return time.Now().UnixMilli() }
+	client := &http.Client{}
+	health := NewLlmHealth(config.LLM, config.Health, config.FallbackLLM != nil, client, now)
+	handler := NewHandler(Deps{Config: config, Prompts: prompts, Store: store, Tools: tools, Retriever: retriever, Health: health, Client: client, Now: now})
+	return &testApp{handler: handler, store: store, config: config, dataDir: dataDir, prompts: prompts}
+}
+
+func (a *testApp) do(method, path, token string, body any, headers map[string]string) *httptest.ResponseRecorder {
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(Marshal(body))
+	}
+	request := httptest.NewRequest(method, path, reader)
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
+	recorder := httptest.NewRecorder()
+	a.handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func (a *testApp) chat(token string, body any, headers map[string]string) *httptest.ResponseRecorder {
+	merged := map[string]string{"X-Conversation-Id": "conv-1"}
+	maps.Copy(merged, headers)
+	return a.do(http.MethodPost, base+"/chat", token, body, merged)
+}
+
+func userMessage(content string) map[string]any {
+	return map[string]any{"role": "user", "content": content}
+}
+
+func decodeJSON(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("not JSON: %q", recorder.Body.String())
+	}
+	return body
+}
+
+// waitFor polls until check passes; for work the Gateway does in the background.
+func waitFor(t *testing.T, check func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !check() {
+		if time.Now().After(deadline) {
+			t.Fatal("waitFor timed out")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func readLog(t *testing.T, dir, prefix string) []map[string]any {
+	t.Helper()
+	entries, _ := os.ReadDir(dir)
+	var records []map[string]any
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), prefix) {
+			continue
+		}
+		text, _ := os.ReadFile(filepath.Join(dir, entry.Name()))
+		for _, line := range strings.Split(strings.TrimSpace(string(text)), "\n") {
+			var record map[string]any
+			if json.Unmarshal([]byte(line), &record) == nil {
+				records = append(records, record)
+			}
+		}
+	}
+	return records
+}

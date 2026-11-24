@@ -19,7 +19,7 @@ services:
       - ./kb:/app/kb:ro
       - ./prompts:/app/prompts:ro
       - ./config.json:/app/config.json:ro
-      - ~/.config/retail-care/assistant-gateway:/home/node/.config/retail-care/assistant-gateway:ro
+      - ~/.config/retail-care/assistant-gateway:/home/gateway/.config/retail-care/assistant-gateway:ro
       - assistant_data:/app/data
     extra_hosts:
       - "host.docker.internal:host-gateway"   # reach Ollama on the host (needed on Linux)

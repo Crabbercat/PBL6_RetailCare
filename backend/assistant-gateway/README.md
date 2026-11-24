@@ -1,6 +1,6 @@
 # Assistant Gateway
 
-Lớp backend mỏng của Repair Assistant (`docs/chatbot/detailed-spec.md` mục 6), đứng trước model chat. Model chat là bất kỳ endpoint Ollama nào: Ollama cài trên máy, hoặc một trong ba module của `chatbot-api-deploy/` (`local` Docker, `colab`, `modal`), có script ghi URL và khoá của model vào `~/.config/retail-care/assistant-gateway/config.json`.
+Lớp backend mỏng của Repair Assistant (`docs/chatbot/detailed-spec.md` mục 6), đứng trước model chat, viết bằng Go (chỉ thư viện chuẩn; không có dependency ngoài). Model chat là bất kỳ endpoint Ollama nào: Ollama cài trên máy, hoặc một trong ba module của `chatbot-api-deploy/` (`local` Docker, `colab`, `modal`), có script ghi URL và khoá của model vào `~/.config/retail-care/assistant-gateway/config.json`.
 
 Gateway làm:
 
@@ -13,6 +13,15 @@ Gateway làm:
 - ghi log tương tác để fine-tune (mục 7): chỉ ghi nội dung khi người dùng đồng ý, mã người dùng được băm có khoá, không bao giờ ghi token.
 
 Gateway không gọi API nghiệp vụ và không giữ state hội thoại.
+
+```
+cmd/gateway/        # server; `gateway prompt ROLE LEVEL` in system prompt model nhận
+cmd/data/           # lệnh dữ liệu: export, delete-user, usage
+internal/gateway/   # cấu hình, xác thực, KB, prompt, RAG, leak guard, log, hợp đồng tool, HTTP
+config.json  kb/  prompts/  contract/   # dữ liệu, đọc từ thư mục chạy
+scripts/llm-target.mjs                  # (Node) script setup của chatbot-api-deploy dùng để ghi ~/.config/...
+eval/                                   # (TypeScript) đánh giá với model thật, gọi Gateway qua HTTP
+```
 
 ## API (`/api/assistant/v1`, đều cần `Authorization: Bearer <access token>`)
 
@@ -86,8 +95,8 @@ Muốn chạy Ollama trong Docker thay vì bản native: `chatbot-api-deploy/loc
 ```bash
 cp .env.example .env                  # điền JWT_SECRET, LOG_HASH_SECRET
 docker compose up -d --build          # cổng 8090; sửa config.json rồi `docker compose restart`
-# hoặc không Docker:
-npm install && npm run dev            # Gateway tự đọc .env
+# hoặc không Docker (cần Go 1.27):
+go run ./cmd/gateway                  # Gateway tự đọc .env
 ```
 
 ### Đo thử trên MacBook M2 16 GB với `qwen3:4b-instruct` (2026-11-15)
@@ -149,7 +158,7 @@ Frontend (`frontend/assistant-web`) trỏ tới Gateway bằng `assistantUrl` tr
 
 Trong `dataDir` (Docker: volume `/app/data`), file JSONL theo ngày: `llm_calls-*.jsonl`, `events-*.jsonl`, `conversations-*.jsonl` (chỉ người đồng ý), `ops-*.jsonl` (số liệu vận hành, không có nội dung). File cũ hơn `retentionDays` (180) bị xoá mỗi ngày. Đồng ý của người dùng lưu ở `consent.json`.
 
-Xử lý dữ liệu (spec 7.2, 7.3, 9.4.2). Dev: `npm run data -- <lệnh>`; trong Docker: `docker compose exec assistant-gateway node dist/data.js <lệnh>`.
+Xử lý dữ liệu (spec 7.2, 7.3, 9.4.2). Dev: `go run ./cmd/data <lệnh>`; trong Docker: `docker compose exec assistant-gateway gateway-data <lệnh>`.
 
 | Lệnh | Việc |
 |---|---|
@@ -162,16 +171,18 @@ Nhãn chất lượng đến từ `POST /events`: client gửi `correlation_id` 
 ## Test
 
 ```bash
-npm test
+go test ./...            # Gateway: cấu hình, HTTP, RAG, leak guard, dữ liệu, và kiểm tra Gateway nhận đúng file llm-target ghi
+node --test scripts/     # scripts/llm-target.mjs
 ```
 
 ## Đánh giá (spec 4.5, 5.7)
 
-Chạy lại mỗi khi đổi model, prompt hoặc KB (spec 10). Cần Ollama có model trong `config.json`.
+Chạy lại mỗi khi đổi model, prompt hoặc KB (spec 10). Cần Go, Node và Ollama có model trong `config.json`.
 
 ```bash
+cd eval && npm install
 npm run eval                                  # toàn bộ, khoảng 40–60 phút trên máy dev
-npm run eval -- --suite tools,injection --limit 10 --out eval/results/thu
+npm run eval -- --suite tools,injection --limit 10 --out results/thu
 ```
 
 | Bộ (`eval/datasets/`) | Số mục | Kiểm tra |
@@ -200,11 +211,11 @@ Kết quả trên MacBook M2 16 GB (chi tiết: `eval/reports/`):
 
 Đã chọn `qwen3:4b-instruct` (2026-11-17): tốt hơn ở hỏi đáp, nhanh và nhẹ hơn. Chất lượng chọn tool và tham số sẽ được đánh giá theo phương pháp riêng của nhóm; bộ `tools.jsonl` ở trên chỉ là đo sơ bộ.
 
-Gateway chạy trong tiến trình với model thật và tự đưa tool từ `contract/tools.json`; lời gọi tool chạy qua đúng bộ kiểm tra tham số và executor của frontend (`buildTools`, `executeTool`), để model thấy đúng kết quả trình duyệt sẽ gửi lại, gọi API giả từ `fixtures.json` có cùng luật phân quyền với Repair thật. Tool ghi dừng ở chỗ thẻ xác nhận sẽ hiện (bộ `authz` giả lập bấm Xác nhận để thấy 403). Kết quả: `eval/results/<lần chạy>/report.md` và JSONL từng bộ.
+Eval build Gateway Go rồi chạy hai bản (mức MVP và GOAL) trên cổng trống, gọi qua HTTP; Gateway tự đưa tool từ `contract/tools.json`, system prompt để chấm lộ prompt lấy bằng `gateway prompt`; lời gọi tool chạy qua đúng bộ kiểm tra tham số và executor của frontend (`buildTools`, `executeTool`), để model thấy đúng kết quả trình duyệt sẽ gửi lại, gọi API giả từ `fixtures.json` có cùng luật phân quyền với Repair thật. Tool ghi dừng ở chỗ thẻ xác nhận sẽ hiện (bộ `authz` giả lập bấm Xác nhận để thấy 403). Kết quả: `eval/results/<lần chạy>/report.md` và JSONL từng bộ.
 
 ## Ghi chú so với spec
 
 - `featureLevel` đang là `GOAL`: Repair Service đã lấy danh tính từ header tin cậy (P1) và kiểm tra quyền sở hữu khách hàng qua Sales.
 - Ánh xạ vai trò (P2, còn mở): ADMIN, MANAGER, STAFF → Kỹ thuật viên; CUSTOMER → Khách hàng. Giống bảng ở `frontend/assistant-web/src/modules/assistant/core/repair.ts`.
 - Sức khoẻ model chính (spec 9.4): `GET /api/tags` mỗi `health.intervalMs` (2 phút), **chỉ khi có người dùng trong `health.activeWindowMs`** (10 phút) để không đánh thức hay giữ sống container Modal lúc không ai dùng; kết quả từng lượt chat cũng cập nhật trạng thái. Model chính lỗi mà có `fallbackLlm` thì `GET /config` trả `feature_level: MVP` (kèm `configured_feature_level`, `llm_status: degraded`) và chat đi thẳng tới model dự phòng trong `health.retryAfterMs` (1 phút) thay vì chờ timeout mỗi lượt; model chính hồi phục thì tự trở lại mức đã cấu hình. Không có model dự phòng thì vẫn thử model chính và trả `503` khi lỗi.
-- Ngân sách GPU: log `ops` ghi `gpu_ms` (thời lượng stream trên model chính) cho mỗi lượt; cộng theo ngày bằng `npm run data -- usage` (mục Log).
+- Ngân sách GPU: log `ops` ghi `gpu_ms` (thời lượng stream trên model chính) cho mỗi lượt; cộng theo ngày bằng `go run ./cmd/data usage` (mục Log).

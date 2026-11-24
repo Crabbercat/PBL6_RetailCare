@@ -1,0 +1,134 @@
+package gateway
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"sync"
+	"time"
+)
+
+// LlmStatus is unknown, ok, degraded (down, fallback serving) or unavailable (down, no fallback).
+type LlmStatus string
+
+// LlmHealth is the health of the main (GPU) model, detailed-spec 9.4: periodic GET /api/tags while the assistant is in
+// use, plus the outcome of every chat turn. While it is down and a CPU fallback exists, the effective level drops to
+// MVP and is restored once a check or a turn succeeds again.
+type LlmHealth struct {
+	mu           sync.Mutex
+	target       LlmTarget
+	options      HealthOptions
+	hasFallback  bool
+	client       *http.Client
+	now          func() int64
+	status       string // unknown | ok | unavailable
+	downUntil    int64
+	lastActivity int64
+	active       bool
+}
+
+// NewLlmHealth creates the health tracker; now returns milliseconds.
+func NewLlmHealth(target LlmTarget, options HealthOptions, hasFallback bool, client *http.Client, now func() int64) *LlmHealth {
+	return &LlmHealth{target: target, options: options, hasFallback: hasFallback, client: client, now: now, status: "unknown"}
+}
+
+// Touch records that a user opened the chat or sent a message.
+func (h *LlmHealth) Touch() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.lastActivity, h.active = h.now(), true
+}
+
+// MarkOK records a working main model.
+func (h *LlmHealth) MarkOK() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.status, h.downUntil = "ok", 0
+}
+
+// MarkDown records a failed main model.
+func (h *LlmHealth) MarkDown() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.status, h.downUntil = "unavailable", h.now()+int64(h.options.RetryAfterMs)
+}
+
+// SkipPrimary says to skip the main model for this turn: it failed recently and there is a fallback to use instead.
+func (h *LlmHealth) SkipPrimary() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.hasFallback && h.status == "unavailable" && h.now() < h.downUntil
+}
+
+// Value is the status reported to clients.
+func (h *LlmHealth) Value() LlmStatus {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.status == "unavailable" {
+		if h.hasFallback {
+			return "degraded"
+		}
+		return "unavailable"
+	}
+	return LlmStatus(h.status)
+}
+
+// EffectiveLevel is the level actually offered: MVP while the main model is down and the fallback serves.
+func (h *LlmHealth) EffectiveLevel(configured FeatureLevel) FeatureLevel {
+	if configured != LevelOff && h.Value() == "degraded" {
+		return LevelMVP
+	}
+	return configured
+}
+
+// Check asks the main model for its tags.
+func (h *LlmHealth) Check(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(h.options.TimeoutMs)*time.Millisecond)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, h.target.BaseURL+"/api/tags", nil)
+	if err != nil {
+		h.MarkDown()
+		return
+	}
+	if h.target.APIKey != "" {
+		request.Header.Set("Authorization", "Bearer "+h.target.APIKey)
+	}
+	response, err := h.client.Do(request)
+	if err != nil {
+		h.MarkDown()
+		return
+	}
+	_, _ = io.Copy(io.Discard, response.Body)
+	response.Body.Close()
+	if response.StatusCode >= 200 && response.StatusCode < 300 {
+		h.MarkOK()
+	} else {
+		h.MarkDown()
+	}
+}
+
+// Tick is one scheduled run: it checks only while the assistant is in use.
+func (h *LlmHealth) Tick(ctx context.Context) {
+	h.mu.Lock()
+	inUse := h.active && h.now()-h.lastActivity <= int64(h.options.ActiveWindowMs)
+	h.mu.Unlock()
+	if inUse {
+		h.Check(ctx)
+	}
+}
+
+// Start runs Tick every IntervalMs until the context ends.
+func (h *LlmHealth) Start(ctx context.Context) {
+	ticker := time.NewTicker(time.Duration(h.options.IntervalMs) * time.Millisecond)
+	go func() {
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				h.Tick(ctx)
+			}
+		}
+	}()
+}

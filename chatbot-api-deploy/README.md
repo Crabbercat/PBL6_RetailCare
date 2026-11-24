@@ -7,7 +7,7 @@ Nguồn model chat cho Repair Assistant. Có ba module độc lập, chọn **m�
 { "llm": { "baseUrl": "https://…", "apiKey": "…" } }     (apiKey: null khi nguồn không cần khoá)
 ```
 
-Gateway đọc file đó, dù chạy bằng `npm run dev` hay Docker (`compose.yaml` mount thư mục này). Nguồn model chạy trong container nào cũng không cần lộ biến môi trường: Gateway chỉ cần URL và khoá. Ghi xong thì khởi động lại Gateway. Các thiết lập khác của Gateway vẫn ở `backend/assistant-gateway/config.json`, bí mật `JWT_SECRET`/`LOG_HASH_SECRET` vẫn ở `backend/assistant-gateway/.env`.
+Gateway đọc file đó, dù chạy bằng `go run ./cmd/gateway` hay Docker (`compose.yaml` mount thư mục này). Nguồn model chạy trong container nào cũng không cần lộ biến môi trường: Gateway chỉ cần URL và khoá. Ghi xong thì khởi động lại Gateway. Các thiết lập khác của Gateway vẫn ở `backend/assistant-gateway/config.json`, bí mật `JWT_SECRET`/`LOG_HASH_SECRET` vẫn ở `backend/assistant-gateway/.env`.
 
 Model luôn là `llm.model` trong `config.json` của Gateway (hiện `qwen3:4b-instruct`); muốn đổi model thì sửa ở đó rồi chạy lại setup.
 

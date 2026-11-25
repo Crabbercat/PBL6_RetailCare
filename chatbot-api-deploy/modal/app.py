@@ -1,9 +1,9 @@
 """Modal app: Ollama on a GPU behind a Bearer-key HTTPS endpoint (detailed-spec 9.4.2).
 
-Deployed by setup.sh / setup.cmd (`modal deploy app.py`), which also points the Assistant Gateway at it.
-Settings: config.json next to this file (`gpu`, `scaledownWindowMinutes`; env GPU / SCALEDOWN_WINDOW_MINUTES override
-them) and LLM_MODEL from the environment (the Gateway's llm.model, set by the setup script). They are read at deploy
-time and baked into the image, so the container runs with exactly what was deployed; nothing has a default in code.
+Deployed by setup.sh / setup.cmd (`modal deploy app.py`), which prints the model, URL and key to connect a client.
+Settings: config.json next to this file (`model`, `gpu`, `scaledownWindowMinutes`; env MODEL / GPU /
+SCALEDOWN_WINDOW_MINUTES override them). They are read at deploy time and baked into the image, so the container runs
+with exactly what was deployed; nothing has a default in code.
 The API key lives in the Modal secret SECRET_NAME, which the setup script writes.
 """
 
@@ -29,9 +29,9 @@ SECRET_NAME = "repair-assistant-llm-key"  # holds LLM_API_KEY; same name in setu
 OLLAMA_PORT = 11434
 MINUTES = 60
 CONFIG_FILE = Path(__file__).with_name("config.json")
-FILE_KEYS = {"gpu": str, "scaledownWindowMinutes": int}
+FILE_KEYS = {"model": str, "gpu": str, "scaledownWindowMinutes": int}
 
-# The only Ollama endpoints the Gateway needs: even with the key, nobody can pull, create or delete models.
+# The only Ollama endpoints a chat client needs: even with the key, nobody can pull, create or delete models.
 ALLOWED_ROUTES = frozenset(
     {("GET", "/api/tags"), ("GET", "/api/version"), ("POST", "/api/chat"), ("POST", "/api/show"), ("POST", "/api/embed")}
 )
@@ -47,7 +47,7 @@ def env_name(key: str) -> str:
 
 
 def load_config(env: dict[str, str]) -> dict:
-    """Every problem at once: config.json keys (env overrides) plus LLM_MODEL."""
+    """Every problem at once: config.json keys, env overrides applied."""
     try:
         raw = json.loads(CONFIG_FILE.read_text())
     except FileNotFoundError:
@@ -69,9 +69,7 @@ def load_config(env: dict[str, str]) -> dict:
             problems.append(f'{CONFIG_FILE.name}: "{key}" phải là chuỗi không rỗng')
         elif kind is int and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
             problems.append(f'{CONFIG_FILE.name}: "{key}" phải là số nguyên > 0')
-    if not env.get("LLM_MODEL", "").strip():
-        problems.append("thiếu biến môi trường LLM_MODEL (llm.model của Gateway): chạy setup.sh / setup.cmd")
-    return {"problems": problems} if problems else {**raw, "chatModel": env["LLM_MODEL"].strip()}
+    return {"problems": problems} if problems else {**raw, "model": raw["model"].strip()}
 
 
 def config_error_box(problems: list[str]) -> str:
@@ -93,7 +91,7 @@ else:
     # Inside the container: the values deployed with the image.
     CONFIG = json.loads(os.environ["REPAIR_LLM_CONFIG"])
 
-CHAT_MODEL = CONFIG["chatModel"]
+CHAT_MODEL = CONFIG["model"]
 
 
 def _wait_for_ollama(proc: subprocess.Popen, timeout: float = 120) -> None:
@@ -140,7 +138,7 @@ def create_proxy(upstream: str, api_key: str, transport=None):
 
     if not api_key:
         raise ValueError("LLM_API_KEY must be set")
-    # No read timeout: a cold model load or a long generation can take minutes; the Gateway enforces its own deadlines.
+    # No read timeout: a cold model load or a long generation can take minutes; the client enforces its own deadlines.
     client = httpx.AsyncClient(
         base_url=upstream, transport=transport, timeout=httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)
     )

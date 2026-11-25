@@ -1,5 +1,5 @@
-# Ollama in Docker on this machine. Run setup.sh / setup.cmd: it starts this, pulls the Gateway's model and points the
-# Gateway here. Docker on macOS has no Metal access, so this runs on CPU there.
+# Ollama in Docker on this machine. Run setup.sh / setup.cmd: it starts this, pulls the model of config.json and prints
+# the URL. Docker on macOS has no Metal access, so this runs on CPU there.
 name: chatbot-local
 
 services:

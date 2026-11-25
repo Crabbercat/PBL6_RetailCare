@@ -3,7 +3,6 @@ import type { AssistantController, AssistantHost } from './contract';
 import { createAssistantController, type CreateAssistantOptions } from './core/controller';
 
 export * from './contract';
-export { createMockAssistant } from './mock/createMockAssistant';
 export { roleFromRoleId } from './core/repair';
 
 /**

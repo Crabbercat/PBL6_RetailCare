@@ -1,5 +1,6 @@
 {
   "apiGatewayUrl": "http://localhost:8100",
   "assistantUrl": "http://localhost:8090",
-  "mainWebUrl": "http://localhost:5173"
+  "mainWebUrl": "http://localhost:5173",
+  "testAccountsFile": "test-data/seed-data.json"
 }

@@ -1,0 +1,146 @@
+{
+  "stack": {
+    "apiGatewayUrl": "http://localhost:8100",
+    "composeFile": "infrastructure/docker-compose.yml",
+    "envFile": ".env",
+    "identityDb": "identity-db",
+    "salesDb": "sales-db"
+  },
+  "accounts": [
+    {
+      "key": "technician",
+      "label": "Kỹ thuật viên test",
+      "username": "test.technician",
+      "email": "test.technician@retailcare.local",
+      "password": "RetailCare123!",
+      "roleId": 3
+    },
+    {
+      "key": "technician2",
+      "label": "Kỹ thuật viên test 2",
+      "username": "test.technician2",
+      "email": "test.technician2@retailcare.local",
+      "password": "RetailCare123!",
+      "roleId": 3
+    },
+    {
+      "key": "customer",
+      "label": "Khách hàng test",
+      "username": "test.customer",
+      "email": "test.customer@retailcare.local",
+      "password": "RetailCare123!",
+      "roleId": 4
+    }
+  ],
+  "customers": [
+    {
+      "key": "own",
+      "account": "customer",
+      "fullname": "Nguyễn Văn Thử",
+      "phone": "0905000111",
+      "email": "test.customer@retailcare.local",
+      "address": "12 đường Lê Lợi, Hải Châu, Đà Nẵng"
+    },
+    {
+      "key": "other",
+      "account": null,
+      "fullname": "Trần Thị Khác",
+      "phone": "0905000222",
+      "email": "tran.thi.khac@retailcare.local",
+      "address": "45 đường Nguyễn Văn Linh, Thanh Khê, Đà Nẵng"
+    }
+  ],
+  "catalog": {
+    "category": { "name": "Thiết bị test chatbot", "description": "Dữ liệu seed để test Repair Assistant" },
+    "products": [
+      {
+        "name": "Laptop TestBook 14",
+        "brand": "TestBrand",
+        "description": "Laptop dùng để test chatbot",
+        "variants": [{ "key": "laptop", "sku": "TEST-LAPTOP-14-16G", "name": "TestBook 14 16GB/512GB" }]
+      },
+      {
+        "name": "Điện thoại TestPhone 5",
+        "brand": "TestBrand",
+        "description": "Điện thoại dùng để test chatbot",
+        "variants": [
+          { "key": "phone-128", "sku": "TEST-PHONE-5-128", "name": "TestPhone 5 128GB" },
+          { "key": "phone-256", "sku": "TEST-PHONE-5-256", "name": "TestPhone 5 256GB" }
+        ]
+      }
+    ]
+  },
+  "repairs": [
+    {
+      "key": "RECEIVED",
+      "customer": "own",
+      "variant": "laptop",
+      "description": "Laptop không lên nguồn sau khi bị đổ nước",
+      "condition": "Không lên nguồn, đèn sạc không sáng",
+      "steps": []
+    },
+    {
+      "key": "DIAGNOSING",
+      "customer": "own",
+      "variant": "phone-128",
+      "description": "Điện thoại sập nguồn khi còn 30% pin",
+      "condition": "Pin phồng nhẹ, máy nóng khi sạc",
+      "steps": [{ "as": "technician", "take": true }]
+    },
+    {
+      "key": "WAITING",
+      "customer": "own",
+      "variant": "phone-256",
+      "description": "Màn hình điện thoại bị sọc xanh",
+      "condition": "Màn hình có sọc dọc, cảm ứng vẫn nhận",
+      "steps": [
+        { "as": "technician", "take": true },
+        { "as": "technician", "diagnosis": { "diagnosis": "Hỏng cáp màn hình, cần thay cụm màn hình", "type": "REPAIR", "cost": 1500000 } }
+      ]
+    },
+    {
+      "key": "REPAIRING",
+      "customer": "own",
+      "variant": "laptop",
+      "description": "Bàn phím laptop liệt vài phím",
+      "condition": "Liệt phím A, S, D",
+      "steps": [
+        { "as": "technician", "take": true },
+        { "as": "technician", "diagnosis": { "diagnosis": "Bàn phím hỏng do nước, cần thay bàn phím", "type": "REPAIR", "cost": 800000 } },
+        { "as": "customer", "decision": "APPROVE" }
+      ]
+    },
+    {
+      "key": "COMPLETED",
+      "customer": "own",
+      "variant": "phone-128",
+      "description": "Điện thoại không nhận sạc",
+      "condition": "Cắm sạc không vào điện",
+      "steps": [
+        { "as": "technician", "take": true },
+        { "as": "technician", "diagnosis": { "diagnosis": "Chân sạc bị oxy hoá", "type": "WARRANTY", "cost": 0 } },
+        { "as": "customer", "decision": "APPROVE" },
+        { "as": "technician", "completion": "Đã thay cổng sạc, sạc bình thường" }
+      ]
+    },
+    {
+      "key": "OTHER_TECHNICIAN",
+      "customer": "own",
+      "variant": "phone-256",
+      "description": "Loa ngoài điện thoại rè",
+      "condition": "Loa rè khi mở to",
+      "steps": [{ "as": "technician2", "take": true }]
+    },
+    {
+      "key": "OTHER_CUSTOMER",
+      "customer": "other",
+      "variant": "laptop",
+      "description": "Laptop của khách khác: quạt kêu to",
+      "condition": "Quạt kêu to, máy nóng",
+      "steps": [
+        { "as": "technician", "take": true },
+        { "as": "technician", "diagnosis": { "diagnosis": "Quạt tản nhiệt bám bụi, cần vệ sinh", "type": "REPAIR", "cost": 300000 } }
+      ]
+    }
+  ]
+}

@@ -11,6 +11,7 @@ export const SESSION_EXPIRED_EVENT = 'assistant:session-expired';
 export const API_BASE = __APP_CONFIG__.apiGatewayUrl;
 export const ASSISTANT_BASE = __APP_CONFIG__.assistantUrl;
 export const MAIN_WEB_URL = __APP_CONFIG__.mainWebUrl;
+export const TEST_ACCOUNTS = __APP_CONFIG__.testAccounts;
 
 export interface Session {
   userId: number;

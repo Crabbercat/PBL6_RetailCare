@@ -1,12 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import type { AssistantController, AssistantHost, FeatureLevel, UserRole } from '../modules/assistant/contract';
 import {
   API_BASE, apiFetch, ASSISTANT_BASE, findCustomerId, getAccessToken, login, logout, MAIN_WEB_URL, readSession,
-  SESSION_EXPIRED_EVENT, type Session,
+  SESSION_EXPIRED_EVENT, TEST_ACCOUNTS, type Session,
 } from './session';
+import type { TestAccount } from './testAccounts';
 import './app.css';
-
-type Mode = { kind: 'live'; session: Session } | { kind: 'mock'; role: UserRole };
 
 const QUICK_REPLIES: Record<UserRole, string[]> = {
   TECHNICIAN: ['Các trạng thái của phiếu sửa chữa?', 'Lỗi INVALID_TRANSITION là gì?', 'Danh sách yêu cầu sửa chữa'],
@@ -15,41 +14,43 @@ const QUICK_REPLIES: Record<UserRole, string[]> = {
 const ROLE_LABEL: Record<UserRole, string> = { TECHNICIAN: 'Kỹ thuật viên', CUSTOMER: 'Khách hàng' };
 const LEVEL_LABEL: Record<FeatureLevel, string> = { OFF: 'Tắt', MVP: 'Hỏi đáp', GOAL_R: 'Tra cứu', GOAL: 'Thao tác' };
 
-function LoginPage({ onLogin, onMock }: { onLogin(session: Session): void; onMock(role: UserRole): void }) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+/** No sign-in form: this is a test page, it signs in with a test account seeded by test-data/seed.mjs. */
+function AccountPicker({ onLogin }: { onLogin(session: Session): void }) {
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
+  const choose = async (account: TestAccount) => {
+    setBusy(account.username);
     setError(null);
-    try { onLogin(await login(username, password)); } catch (reason) { setError((reason as Error).message); } finally { setBusy(false); }
+    try {
+      onLogin(await login(account.username, account.password));
+    } catch (reason) {
+      setError(`${(reason as Error).message}. Đã chạy \`node test-data/seed.mjs\` chưa?`);
+    } finally {
+      setBusy(null);
+    }
   };
 
   return (
     <main className="app-login">
-      <form onSubmit={(event) => void submit(event)}>
+      <div className="app-picker">
         <h1>Trợ lý sửa chữa</h1>
-        <p className="app-muted">Đăng nhập bằng tài khoản RetailCare.</p>
-        <label>Tên đăng nhập<input autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} /></label>
-        <label>Mật khẩu<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        <p className="app-muted">Trang test: chọn một tài khoản test (tạo bằng <code>node test-data/seed.mjs</code>).</p>
+        {TEST_ACCOUNTS.map((account) => (
+          <button key={account.username} type="button" className="app-btn app-btn--primary" disabled={busy !== null}
+            onClick={() => void choose(account)}>
+            {busy === account.username ? 'Đang đăng nhập…' : `${account.label} (${account.username})`}
+          </button>
+        ))}
         {error && <p className="app-error" role="alert">{error}</p>}
-        <button className="app-btn app-btn--primary" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
-        <div className="app-mock">
-          <span className="app-muted">Không cần backend:</span>
-          <button type="button" className="app-btn" onClick={() => onMock('TECHNICIAN')}>Dữ liệu giả – Kỹ thuật viên</button>
-          <button type="button" className="app-btn" onClick={() => onMock('CUSTOMER')}>Dữ liệu giả – Khách hàng</button>
-        </div>
-      </form>
+      </div>
     </main>
   );
 }
 
 type Loaded = { controller: AssistantController; Page: typeof import('../modules/assistant/ui').AssistantPage; role: UserRole };
 
-function ChatScreen({ mode, onExit }: { mode: Mode; onExit(): void }) {
+function ChatScreen({ session, onExit }: { session: Session; onExit(): void }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState<FeatureLevel>('MVP');
@@ -60,38 +61,31 @@ function ChatScreen({ mode, onExit }: { mode: Mode; onExit(): void }) {
     (async () => {
       // Lazy: LangGraph is not part of the initial bundle (detailed-spec 3.1).
       const [module, ui] = await Promise.all([import('../modules/assistant'), import('../modules/assistant/ui')]);
-      let role: UserRole;
-      if (mode.kind === 'mock') {
-        role = mode.role;
-        controller = module.createMockAssistant({ role });
-      } else {
-        const mapped = module.roleFromRoleId(mode.session.roleId);
-        if (!mapped) throw new Error('Vai trò của tài khoản này chưa được hỗ trợ trợ lý.');
-        role = mapped;
-        const host: AssistantHost = {
-          apiFetch,
-          getAccessToken,
-          user: {
-            userId: mode.session.userId, roleId: mode.session.roleId, role, displayName: mode.session.username,
-            customerId: role === 'CUSTOMER' ? await findCustomerId(mode.session.userId) : null,
-          },
-          endpoints: { api: API_BASE, assistant: ASSISTANT_BASE },
-          navigate: (path) => window.open(`${MAIN_WEB_URL}${path}`, '_blank', 'noopener'),
-          onAuthExpired: onExit,
-        };
-        controller = module.createAssistant(host);
-      }
+      const role = module.roleFromRoleId(session.roleId);
+      if (!role) throw new Error('Vai trò của tài khoản này chưa được hỗ trợ trợ lý.');
+      const host: AssistantHost = {
+        apiFetch,
+        getAccessToken,
+        user: {
+          userId: session.userId, roleId: session.roleId, role, displayName: session.username,
+          customerId: role === 'CUSTOMER' ? await findCustomerId(session.userId) : null,
+        },
+        endpoints: { api: API_BASE, assistant: ASSISTANT_BASE },
+        navigate: (path) => window.open(`${MAIN_WEB_URL}${path}`, '_blank', 'noopener'),
+        onAuthExpired: onExit,
+      };
+      controller = module.createAssistant(host);
       if (cancelled) { controller.dispose(); return; }
       controller.subscribe(() => setLevel(controller!.getSnapshot().featureLevel));
       setLevel(controller.getSnapshot().featureLevel);
       setLoaded({ controller, Page: ui.AssistantPage, role });
     })().catch((reason: unknown) => setError((reason as Error).message));
     return () => { cancelled = true; controller?.dispose(); };
-  }, [mode, onExit]);
+  }, [session, onExit]);
 
   const signOut = () => {
     loaded?.controller.reset();
-    if (mode.kind === 'live') void logout();
+    void logout();
     onExit();
   };
 
@@ -100,8 +94,9 @@ function ChatScreen({ mode, onExit }: { mode: Mode; onExit(): void }) {
       <header className="app-header">
         <strong>Trợ lý sửa chữa</strong>
         {loaded && <span className="app-chip">{ROLE_LABEL[loaded.role]}</span>}
-        {loaded && <span className="app-chip">{mode.kind === 'mock' ? 'Dữ liệu giả' : LEVEL_LABEL[level]}</span>}
-        <button type="button" className="app-btn app-header__out" onClick={signOut}>{mode.kind === 'mock' ? 'Thoát' : 'Đăng xuất'}</button>
+        {loaded && <span className="app-chip">{session.username}</span>}
+        {loaded && <span className="app-chip">{LEVEL_LABEL[level]}</span>}
+        <button type="button" className="app-btn app-header__out" onClick={signOut}>Đổi tài khoản</button>
       </header>
       <main className="app-main">
         {error && <p className="app-error" role="alert">{error}</p>}
@@ -119,18 +114,15 @@ function ChatScreen({ mode, onExit }: { mode: Mode; onExit(): void }) {
 }
 
 export function App() {
-  const [mode, setMode] = useState<Mode | null>(() => {
-    const session = readSession();
-    return session ? { kind: 'live', session } : null;
-  });
+  const [session, setSession] = useState<Session | null>(readSession);
 
   useEffect(() => {
-    const expired = () => setMode((current) => (current?.kind === 'live' ? null : current));
+    const expired = () => setSession(null);
     window.addEventListener(SESSION_EXPIRED_EVENT, expired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
   }, []);
 
-  const [exit] = useState(() => () => setMode(null));
-  if (!mode) return <LoginPage onLogin={(session) => setMode({ kind: 'live', session })} onMock={(role) => setMode({ kind: 'mock', role })} />;
-  return <ChatScreen mode={mode} onExit={exit} />;
+  const [exit] = useState(() => () => setSession(null));
+  if (!session) return <AccountPicker onLogin={setSession} />;
+  return <ChatScreen session={session} onExit={exit} />;
 }

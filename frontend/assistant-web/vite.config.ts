@@ -1,15 +1,19 @@
 /// <reference types="vitest/config" />
 import { existsSync, readFileSync } from 'node:fs';
+import { configDefaults } from 'vitest/config';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { parseTestAccounts, type TestAccount } from './src/app/testAccounts';
 
 /**
  * Settings of the page come from config.json (an env var overrides a key when set: apiGatewayUrl -> API_GATEWAY_URL).
  * Nothing has a default in code: dev server and build refuse to start without every key. The page reads them as
- * the compile-time constant __APP_CONFIG__. There is no secret here, so no .env.
+ * the compile-time constant __APP_CONFIG__. testAccountsFile names the seed file whose test accounts the page signs in
+ * with (local test data, see test-data/seed.mjs); there is no other secret, so no .env.
  */
-const KEYS = ['apiGatewayUrl', 'assistantUrl', 'mainWebUrl'] as const;
-type AppConfig = Record<(typeof KEYS)[number], string>;
+const URL_KEYS = ['apiGatewayUrl', 'assistantUrl', 'mainWebUrl'] as const;
+const KEYS = [...URL_KEYS, 'testAccountsFile'] as const;
+type AppConfig = Record<(typeof URL_KEYS)[number], string> & { testAccounts: TestAccount[] };
 
 const envName = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase();
 const width = (text: string) => [...text.normalize('NFC')].length;
@@ -32,11 +36,25 @@ function loadAppConfig(): AppConfig {
     failBoxed([`config.json không phải JSON hợp lệ: ${(error as Error).message}`]);
   }
   const problems = Object.keys(file).filter((key) => !(KEYS as readonly string[]).includes(key)).map((key) => `config.json: khóa lạ "${key}"`);
-  const config = {} as AppConfig;
-  for (const key of KEYS) {
+  const config = { testAccounts: [] } as unknown as AppConfig;
+  for (const key of URL_KEYS) {
     const value = process.env[envName(key)] ?? file[key];
     if (typeof value === 'string' && value.trim()) config[key] = value.trim().replace(/\/+$/, '');
     else problems.push(`config.json: thiếu "${key}" (chuỗi URL)`);
+  }
+  const accountsFile = process.env[envName('testAccountsFile')] ?? file.testAccountsFile;
+  if (typeof accountsFile !== 'string' || !accountsFile.trim()) {
+    problems.push('config.json: thiếu "testAccountsFile" (đường dẫn tới seed-data.json)');
+  } else if (!existsSync(accountsFile)) {
+    problems.push(`không tìm thấy ${accountsFile} (testAccountsFile trong config.json)`);
+  } else {
+    try {
+      const parsed = parseTestAccounts(JSON.parse(readFileSync(accountsFile, 'utf8')), accountsFile);
+      config.testAccounts = parsed.accounts;
+      problems.push(...parsed.problems);
+    } catch (error) {
+      problems.push(`${accountsFile} không phải JSON hợp lệ: ${(error as Error).message}`);
+    }
   }
   if (problems.length) failBoxed(problems);
   return config;
@@ -47,5 +65,6 @@ export default defineConfig(({ mode }) => ({
   server: { port: 5174 },
   // Unit tests never read the page settings; dev server and build must have all of them.
   define: mode === 'test' ? {} : { __APP_CONFIG__: JSON.stringify(loadAppConfig()) },
-  test: { environment: 'node' },
+  // test-data/ has its own node:test suite (npm test runs both).
+  test: { environment: 'node', exclude: [...configDefaults.exclude, 'test-data/**'] },
 }));

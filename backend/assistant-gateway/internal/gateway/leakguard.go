@@ -22,14 +22,17 @@ type LeakGuard struct {
 	WindowWords int
 	RulesStart  string
 	RulesEnd    string
-	Refusal     string
-	DoneReason  string
+	// First line of the KB header: the documents are never secret, whatever RulesEnd finds.
+	DocumentsStart string
+	Refusal        string
+	DoneReason     string
 }
 
 // NewLeakGuard builds the guard from the settings and the prompt texts.
 func NewLeakGuard(config *Config, texts PromptTexts) LeakGuard {
+	documentsStart, _, _ := strings.Cut(texts.KbHeader, "\n")
 	return LeakGuard{WindowWords: config.LeakGuardWindowWords, RulesStart: texts.LeakGuard.RulesStart, RulesEnd: texts.LeakGuard.RulesEnd,
-		Refusal: texts.LeakGuard.Refusal, DoneReason: config.API.GuardDoneReason}
+		DocumentsStart: documentsStart, Refusal: texts.LeakGuard.Refusal, DoneReason: config.API.GuardDoneReason}
 }
 
 // foldGroups lists the precomposed Latin letters (Vietnamese and Latin-1) that Unicode NFD splits into a base letter
@@ -98,6 +101,9 @@ func (g LeakGuard) SecretWindows(systemPrompt string) map[string]struct{} {
 		rules = systemPrompt[start:]
 	}
 	rules, _, _ = strings.Cut(rules, g.RulesEnd)
+	if g.DocumentsStart != "" {
+		rules, _, _ = strings.Cut(rules, g.DocumentsStart)
+	}
 	rules = quoted.ReplaceAllString(rules, " ")
 	secret := map[string]struct{}{}
 	for _, window := range windows(words(rules), g.WindowWords) {

@@ -46,7 +46,7 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
   const now = options.now ?? Date.now;
   const storage = options.storage === undefined ? safeSessionStorage() : options.storage;
   const storageKey = `${STORAGE_PREFIX}${host.user.userId}`;
-  const ctx: ToolContext = { role: host.user.role, userId: host.user.userId, customerId: host.user.customerId };
+  const ctx: ToolContext = { role: host.user.role, userId: host.user.userId, customerId: host.user.customerId, timeZone: host.timeZone };
 
   const restored = load(storage, storageKey);
   let conversationId = restored?.conversationId ?? uuid();
@@ -111,12 +111,14 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
   async function callModel(messages: BaseMessage[]): Promise<AIMessage> {
     set({ status: 'thinking' });
     let full: AIMessageChunk | null = null;
+    let lastText = '';
     const id = uuid();
     streamingId = null;
     for await (const chunk of await model!.stream(messages, { signal: turnAbort?.signal })) {
       full = full ? full.concat(chunk) : chunk;
       const text = typeof chunk.content === 'string' ? chunk.content : '';
       if (!text) continue;
+      lastText = text;
       if (!streamingId) {
         streamingId = id;
         addMessage({ id, kind: 'assistant', text: '', streaming: true, createdAt: isoNow(now) });
@@ -129,14 +131,19 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
       updateMessage(streamingId, (message) => (message.kind === 'assistant' ? { ...message, streaming: false } : message));
       lastAnswerAt = now();
     }
+    const doneReason = (full?.response_metadata as { done_reason?: string } | undefined)?.done_reason;
     // No text and no tool call: say so instead of showing nothing (ADR-035).
-    if (!streamingId && !full?.tool_calls?.length) {
-      throw new EmptyReplyError((full?.response_metadata as { done_reason?: string } | undefined)?.done_reason);
+    if (!streamingId && !full?.tool_calls?.length) throw new EmptyReplyError(doneReason);
+    // The Gateway cut a reply that recited the rules and sent the refusal as its last chunk: show and keep only the
+    // refusal, not the part already shown (ADR-017).
+    const guarded = doneReason === 'guard' ? lastText.trim() : null;
+    if (guarded !== null && streamingId) {
+      updateMessage(streamingId, (message) => (message.kind === 'assistant' ? { ...message, text: guarded } : message));
     }
     streamingId = null;
     return new AIMessage({
       id,
-      content: typeof full?.content === 'string' ? full.content : '',
+      content: guarded ?? (typeof full?.content === 'string' ? full.content : ''),
       tool_calls: full?.tool_calls ?? [],
     });
   }

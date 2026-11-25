@@ -19,7 +19,7 @@
   "contextMarginTokens": 2048,
   "keepAlive": "30m",
   "llmApiFile": "llm-api/config.json",
-  "promptVersion": "v1",
+  "promptVersion": "v2",
   "promptsDir": "prompts",
   "kbDir": "kb",
   "toolsFile": "contract/tools.json",

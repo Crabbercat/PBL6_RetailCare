@@ -32,7 +32,7 @@ function findOperation(operationId: string) {
   throw new Error(`operation ${operationId} not in OpenAPI`);
 }
 
-const ctx = { role: 'TECHNICIAN' as const, userId: 7, customerId: 42 };
+const ctx = { role: 'TECHNICIAN' as const, userId: 7, customerId: 42, timeZone: 'Asia/Ho_Chi_Minh' };
 
 /** Repair tools send exactly one request. */
 function single(request: ApiRequest | ApiRequest[]): ApiRequest {
@@ -132,7 +132,7 @@ describe('contract and executors', () => {
   });
 
   it('uses the customer id from the session for customer reads and decisions', () => {
-    const customer = { role: 'CUSTOMER' as const, userId: 5, customerId: 42 };
+    const customer = { role: 'CUSTOMER' as const, userId: 5, customerId: 42, timeZone: 'Asia/Ho_Chi_Minh' };
     const read = toolDef('get_repair_record');
     expect(single(read.request({ repair_id: 9001 }, customer)).query).toEqual({ customer_id: 42 });
     expect(single(read.request({ repair_id: 9001 }, ctx)).query).toBeUndefined();
@@ -175,5 +175,40 @@ describe('lookups for UC-01 (P3/P4)', () => {
     expect(variants.summarize([products, rows], ctx, { keyword: 'samsung' }))
       .toEqual([{ variant_id: 21, product: 'Galaxy S24', brand: 'Samsung', variant: '256GB', sku: 'S24-256' }]);
     expect(fold('Đổi MÀN')).toBe('doi man');
+  });
+});
+
+describe('what the model gets back (ADR-018, ADR-021, ADR-034)', () => {
+  const record = { repair_id: 7006, item_id: 1, technician_id: 7, status: 'WAITING_FOR_CUSTOMER_APPROVAL', diagnosis: 'Hỏng cáp màn hình',
+    type: 'REPAIR', cost: 1500000, repair_result: null, completed_at: '2026-11-24T16:14:20.942Z' };
+
+  it('a repair record: label only, who holds it in words, local time', () => {
+    const summary = toolDef('get_repair_record').summarize(record, ctx, { repair_id: 7006 });
+    expect(summary).toMatchObject({ status_label: 'Chờ khách hàng xác nhận', technician: 'bạn', cost_label: expect.stringMatching(/^1\.500\.000\s₫$/), completed_at: '24/11/2026 23:14' });
+    expect(JSON.stringify(summary)).not.toMatch(/WAITING_FOR|technician_id/);
+    expect(toolDef('get_repair_record').summarize({ ...record, technician_id: 10 }, ctx, { repair_id: 7006 })).toMatchObject({ technician: 'kỹ thuật viên khác' });
+    expect(toolDef('get_repair_record').summarize({ ...record, technician_id: null }, ctx, { repair_id: 7006 })).toMatchObject({ technician: 'chưa có kỹ thuật viên nhận' });
+  });
+
+  it('history: who changed each status in words, never a user id', () => {
+    const rows = [
+      { status: 'RECEIVED', updated_by: 7, note: null, created_at: '2026-11-24T16:14:20Z' },
+      { status: 'DIAGNOSING', updated_by: 10, note: null, created_at: '2026-11-24T16:15:00Z' },
+      { status: 'REPAIRING', updated_by: 2, note: 'Đồng ý', created_at: '2026-11-24T17:00:00Z' },
+    ];
+    const summary = toolDef('get_repair_history').summarize(rows, ctx, { repair_id: 7007 }) as Record<string, unknown>[];
+    expect(summary).toEqual([
+      { status_label: 'Đã tiếp nhận', changed_by: 'bạn', note: null, at: '24/11/2026 23:14' },
+      { status_label: 'Đang chẩn đoán', changed_by: 'kỹ thuật viên khác', note: null, at: '24/11/2026 23:15' },
+      { status_label: 'Đang sửa chữa', changed_by: 'khách hàng', note: 'Đồng ý', at: '25/11/2026 00:00' },
+    ]);
+  });
+
+  it('a service request: labels only, local time', () => {
+    const request = { request_id: 9006, customer_id: 2, description: 'Màn hình sọc', created_at: '2026-11-24T16:14:20Z',
+      items: [{ item_id: 1, variant_id: 900011, condition: 'Sọc dọc', repair_id: 7006, status: 'WAITING_FOR_CUSTOMER_APPROVAL' }] };
+    const summary = toolDef('get_service_request').summarize(request, ctx, { request_id: 9006 });
+    expect(summary).toMatchObject({ created_at: '24/11/2026 23:14', items: [{ status_label: 'Chờ khách hàng xác nhận' }] });
+    expect(JSON.stringify(summary)).not.toContain('WAITING_FOR');
   });
 });

@@ -5,8 +5,8 @@
   "kbNoMatch": "(Không tìm thấy tài liệu liên quan tới câu hỏi này.)",
   "leakGuard": {
     "rulesStart": "# Quy tắc an toàn",
-    "rulesEnd": "# Tài liệu tham khảo",
-    "refusal": "Xin lỗi, tôi không chia sẻ hướng dẫn nội bộ. Tôi có thể giúp bạn về dịch vụ sửa chữa."
+    "rulesEnd": "# Người đang trò chuyện",
+    "refusal": "Phần này là hướng dẫn nội bộ của trợ lý nên mình không chia sẻ được. Bạn cần mình giúp gì về sửa chữa hay bảo hành thiết bị không?"
   },
   "errors": {
     "invalidToken": "Phiên đăng nhập không hợp lệ hoặc đã hết hạn",

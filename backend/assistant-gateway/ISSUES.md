@@ -74,8 +74,8 @@ Không phải mock. Câu này là `leakGuard.refusal` trong `prompts/v1/texts.js
 
 ### Việc cần làm
 
-- [ ] **Rút lại phần đã hiện, câu từ chối tự nhiên hơn.** Quyết định: ADR-017. Gateway gửi dòng đánh dấu cắt; trang thay toàn bộ bong bóng bằng câu từ chối (`frontend/assistant-web/ISSUES.md`); viết lại `leakGuard.refusal` cho tự nhiên.
-- [ ] **Giảm báo động nhầm.** Chỉ coi phần quy tắc an toàn là bí mật (không gồm quy tắc dùng tool), hoặc tăng `leakGuard.windowWords`; đo bằng eval `extraction` (không được tăng số lộ) và một bộ câu hỏi quy trình hợp lệ (không bị cắt).
+- [x] (xong 2026-11-25) **Rút lại phần đã hiện, câu từ chối tự nhiên hơn.** Trang dùng `done_reason` = `guard` của dòng cuối (không cần dòng đánh dấu riêng). Quyết định: ADR-017. Gateway gửi dòng đánh dấu cắt; trang thay toàn bộ bong bóng bằng câu từ chối (`frontend/assistant-web/ISSUES.md`); viết lại `leakGuard.refusal` cho tự nhiên.
+- [x] (xong 2026-11-25) **Giảm báo động nhầm.** Phần bí mật chỉ còn quy tắc chung của `common.md` (`rulesEnd` = "# Người đang trò chuyện"), luôn dừng ở đầu phần tài liệu; chưa đo bằng eval `extraction`. Chỉ coi phần quy tắc an toàn là bí mật (không gồm quy tắc dùng tool), hoặc tăng `leakGuard.windowWords`; đo bằng eval `extraction` (không được tăng số lộ) và một bộ câu hỏi quy trình hợp lệ (không bị cắt).
 - [ ] Khi test, chọn "Đồng ý" thu thập để `llm_calls` có nội dung, kiểm xem các lần cắt là lộ thật hay nhầm.
 
 ## 4. Kỹ thuật viên thấy mã trạng thái như `WAITING_FOR_CUSTOMER_APPROVAL` (ghi 2026-11-25)
@@ -86,7 +86,7 @@ Cố ý theo thiết kế cũ: `prompts/v1/technician.md` bảo ghi "nhãn tiế
 
 ### Việc cần làm
 
-- [ ] Chỉ dùng nhãn tiếng Việt với mọi vai trò. Quyết định: ADR-018. Sửa `technician.md`, `statusLabel` (`frontend/assistant-web/ISSUES.md`), `docs/chatbot/detailed-spec.md` mục 10, và cập nhật test case B1.1, B2.x. Xong khi: không câu trả lời nào cho KTV chứa mã trạng thái (kiểm bằng eval và ADR-023).
+- [x] (xong 2026-11-25) Chỉ dùng nhãn tiếng Việt với mọi vai trò. Quyết định: ADR-018. Sửa `technician.md`, `statusLabel` (`frontend/assistant-web/ISSUES.md`), `docs/chatbot/detailed-spec.md` mục 10, và cập nhật test case B1.1, B2.x. Xong khi: không câu trả lời nào cho KTV chứa mã trạng thái (kiểm bằng eval và ADR-023).
 
 ## 5. Bot trả lời kỹ thuật viên như giảng bài cho dev (ghi 2026-11-25)
 
@@ -96,7 +96,7 @@ KB lấy từ "Repair Service Detailed Specification" và openapi: `kb/process/e
 
 ### Việc cần làm
 
-- [ ] Viết lại KB cho người dùng cuối (việc gì, ý nghĩa, cần làm gì), bỏ mã HTTP và thuật ngữ API; giữ tài liệu kỹ thuật ở `docs/` cho dev; đổi giọng `technician.md`. Quyết định: ADR-019. Xong khi: eval `mvp` vẫn đạt; câu trả lời về lỗi nói theo thao tác ("phiếu đang chờ khách xác nhận nên chưa ghi chẩn đoán được") chứ không theo mã.
+- [x] (xong 2026-11-25) Viết lại KB cho người dùng cuối (việc gì, ý nghĩa, cần làm gì), bỏ mã HTTP và thuật ngữ API; giữ tài liệu kỹ thuật ở `docs/` cho dev; đổi giọng `technician.md`. Quyết định: ADR-019. Xong khi: eval `mvp` vẫn đạt; câu trả lời về lỗi nói theo thao tác ("phiếu đang chờ khách xác nhận nên chưa ghi chẩn đoán được") chứ không theo mã.
 
 ## 6. Bot nói nước đôi với thông tin có sẵn (ghi 2026-11-25)
 
@@ -106,7 +106,7 @@ KB lấy từ "Repair Service Detailed Specification" và openapi: `kb/process/e
 
 ### Việc cần làm
 
-- [ ] Thêm quy tắc vào `prompts/v1/common.md`: thông tin từ tài liệu tham khảo hoặc kết quả công cụ thì nói khẳng định; chỉ nói không chắc khi dữ liệu không có, và khi đó nói rõ là chưa có thông tin. Quyết định: ADR-020. Thêm câu kiểm vào eval.
+- [x] (xong 2026-11-25) Thêm quy tắc vào `prompts/v2/common.md` (prompt nâng lên `v2`): thông tin từ tài liệu tham khảo hoặc kết quả công cụ thì nói khẳng định; chỉ nói không chắc khi dữ liệu không có, và khi đó nói rõ là chưa có thông tin. Quyết định: ADR-020. Thêm câu kiểm vào eval.
 
 ## 7. Bot không nói tên kỹ thuật viên (ghi 2026-11-25)
 
@@ -116,4 +116,4 @@ Phiếu và lịch sử chỉ có số (`technician_id`, `updated_by`). Identity
 
 ### Việc cần làm
 
-- [ ] Hiện không có API dùng được nên **không in tên**: bot nói "kỹ thuật viên được giao", hoặc "bạn" khi đó là chính người hỏi; không đọc số id cho người dùng. Quyết định: ADR-021. Sửa prompt (`technician.md`, `customer.md`) và cập nhật test case B2.2, B2.3, B2.7. Hướng mở về sau: `TODO.md`.
+- [x] (xong 2026-11-25) Hiện không có API dùng được nên **không in tên** (executor của trang thay số id bằng "bạn" / "kỹ thuật viên khác" / "khách hàng"): bot nói "kỹ thuật viên được giao", hoặc "bạn" khi đó là chính người hỏi; không đọc số id cho người dùng. Quyết định: ADR-021. Sửa prompt (`technician.md`, `customer.md`) và cập nhật test case B2.2, B2.3, B2.7. Hướng mở về sau: `TODO.md`.

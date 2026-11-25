@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AuthExpiredError, executeTool } from './executor';
 import { fakeHost, json, toolDef } from './testing';
 
-const ctx = { role: 'TECHNICIAN' as const, userId: 7, customerId: null };
+const ctx = { role: 'TECHNICIAN' as const, userId: 7, customerId: null, timeZone: 'Asia/Ho_Chi_Minh' };
 const record = { repair_id: 9001, item_id: 1, technician_id: 7, status: 'DIAGNOSING', diagnosis: null, type: null, cost: null, repair_result: null, completed_at: null };
 const diagnosis = toolDef('record_diagnosis');
 const getRecord = toolDef('get_repair_record');
@@ -48,7 +48,10 @@ describe('executeTool', () => {
     const { host, calls } = fakeHost(() => json({ code: 'NOT_FOUND', message: 'Không tìm thấy phiếu sửa chữa' }, 404));
     const outcome = await executeTool(host, getRecord, { repair_id: 1 }, ctx);
     expect(calls).toHaveLength(1);
-    expect(outcome.content).toContain('404');
+    expect(outcome).toMatchObject({ ok: false, status: 404, errorCode: 'NOT_FOUND' });
+    // Work terms for the model, no HTTP or error codes it could repeat (ADR-019).
+    expect(outcome.content).toContain('Không tìm thấy');
+    expect(outcome.content).not.toMatch(/404|NOT_FOUND/);
   });
 
   it('throws AuthExpiredError on 401', async () => {
@@ -59,8 +62,10 @@ describe('executeTool', () => {
   it('explains 403 without suggesting a workaround', async () => {
     const { host } = fakeHost(() => json({ code: 'FORBIDDEN', message: 'Không phải kỹ thuật viên được giao phiếu sửa chữa này' }, 403));
     const outcome = await executeTool(host, diagnosis, args, ctx, { idempotencyKey: 'k' });
-    expect(outcome.content).toContain('403');
+    expect(outcome).toMatchObject({ ok: false, status: 403 });
+    expect(outcome.content).toContain('không có quyền');
     expect(outcome.content).toContain('Không thử lại');
+    expect(outcome.content).not.toMatch(/403|FORBIDDEN/);
   });
 
   it('reads the record again on 409 and lists the valid next steps', async () => {
@@ -71,6 +76,7 @@ describe('executeTool', () => {
     expect(calls.map((call) => call.method)).toEqual(['PUT', 'GET']);
     expect(outcome.content).toContain('Đã tiếp nhận');
     expect(outcome.content).toContain('Đang chẩn đoán');
+    expect(outcome.content).not.toMatch(/409|INVALID_TRANSITION|RECEIVED|DIAGNOSING/);
   });
 
   it('names the invalid fields on 422', async () => {

@@ -42,11 +42,20 @@ export const TRANSITIONS: Readonly<Record<RepairStatus, readonly RepairStatus[]>
   RETURNED: [],
 };
 
-/** Technician sees "label – CODE", customer sees the label only (detailed-spec 10). */
-export function statusLabel(status: string, role: UserRole): string {
-  const label = STATUS_LABELS[status as RepairStatus];
-  if (!label) return status;
-  return role === 'TECHNICIAN' ? `${label} – ${status}` : label;
+/** The Vietnamese label only, for every role: codes are for code, not for people (docs/chatbot/ADR.md ADR-018). */
+export function statusLabel(status: string): string {
+  return STATUS_LABELS[status as RepairStatus] ?? status;
+}
+
+/** A UTC timestamp as "dd/MM/yyyy HH:mm" in timeZone (ADR-034); null stays null. */
+export function formatTime(iso: string | null, timeZone: string): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date).map((part) => [part.type, part.value]));
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 }
 
 export function formatMoney(value: number): string {

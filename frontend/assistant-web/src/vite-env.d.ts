@@ -5,5 +5,6 @@ declare const __APP_CONFIG__: {
   apiGatewayUrl: string;
   assistantUrl: string;
   mainWebUrl: string;
+  timeZone: string;
   testAccounts: import('./app/testAccounts').TestAccount[];
 };

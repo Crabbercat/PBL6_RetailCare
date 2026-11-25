@@ -1,18 +1,20 @@
 ---
-title: Thông báo lỗi khi thao tác
+title: Khi thao tác không thực hiện được
 audience: ALL
-source: Repair Service Detailed Specification, mục 5.4; openapi-v1.yaml
-version: 1
-updated_at: 2026-11-15
+source: Repair Service Detailed Specification, mục 5.4; viết lại theo ngôn ngữ nghiệp vụ (docs/chatbot/ADR.md ADR-019)
+version: 2
+updated_at: 2026-11-25
 status: PUBLISHED
 ---
 
-| Mã HTTP | Mã lỗi | Ý nghĩa | Cách xử lý |
-|---|---|---|---|
-| 401 | INVALID_TOKEN | Phiên đăng nhập không hợp lệ hoặc đã hết hạn | Đăng nhập lại |
-| 403 | FORBIDDEN | Không có quyền với phiếu/yêu cầu này: không phải kỹ thuật viên được giao phiếu, hoặc không phải chủ yêu cầu | Kiểm tra lại mã phiếu; nhờ kỹ thuật viên được giao hoặc quản lý xử lý |
-| 404 | NOT_FOUND | Không tìm thấy yêu cầu hoặc phiếu sửa chữa | Kiểm tra lại mã |
-| 409 | INVALID_TRANSITION | Trạng thái hiện tại không cho phép bước này, ví dụ ghi chẩn đoán khi phiếu chưa ở Đang chẩn đoán, hoặc trả máy khi phiếu mới Đã tiếp nhận | Xem trạng thái hiện tại của phiếu và làm đúng bước kế tiếp theo bảng trạng thái |
-| 422 | VALIDATION_ERROR | Dữ liệu không hợp lệ: thiếu trường bắt buộc, chi phí âm, thiếu lý do khi chuyển sang Không sửa được, yêu cầu không có thiết bị nào | Sửa trường được báo lỗi rồi gửi lại |
-| 422 | IDEMPOTENCY_KEY_MISMATCH | Lỗi phía ứng dụng khi gửi lại một thao tác với nội dung khác | Thực hiện lại thao tác |
-| 500 | INTERNAL_ERROR | Lỗi hệ thống, thao tác không được ghi | Thử lại sau; nếu vẫn lỗi thì báo cửa hàng |
+Màn hình có thể kèm một tên lỗi (trong ngoặc ở cột đầu). Khi trả lời, giải thích theo công việc, không cần nhắc tên lỗi.
+
+| Khi thấy | Nghĩa là | Cần làm |
+|---|---|---|
+| Phiên đăng nhập hết hạn (INVALID_TOKEN) | Đã đăng nhập quá lâu hoặc phiên không còn hợp lệ | Đăng nhập lại |
+| Không có quyền (FORBIDDEN) | Bạn không phải kỹ thuật viên đang giữ phiếu này, hoặc yêu cầu không phải của bạn | Kiểm tra lại mã phiếu; nhờ kỹ thuật viên đang giữ phiếu hoặc quản lý xử lý |
+| Không tìm thấy (NOT_FOUND) | Không có yêu cầu hay phiếu nào với mã đó | Kiểm tra lại mã |
+| Trạng thái hiện tại không cho phép (INVALID_TRANSITION) | Phiếu chưa ở đúng bước, ví dụ ghi chẩn đoán khi phiếu chưa Đang chẩn đoán, hoặc trả máy khi phiếu mới Đã tiếp nhận | Xem phiếu đang ở trạng thái nào rồi làm bước tiếp theo theo bảng trạng thái |
+| Thông tin chưa hợp lệ (VALIDATION_ERROR) | Thiếu thông tin bắt buộc, chi phí âm, chưa ghi lý do khi chọn Không sửa được, hoặc yêu cầu chưa có máy nào | Sửa ô được báo rồi gửi lại |
+| Thao tác gửi lại không khớp (IDEMPOTENCY_KEY_MISMATCH) | Lỗi của ứng dụng khi gửi lại một thao tác | Làm lại thao tác |
+| Lỗi hệ thống (INTERNAL_ERROR) | Có lỗi phía hệ thống, thao tác chưa được ghi | Thử lại sau; vẫn lỗi thì báo cửa hàng |

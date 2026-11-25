@@ -47,17 +47,17 @@ func testData(t *testing.T, dir string) DataConfig {
 	return *data
 }
 
-// testTexts are the texts of prompts/v1.
+// testTexts are the texts of the prompt version in config.json.
 func testTexts(t *testing.T) PromptTexts {
 	t.Helper()
-	texts, err := LoadPromptTexts(filepath.Join(dataRoot, "prompts"), "v1")
+	texts, err := LoadPromptTexts(filepath.Join(dataRoot, "prompts"), promptVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return texts
 }
 
-// testGuard is the leak guard of the repo config.json and prompts/v1.
+// testGuard is the leak guard of the repo config.json and its prompt version.
 func testGuard(t *testing.T) LeakGuard {
 	t.Helper()
 	config, err := LoadConfig(secrets, fileConfig(t))
@@ -66,6 +66,21 @@ func testGuard(t *testing.T) LeakGuard {
 	}
 	return NewLeakGuard(config, testTexts(t))
 }
+
+// promptVersion is promptVersion of the repo config.json: tests use the prompts the Gateway ships.
+var promptVersion = func() string {
+	text, err := os.ReadFile(filepath.Join(dataRoot, "config.json"))
+	if err != nil {
+		panic(err)
+	}
+	var config struct {
+		PromptVersion string `json:"promptVersion"`
+	}
+	if err := json.Unmarshal(text, &config); err != nil {
+		panic(err)
+	}
+	return config.PromptVersion
+}()
 
 // base is api.basePath of config.json, which the web page uses too; tests call the real path.
 const base = "/api/assistant/v1"

@@ -245,10 +245,10 @@ func TestEmbedCallsOllama(t *testing.T) {
 
 func TestPromptStuffsTheKBWhileItFitsAndRetrievesPastIt(t *testing.T) {
 	kb := &KnowledgeBase{Docs: ragDocs, Version: "v"}
-	if NewPromptBuilder(promptsDir, "v1", testTexts(t), kb, 3500).UsesRag(Customer) {
+	if NewPromptBuilder(promptsDir, promptVersion, testTexts(t), kb, 3500).UsesRag(Customer) {
 		t.Error("RAG while the KB fits")
 	}
-	small := NewPromptBuilder(promptsDir, "v1", testTexts(t), kb, 10)
+	small := NewPromptBuilder(promptsDir, promptVersion, testTexts(t), kb, 10)
 	if !small.UsesRag(Customer) {
 		t.Fatal("no RAG past the budget")
 	}

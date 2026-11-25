@@ -63,7 +63,7 @@ func TestConfigReturnsRoleLevelConsentToolsAndWarmsUp(t *testing.T) {
 		t.Fatalf("status %d", response.Code)
 	}
 	body := decodeJSON(t, response)
-	if body["role"] != "TECHNICIAN" || body["feature_level"] != "GOAL_R" || body["consent"] != nil || body["prompt_version"] != "v1" {
+	if body["role"] != "TECHNICIAN" || body["feature_level"] != "GOAL_R" || body["consent"] != nil || body["prompt_version"] != promptVersion {
 		t.Errorf("body %v", body)
 	}
 	// The definitions the browser validates against: the technician's read tools at GOAL_R.
@@ -275,7 +275,7 @@ func TestLogsContentOnlyForConsentingUsersAndNeverTheToken(t *testing.T) {
 	app.chat(techToken, map[string]any{"messages": []any{userMessage("đồng ý")}}, nil)
 	records := readLog(t, app.dataDir, "llm_calls")
 	record := records[len(records)-1]
-	if record["conversation_id"] != "conv-1" || record["prompt_version"] != "v1" || record["response"].(map[string]any)["content"] != "ok" {
+	if record["conversation_id"] != "conv-1" || record["prompt_version"] != promptVersion || record["response"].(map[string]any)["content"] != "ok" {
 		t.Errorf("record %v", record)
 	}
 	if record["user_ref"] == "7" {

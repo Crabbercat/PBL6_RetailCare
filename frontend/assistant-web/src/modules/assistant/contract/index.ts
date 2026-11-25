@@ -22,6 +22,8 @@ export interface AssistantHost {
   user: { userId: number; roleId: number; role: UserRole; customerId: number | null; displayName?: string };
   /** `api`: Orchestrator base URL (VITE_API_GATEWAY_URL). `assistant`: Assistant Gateway base URL. */
   endpoints: { api: string; assistant: string };
+  /** IANA time zone the times in answers are shown in, e.g. "Asia/Ho_Chi_Minh" (APIs return UTC). */
+  timeZone: string;
   /** The module asks the app to open a screen (deep link in an answer). */
   navigate?(path: string): void;
   /** Business data just changed, so the app can refresh the open screen. */

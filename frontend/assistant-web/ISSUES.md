@@ -12,7 +12,7 @@ Lỗi phía trang (giao diện, executor) tìm thấy khi test tay. Lỗi phía 
 
 **Nguyên nhân:** Repair trả thời gian UTC (`created_at`, `completed_at` dạng `…Z`); executor (`src/modules/assistant/core/tools.ts`: tóm tắt yêu cầu, phiếu, lịch sử) đưa thẳng cho model, nên bot đọc ra giờ GMT+0. Lưu UTC ở DB và Gateway là đúng, không đổi.
 
-- [ ] Executor đổi mọi thời gian sang giờ Việt Nam (`Asia/Ho_Chi_Minh`, `dd/MM/yyyy HH:mm`) trước khi đưa cho model; múi giờ để trong `config.json` của trang. Quyết định: ADR-034. Xong khi: test executor cho `2026-11-24T16:14:20Z` ra `24/11/2026 23:14`; cập nhật `docs/chatbot/manual-test-cases.md` nếu có case đối chiếu giờ.
+- [x] (xong 2026-11-25) Executor đổi mọi thời gian sang giờ Việt Nam (`Asia/Ho_Chi_Minh`, `dd/MM/yyyy HH:mm`) trước khi đưa cho model; múi giờ để trong `config.json` của trang. Quyết định: ADR-034. Xong khi: test executor cho `2026-11-24T16:14:20Z` ra `24/11/2026 23:14`; cập nhật `docs/chatbot/manual-test-cases.md` nếu có case đối chiếu giờ.
 
 ## 3. Trang im lặng khi câu trả lời rỗng
 
@@ -24,10 +24,10 @@ Lỗi phía trang (giao diện, executor) tìm thấy khi test tay. Lỗi phía 
 
 **Nguyên nhân:** Gateway cắt luồng và nối câu từ chối sau đoạn đã gửi; trang giữ nguyên đoạn đó (`backend/assistant-gateway/ISSUES.md` #3).
 
-- [ ] Khi nhận dòng đánh dấu cắt từ Gateway, thay toàn bộ bong bóng bằng câu từ chối. Quyết định: ADR-017. Làm cùng phía Gateway (định dạng dòng đánh dấu).
+- [x] (xong 2026-11-25) Khi lượt kết thúc với `done_reason` = `guard`, thay toàn bộ bong bóng bằng câu từ chối (chunk cuối) và lưu đúng câu đó vào lịch sử. Quyết định: ADR-017. Làm cùng phía Gateway (định dạng dòng đánh dấu).
 
 ## 5. Kỹ thuật viên thấy mã trạng thái
 
 **Nguyên nhân:** `statusLabel` (`src/modules/assistant/core/repair.ts`) trả "nhãn – MÃ" cho KTV, ví dụ "Chờ khách hàng xác nhận – WAITING_FOR_CUSTOMER_APPROVAL"; kết quả tool đưa cho model mang nhãn này.
 
-- [ ] Trả nhãn tiếng Việt cho mọi vai trò, sửa test. Quyết định: ADR-018. Làm cùng `prompts/v1/technician.md` (`backend/assistant-gateway/ISSUES.md` #4).
+- [x] (xong 2026-11-25) Trả nhãn tiếng Việt cho mọi vai trò, sửa test; executor không còn đưa mã trạng thái hay mã HTTP cho model. Quyết định: ADR-018. Làm cùng `prompts/v1/technician.md` (`backend/assistant-gateway/ISSUES.md` #4).

@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import type { AssistantController, AssistantHost, FeatureLevel, UserRole } from '../modules/assistant/contract';
 import {
   API_BASE, apiFetch, ASSISTANT_BASE, findCustomerId, getAccessToken, login, logout, MAIN_WEB_URL, readSession,
-  SESSION_EXPIRED_EVENT, TEST_ACCOUNTS, type Session,
+  SESSION_EXPIRED_EVENT, TEST_ACCOUNTS, TIME_ZONE, type Session,
 } from './session';
 import type { TestAccount } from './testAccounts';
 import './app.css';
 
 const QUICK_REPLIES: Record<UserRole, string[]> = {
-  TECHNICIAN: ['Các trạng thái của phiếu sửa chữa?', 'Lỗi INVALID_TRANSITION là gì?', 'Danh sách yêu cầu sửa chữa'],
+  TECHNICIAN: ['Các trạng thái của phiếu sửa chữa?', 'Vì sao tôi không ghi được chẩn đoán?', 'Danh sách yêu cầu sửa chữa'],
   CUSTOMER: ['Máy của tôi sửa tới đâu rồi?', 'Bảo hành và sửa chữa khác gì nhau?', 'Khi nào tôi cần xác nhận?'],
 };
 const ROLE_LABEL: Record<UserRole, string> = { TECHNICIAN: 'Kỹ thuật viên', CUSTOMER: 'Khách hàng' };
@@ -71,6 +71,7 @@ function ChatScreen({ session, onExit }: { session: Session; onExit(): void }) {
           customerId: role === 'CUSTOMER' ? await findCustomerId(session.userId) : null,
         },
         endpoints: { api: API_BASE, assistant: ASSISTANT_BASE },
+        timeZone: TIME_ZONE,
         navigate: (path) => window.open(`${MAIN_WEB_URL}${path}`, '_blank', 'noopener'),
         onAuthExpired: onExit,
       };

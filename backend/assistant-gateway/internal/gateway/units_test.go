@@ -83,7 +83,7 @@ func TestKnowledgeBasePublishesByStatus(t *testing.T) {
 
 func TestPromptBuilder(t *testing.T) {
 	kb, _ := LoadKnowledgeBase(kbDir, 12)
-	builder := NewPromptBuilder(promptsDir, "v1", testTexts(t), kb, 3500)
+	builder := NewPromptBuilder(promptsDir, promptVersion, testTexts(t), kb, 3500)
 	technician, _ := builder.Build(Technician, LevelMVP, nil)
 	if !strings.Contains(technician, "Kỹ thuật viên") || !strings.Contains(technician, "Chờ khách hàng xác nhận") {
 		t.Error("technician prompt lacks role or KB")

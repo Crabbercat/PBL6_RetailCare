@@ -178,7 +178,7 @@ func TestPromptTextsAreRequiredAndEveryLevelFileIsChecked(t *testing.T) {
 	}
 
 	// A prompt version without level-goal.md fails for GOAL (startup builds every role and level).
-	source := filepath.Join(dataRoot, "prompts", "v1")
+	source := filepath.Join(dataRoot, "prompts", promptVersion)
 	for _, name := range []string{"common.md", "customer.md", "technician.md", "level-mvp.md", "level-goal-r.md", "tools-read.md"} {
 		text, _ := os.ReadFile(filepath.Join(source, name))
 		_ = os.WriteFile(filepath.Join(version, name), text, 0o644)

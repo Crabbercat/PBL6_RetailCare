@@ -280,8 +280,8 @@ Ràng buộc bắt buộc với mọi hiện thực giao diện: nội dung th�
 ### 3.3. Kiểm thử khi chưa có giao diện
 
 - Lõi được kiểm thử trực tiếp qua `AssistantController` bằng test tự động và một trang thử nghiệm tối giản chỉ dùng trong môi trường dev (không import vào app).
-- Bên giao diện phát triển với `createMockAssistant()`: một hiện thực giả của `AssistantController` phát lại các kịch bản cố định (trả lời stream, thẻ xác nhận, lỗi), không cần LLM hay backend.
-- Tiêu chí tích hợp: thay `createMockAssistant()` bằng `createAssistant()` mà giao diện không phải sửa mã.
+- (Đã bỏ 2026-11-25, `docs/chatbot/ADR.md` ADR-011.) Trước đây giao diện phát triển với `createMockAssistant()`, một hiện thực giả phát lại kịch bản cố định. Nay trang `frontend/assistant-web` là trang test chạy với backend thật và tài khoản seed (`test-data/seed.mjs`).
+- Tiêu chí tích hợp: giao diện chỉ phụ thuộc `AssistantController` (contract), nên gắn vào `frontend/web` mà không phải sửa mã giao diện.
 
 ---
 
@@ -710,7 +710,7 @@ Khi đó dùng FastAPI + LangGraph (Python). Thay đổi bắt buộc đi kèm: 
 | Bật/tắt tính năng | Cờ `feature_level` ∈ {`OFF`, `MVP`, `GOAL_R`, `GOAL`} cấu hình ở Gateway, có thể đặt riêng theo vai trò. |
 | Truy vết | `correlation_id` của Gateway và `Idempotency-Key` của thao tác ghi được ghi vào log tương tác, đối chiếu được với log Repair Service ([RS] 6.3). |
 | Ngôn ngữ | Tiếng Việt mặc định; trả lời theo ngôn ngữ người dùng nếu họ viết tiếng Anh. |
-| Hiển thị | Trạng thái hiển thị bằng nhãn tiếng Việt kèm mã (ví dụ *Chờ khách hàng xác nhận – WAITING_FOR_CUSTOMER_APPROVAL* cho Technician; Customer chỉ thấy nhãn tiếng Việt). Tiền tệ định dạng VND. |
+| Hiển thị | Trạng thái chỉ hiển thị bằng nhãn tiếng Việt, với mọi vai trò (ví dụ *Chờ khách hàng xác nhận*); không hiện mã như `WAITING_FOR_CUSTOMER_APPROVAL` hay mã lỗi (`docs/chatbot/ADR.md` ADR-018, thay quy định cũ "nhãn – MÃ" cho Technician). Thời gian hiển thị theo múi giờ cấu hình của trang (ADR-034). Tiền tệ định dạng VND. |
 | Kiểm thử | Unit test cho tool executor và bộ ánh xạ lỗi; test đồ thị với LLM giả lập; bộ đánh giá mục 4.5 và 5.7 chạy lại mỗi khi đổi model, prompt hoặc KB. |
 
 ---
@@ -904,7 +904,7 @@ Chatbot chưa đưa được vào `frontend/web/`, nên chạy ở một app Vit
 | Điểm | Quy định |
 |---|---|
 | Truy cập trang | Trang là file tĩnh do Vite dựng. **Không cần endpoint backend để mở trang.** Backend chỉ được gọi cho đăng nhập (đã có), chat (Assistant Gateway) và nghiệp vụ (API Repair, đã có). |
-| Chạy không cần backend | Với `createMockAssistant()` trang chạy hoàn toàn độc lập, dùng để phát triển giao diện. |
+| Chạy với dữ liệu test | Trang chọn tài khoản test (seed bằng `test-data/seed.mjs`) và chạy với backend thật; chế độ dữ liệu giả `createMockAssistant()` đã bỏ (ADR-011). |
 | Đăng nhập | App chạy ở cổng khác (ví dụ 5174) nên không dùng chung `localStorage` với frontend gốc. App có form đăng nhập riêng gọi API đăng nhập của Identity qua API Gateway và lưu phiên dưới khoá `assistant:session`. CORS của API Gateway đã cho phép mọi cổng `localhost`. |
 | `AssistantHost` của trang riêng | `apiFetch` tự gắn token và làm mới phiên (viết lại theo cách của `authFetch`, không import từ frontend gốc); `customerId` tra từ API khách hàng của Sales; `navigate` mở đường dẫn của frontend gốc ở tab mới. |
 | Định tuyến | Một trang chính. Các trang phụ của Goal dự phòng (đồng ý cấp quyền, xác nhận ngoài luồng, quản lý kết nối) là route phía client; khi triển khai thật máy chủ file tĩnh phải trả `index.html` cho mọi đường dẫn. |

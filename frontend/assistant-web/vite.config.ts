@@ -12,8 +12,8 @@ import { parseTestAccounts, type TestAccount } from './src/app/testAccounts';
  * with (local test data, see test-data/seed.mjs); there is no other secret, so no .env.
  */
 const URL_KEYS = ['apiGatewayUrl', 'assistantUrl', 'mainWebUrl'] as const;
-const KEYS = [...URL_KEYS, 'testAccountsFile'] as const;
-type AppConfig = Record<(typeof URL_KEYS)[number], string> & { testAccounts: TestAccount[] };
+const KEYS = [...URL_KEYS, 'timeZone', 'testAccountsFile'] as const;
+type AppConfig = Record<(typeof URL_KEYS)[number], string> & { timeZone: string; testAccounts: TestAccount[] };
 
 const envName = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase();
 const width = (text: string) => [...text.normalize('NFC')].length;
@@ -41,6 +41,15 @@ function loadAppConfig(): AppConfig {
     const value = process.env[envName(key)] ?? file[key];
     if (typeof value === 'string' && value.trim()) config[key] = value.trim().replace(/\/+$/, '');
     else problems.push(`config.json: thiếu "${key}" (chuỗi URL)`);
+  }
+  // IANA zone the times in answers are shown in; APIs return UTC (docs/chatbot/ADR.md ADR-034).
+  const timeZone = process.env[envName('timeZone')] ?? file.timeZone;
+  try {
+    if (typeof timeZone !== 'string' || !timeZone.trim()) throw new Error('missing');
+    new Intl.DateTimeFormat('en', { timeZone: timeZone.trim() });
+    config.timeZone = timeZone.trim();
+  } catch {
+    problems.push('config.json: thiếu hoặc sai "timeZone" (múi giờ IANA, ví dụ "Asia/Ho_Chi_Minh")');
   }
   const accountsFile = process.env[envName('testAccountsFile')] ?? file.testAccountsFile;
   if (typeof accountsFile !== 'string' || !accountsFile.trim()) {

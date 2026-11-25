@@ -123,22 +123,23 @@ async function describeError(
 ): Promise<string> {
   const message = error.message ? ` (${error.message})` : '';
   switch (status) {
+    // In work terms, without HTTP or error codes, so the model does not repeat them (ADR-019).
     case 403:
-      return `Lỗi 403 FORBIDDEN${message}: người dùng không có quyền với đối tượng này, ví dụ không phải kỹ thuật viên được giao phiếu hoặc không phải chủ yêu cầu. Giải thích cho người dùng. Không thử lại và không dùng công cụ khác để vòng qua.`;
+      return `Không thực hiện được${message}: người dùng không có quyền với phiếu hoặc yêu cầu này, ví dụ không phải kỹ thuật viên được giao phiếu hoặc không phải chủ yêu cầu. Giải thích cho người dùng. Không thử lại và không dùng công cụ khác để vòng qua.`;
     case 404:
-      return `Lỗi 404 NOT_FOUND${message}: không tìm thấy. Đề nghị người dùng kiểm tra lại mã.`;
+      return `Không tìm thấy phiếu hoặc yêu cầu với mã này${message}. Đề nghị người dùng kiểm tra lại mã.`;
     case 409: {
       const current = typeof args.repair_id === 'number' ? await currentStatus(host, args.repair_id, ctx, signal) : null;
       const next = current ? TRANSITIONS[current].map((s) => STATUS_LABELS[s]).join(', ') || 'không còn bước nào' : 'không rõ';
-      return `Lỗi 409 INVALID_TRANSITION${message}. Trạng thái hiện tại của phiếu: ${current ? STATUS_LABELS[current] : 'không đọc được'}. Các bước hợp lệ tiếp theo: ${next}. Giải thích cho người dùng.`;
+      return `Không thực hiện được vì trạng thái hiện tại của phiếu không cho phép bước này${message}. Trạng thái hiện tại: ${current ? STATUS_LABELS[current] : 'không đọc được'}. Bước làm được tiếp theo: ${next}. Giải thích cho người dùng bằng các nhãn này.`;
     }
     case 422:
       if (error.code === 'IDEMPOTENCY_KEY_MISMATCH') {
-        return 'Lỗi 422 IDEMPOTENCY_KEY_MISMATCH: lỗi phía ứng dụng, thao tác chưa được ghi. Đề nghị người dùng xác nhận lại thao tác.';
+        return 'Thao tác chưa được ghi do lỗi của ứng dụng. Đề nghị người dùng xác nhận lại thao tác.';
       }
-      return `Lỗi 422 ${error.code ?? 'VALIDATION_ERROR'}${message}. Trường không hợp lệ: ${(error.details ?? []).join(', ') || 'không rõ'}. Hỏi lại người dùng giá trị đúng.`;
+      return `Dữ liệu chưa hợp lệ${message}. Trường cần sửa: ${(error.details ?? []).join(', ') || 'không rõ'}. Hỏi lại người dùng giá trị đúng.`;
     default:
-      return `Lỗi ${status} ${error.code ?? 'INTERNAL_ERROR'}${message}: lỗi hệ thống sau 2 lần thử. Báo người dùng thử lại sau.`;
+      return `Hệ thống đang gặp lỗi, thao tác chưa thực hiện được sau 2 lần thử${message}. Báo người dùng thử lại sau.`;
   }
 }
 

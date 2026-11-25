@@ -57,6 +57,7 @@ export function fakeHost(handler: ApiHandler, role: UserRole = 'TECHNICIAN', cus
     getAccessToken: async () => 'token',
     user: { userId: 7, roleId: role === 'TECHNICIAN' ? 3 : 4, role, customerId },
     endpoints: { api: 'http://api', assistant: 'http://assistant' },
+    timeZone: 'Asia/Ho_Chi_Minh',
     onAuthExpired: () => { events.authExpired += 1; },
     onDataChanged: (change) => { events.changed.push(change); },
   };
@@ -64,7 +65,7 @@ export function fakeHost(handler: ApiHandler, role: UserRole = 'TECHNICIAN', cus
 }
 
 export type ScriptStep =
-  | { text: string; doneReason?: string }
+  | { text: string; doneReason?: string; finalChunk?: string }
   | { toolCalls: { name: string; args: Record<string, unknown>; id?: string }[]; text?: string }
   | { error: Error };
 
@@ -80,6 +81,7 @@ export function scriptedModel(steps: ScriptStep[]) {
       return (async function* () {
         const text = step.text ?? '';
         for (const part of text.split(/(?<= )/)) if (part) yield new AIMessageChunk({ content: part });
+        if ('finalChunk' in step && step.finalChunk) yield new AIMessageChunk({ content: step.finalChunk });
         if ('doneReason' in step && step.doneReason) yield new AIMessageChunk({ content: '', response_metadata: { done_reason: step.doneReason } });
         if ('toolCalls' in step) {
           yield new AIMessageChunk({

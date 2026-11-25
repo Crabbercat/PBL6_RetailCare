@@ -1,6 +1,6 @@
 import type { ActionField, UserRole } from '../contract';
 import { argsSchema, type ArgsSchema, type JsonSchema } from './argsSchema';
-import { formatMoney, STATUS_LABELS, statusLabel, type RepairStatus } from './repair';
+import { formatMoney, formatTime, STATUS_LABELS, statusLabel, type RepairStatus } from './repair';
 
 /**
  * What each tool does and which arguments it takes is the Gateway's tool contract (backend/assistant-gateway/
@@ -14,6 +14,8 @@ export interface ToolContext {
   role: UserRole;
   userId: number;
   customerId: number | null;
+  /** IANA time zone for the times given to the model (ADR-034). */
+  timeZone: string;
 }
 
 export interface ApiRequest {
@@ -66,15 +68,32 @@ type ServiceRequestResult = { request_id: number; customer_id: number; descripti
 type RepairRecordResult = { repair_id: number; item_id: number; technician_id: number | null; status: RepairStatus;
   diagnosis: string | null; type: string | null; cost: number | null; repair_result: string | null; completed_at: string | null };
 
+// What the model gets back (docs/chatbot/ADR.md): status labels only, no codes (ADR-018); who did something as
+// "bạn" / "kỹ thuật viên khác" / "khách hàng", never a user id, since no API gives staff names (ADR-021); times in
+// the page's time zone (ADR-034).
+
+/** Who holds a repair record, as the technician asking sees it. */
+function technicianLabel(technicianId: number | null, ctx: ToolContext): string {
+  if (technicianId === null) return 'chưa có kỹ thuật viên nhận';
+  return technicianId === ctx.userId ? 'bạn' : 'kỹ thuật viên khác';
+}
+
+/** Who made a status change. Only the customer approves or rejects, so those rows are the customer's. */
+function changedByLabel(status: RepairStatus, updatedBy: number, ctx: ToolContext): string {
+  if (status === 'REPAIRING' || status === 'CANCELLED') return ctx.role === 'CUSTOMER' ? 'bạn' : 'khách hàng';
+  if (ctx.role === 'TECHNICIAN' && updatedBy === ctx.userId) return 'bạn';
+  return ctx.role === 'CUSTOMER' ? 'kỹ thuật viên' : 'kỹ thuật viên khác';
+}
+
 function summarizeRequest(request: ServiceRequestResult, ctx: ToolContext) {
   return {
     request_id: request.request_id,
     customer_id: ctx.role === 'TECHNICIAN' ? request.customer_id : undefined,
     description: request.description,
-    created_at: request.created_at,
+    created_at: formatTime(request.created_at, ctx.timeZone),
     items: request.items?.map((item) => ({
       repair_id: item.repair_id, variant_id: item.variant_id, condition: item.condition,
-      status: item.status, status_label: statusLabel(item.status, ctx.role),
+      status_label: statusLabel(item.status),
     })),
   };
 }
@@ -82,15 +101,14 @@ function summarizeRequest(request: ServiceRequestResult, ctx: ToolContext) {
 function summarizeRecord(record: RepairRecordResult, ctx: ToolContext) {
   return {
     repair_id: record.repair_id,
-    status: record.status,
-    status_label: statusLabel(record.status, ctx.role),
-    technician_id: ctx.role === 'TECHNICIAN' ? record.technician_id : undefined,
+    status_label: statusLabel(record.status),
+    technician: ctx.role === 'TECHNICIAN' ? technicianLabel(record.technician_id, ctx) : undefined,
     diagnosis: record.diagnosis,
     type: record.type,
     cost: record.cost,
     cost_label: record.cost === null ? null : formatMoney(record.cost),
     repair_result: record.repair_result,
-    completed_at: record.completed_at,
+    completed_at: formatTime(record.completed_at, ctx.timeZone),
   };
 }
 
@@ -201,7 +219,10 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     request: (args) => ({ method: 'GET', path: `/repair-records/${args.repair_id}/history` }),
     activity: (args) => `Xem lịch sử phiếu #${args.repair_id}`,
     summarize: (data, ctx) => (data as { status: RepairStatus; updated_by: number; note: string | null; created_at: string }[])
-      .map((row) => ({ status: row.status, status_label: statusLabel(row.status, ctx.role), updated_by: row.updated_by, note: row.note, created_at: row.created_at })),
+      .map((row) => ({
+        status_label: statusLabel(row.status), changed_by: changedByLabel(row.status, row.updated_by, ctx), note: row.note,
+        at: formatTime(row.created_at, ctx.timeZone),
+      })),
   }),
   search_customers: executor<SearchArgs>({
     autofill: [],

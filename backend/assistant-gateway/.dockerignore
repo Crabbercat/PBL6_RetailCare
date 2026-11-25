@@ -1,0 +1,9 @@
+data
+llm-api
+.env
+eval
+scripts
+README.md
+**/*_test.go
+node_modules
+dist

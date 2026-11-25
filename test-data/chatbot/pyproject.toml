@@ -1,0 +1,9 @@
+[project]
+name = "chatbot-seed"
+version = "0.1.0"
+description = "Reset and seed the local retailcare stack with the Repair Assistant test data"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false

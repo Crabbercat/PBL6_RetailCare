@@ -1,0 +1,134 @@
+{
+  "port": 8090,
+  "fallbackLlm": null,
+  "embed": {
+    "baseUrl": "http://localhost:11434",
+    "model": "bge-m3",
+    "timeoutMs": 120000
+  },
+  "firstByteTimeoutMs": 90000,
+  "warmUpTimeoutMs": 300000,
+  "health": {
+    "intervalMs": 120000,
+    "timeoutMs": 5000,
+    "activeWindowMs": 600000,
+    "retryAfterMs": 60000
+  },
+  "numCtx": 16384,
+  "numPredict": 1024,
+  "contextMarginTokens": 2048,
+  "keepAlive": "30m",
+  "llmApiFile": "llm-api/config.json",
+  "promptVersion": "v2",
+  "promptsDir": "prompts",
+  "kbDir": "kb",
+  "toolsFile": "contract/tools.json",
+  "dataDir": "data",
+  "featureLevel": {
+    "TECHNICIAN": "GOAL",
+    "CUSTOMER": "GOAL"
+  },
+  "rateLimit": {
+    "requests": 20,
+    "windowMs": 60000
+  },
+  "corsOrigins": ["http://localhost:*", "http://127.0.0.1:*"],
+  "consentNoticeVersion": "1",
+  "retentionDays": 180,
+  "maxMessages": 60,
+  "maxMessageChars": 8000,
+  "maxBodyBytes": 524288,
+  "rag": {
+    "promptBudgetTokens": 3500,
+    "chunkTokens": 400,
+    "overlapTokens": 50,
+    "topK": 4,
+    "minScore": 0.45,
+    "retryMs": 60000,
+    "embedBatch": 16
+  },
+  "leakGuard": {
+    "windowWords": 8
+  },
+  "api": {
+    "basePath": "/api/assistant/v1",
+    "contractVersion": 1,
+    "headers": {
+      "correlationId": "X-Correlation-Id",
+      "conversationId": "X-Conversation-Id",
+      "featureLevel": "X-Assistant-Feature-Level",
+      "tools": "X-Assistant-Tools"
+    },
+    "toolsOffValue": "none",
+    "maxIdChars": 64,
+    "eventTypes": ["rating", "action", "api_result", "follow_up"],
+    "retryAfterSeconds": {
+      "rateLimited": 60,
+      "unavailable": 30
+    },
+    "cors": {
+      "maxAgeSeconds": 600,
+      "allowMethods": ["GET", "POST", "PUT", "OPTIONS"],
+      "allowHeaders": ["Authorization", "Content-Type", "X-Conversation-Id", "X-Request-ID", "X-Assistant-Tools"],
+      "exposeHeaders": ["X-Correlation-Id", "X-Assistant-Feature-Level", "Retry-After"]
+    },
+    "guardDoneReason": "guard"
+  },
+  "auth": {
+    "tokenType": "access",
+    "roleByRoleId": {
+      "1": "TECHNICIAN",
+      "2": "TECHNICIAN",
+      "3": "TECHNICIAN",
+      "4": "CUSTOMER"
+    }
+  },
+  "data": {
+    "consentFile": "consent.json",
+    "embeddingCacheFile": "embedding-cache.json",
+    "streams": {
+      "ops": "ops",
+      "events": "events",
+      "conversations": "conversations",
+      "llmCalls": "llm_calls"
+    },
+    "timestampLayout": "2006-01-02T15:04:05.000Z",
+    "userRefChars": 32,
+    "kbVersionChars": 12,
+    "purgeIntervalMs": 86400000,
+    "maxLogLineBytes": 67108864,
+    "toolDataTag": "tool_data",
+    "masking": {
+      "fields": {
+        "fullname": "<NAME>",
+        "phone": "<PHONE>",
+        "email": "<EMAIL>",
+        "address": "<ADDRESS>"
+      },
+      "nameField": "fullname",
+      "minNameChars": 2,
+      "email": {
+        "pattern": "[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+",
+        "replacement": "<EMAIL>"
+      },
+      "serial": {
+        "pattern": "(?i)\\b(?:imei|serial|s/n|sn)\\s*[:#]?\\s*[A-Z0-9-]{6,}",
+        "replacement": "<SERIAL>"
+      },
+      "address": {
+        "pattern": "(?i)\\b\\d+[A-Za-z]?(?:/\\d+)*\\s+(?:đường|phố|ngõ|ngách|hẻm|kiệt)\\s+[^\\n,.;\"]+",
+        "replacement": "<ADDRESS>"
+      },
+      "imei": {
+        "digits": 15,
+        "replacement": "<IMEI>"
+      },
+      "phone": {
+        "prefixes": ["+84", "84", "0"],
+        "minDigits": 8,
+        "maxDigits": 10,
+        "replacement": "<PHONE>"
+      }
+    }
+  }
+}

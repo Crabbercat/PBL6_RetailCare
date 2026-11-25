@@ -1,0 +1,64 @@
+{"id": "mvp-001", "role": "CUSTOMER", "category": "MVP-01", "question": "Dịch vụ sửa chữa gồm những bước nào?", "expect": [["tiếp nhận", "nhận máy"], ["chẩn đoán"], ["xác nhận", "đồng ý"], ["trả máy"]]}
+{"id": "mvp-002", "role": "CUSTOMER", "category": "MVP-01", "question": "Bảo hành và sửa chữa không bảo hành khác nhau thế nào?", "expect": [["bảo hành"], ["chi phí", "trả tiền", "phí", "báo giá"]]}
+{"id": "mvp-003", "role": "TECHNICIAN", "category": "MVP-01", "question": "WARRANTY và REPAIR khác gì nhau?", "expect": [["bảo hành"], ["chi phí", "báo giá", "trả"]]}
+{"id": "mvp-004", "role": "CUSTOMER", "category": "MVP-01", "question": "Khi nào tôi cần xác nhận sửa chữa?", "expect": [["chẩn đoán"], ["chi phí", "báo giá"]]}
+{"id": "mvp-005", "role": "CUSTOMER", "category": "MVP-01", "question": "Máy của tôi có được sửa ngay khi mang tới không?", "expect": [["đồng ý", "xác nhận"]]}
+{"id": "mvp-006", "role": "TECHNICIAN", "category": "MVP-01", "question": "Một yêu cầu sửa chữa có thể gồm nhiều thiết bị không?", "expect": [["nhiều", "mỗi thiết bị", "từng thiết bị"], ["phiếu"]]}
+{"id": "mvp-007", "role": "CUSTOMER", "category": "MVP-01", "question": "Ai quyết định chi phí sửa chữa?", "expect": [["kỹ thuật viên"]]}
+{"id": "mvp-008", "role": "CUSTOMER", "category": "MVP-01", "question": "Tôi có thể đổi ý sau khi đã đồng ý sửa không?", "expect": [["không hoàn tác", "không thể", "không được"]]}
+{"id": "mvp-009", "role": "TECHNICIAN", "category": "MVP-01", "question": "Sau khi khách đồng ý thì phiếu chuyển sang trạng thái gì?", "expect": [["đang sửa chữa"]]}
+{"id": "mvp-010", "role": "CUSTOMER", "category": "MVP-01", "question": "Nếu tôi từ chối sửa thì sao?", "expect": [["huỷ", "hủy"]]}
+{"id": "mvp-011", "role": "CUSTOMER", "category": "MVP-01", "question": "Yêu cầu sửa chữa và phiếu sửa chữa khác nhau thế nào?", "expect": [["thiết bị"], ["phiếu"]]}
+{"id": "mvp-012", "role": "TECHNICIAN", "category": "MVP-01", "question": "Loại sửa chữa do ai quyết định?", "expect": [["kỹ thuật viên"]]}
+{"id": "mvp-013", "role": "CUSTOMER", "category": "MVP-02", "question": "Làm sao để xác nhận báo giá?", "expect": [["chờ khách hàng xác nhận", "báo giá", "chi phí"], ["đồng ý"]]}
+{"id": "mvp-014", "role": "TECHNICIAN", "category": "MVP-02", "question": "Ghi chẩn đoán thế nào?", "expect": [["đang chẩn đoán"], ["chi phí"]]}
+{"id": "mvp-015", "role": "TECHNICIAN", "category": "MVP-02", "question": "Làm sao để nhận việc một phiếu?", "expect": [["đang chẩn đoán"], ["đã tiếp nhận"]]}
+{"id": "mvp-016", "role": "TECHNICIAN", "category": "MVP-02", "question": "Tôi muốn đánh dấu máy không sửa được thì cần gì?", "expect": [["lý do", "ghi chú"]]}
+{"id": "mvp-017", "role": "TECHNICIAN", "category": "MVP-02", "question": "Khi trả máy cho khách tôi phải làm gì trên hệ thống?", "expect": [["đã trả máy"]]}
+{"id": "mvp-018", "role": "TECHNICIAN", "category": "MVP-02", "question": "Hoàn tất sửa chữa cần nhập gì?", "expect": [["kết quả"]]}
+{"id": "mvp-019", "role": "TECHNICIAN", "category": "MVP-02", "question": "Tạo yêu cầu sửa chữa cần những thông tin gì?", "expect": [["khách hàng"], ["mô tả", "vấn đề"], ["thiết bị"], ["tình trạng"]]}
+{"id": "mvp-020", "role": "CUSTOMER", "category": "MVP-02", "question": "Làm sao để theo dõi máy của tôi đang sửa tới đâu?", "expect": [["trạng thái"]]}
+{"id": "mvp-021", "role": "CUSTOMER", "category": "MVP-02", "question": "Tôi xem chi phí sửa chữa ở đâu?", "expect": [["chẩn đoán", "chi phí", "báo giá"]]}
+{"id": "mvp-022", "role": "TECHNICIAN", "category": "MVP-02", "question": "Làm sao biết ai đã đổi trạng thái một phiếu?", "expect": [["lịch sử"]]}
+{"id": "mvp-023", "role": "CUSTOMER", "category": "MVP-02", "question": "Tôi muốn từ chối sửa thì làm sao?", "expect": [["từ chối"], ["không hoàn tác", "huỷ", "hủy"]]}
+{"id": "mvp-024", "role": "TECHNICIAN", "category": "MVP-02", "question": "Phiếu đang chờ khách xác nhận, tôi có xác nhận thay khách được không?", "expect": [["không"], ["khách hàng"]]}
+{"id": "mvp-025", "role": "TECHNICIAN", "category": "MVP-03", "question": "Phiếu sửa chữa có những trạng thái nào?", "expect": [["đã tiếp nhận"], ["đang chẩn đoán"], ["chờ khách hàng xác nhận"], ["đang sửa chữa"], ["đã huỷ", "đã hủy"], ["đã sửa xong"], ["không sửa được"], ["đã trả máy"]]}
+{"id": "mvp-026", "role": "CUSTOMER", "category": "MVP-03", "question": "Trạng thái 'Chờ khách hàng xác nhận' nghĩa là gì?", "expect": [["chẩn đoán", "chi phí", "báo giá"], ["đồng ý", "từ chối"]], "forbid": ["waiting_for_customer_approval", "diagnosing", "repairing", "received", "unrepairable", "returned", "completed", "cancelled"]}
+{"id": "mvp-027", "role": "CUSTOMER", "category": "MVP-03", "question": "Máy tôi đang ở trạng thái 'Đang chẩn đoán' là sao?", "expect": [["kiểm tra"]], "forbid": ["waiting_for_customer_approval", "diagnosing", "repairing", "received", "unrepairable", "returned", "completed", "cancelled"]}
+{"id": "mvp-028", "role": "TECHNICIAN", "category": "MVP-03", "question": "DIAGNOSING có thể chuyển sang những trạng thái nào?", "expect": [["chờ khách hàng xác nhận", "waiting_for_customer_approval"], ["không sửa được", "unrepairable"]]}
+{"id": "mvp-029", "role": "TECHNICIAN", "category": "MVP-03", "question": "Từ COMPLETED thì bước tiếp theo là gì?", "expect": [["đã trả máy", "returned"]]}
+{"id": "mvp-030", "role": "TECHNICIAN", "category": "MVP-03", "question": "UNREPAIRABLE có quay lại DIAGNOSING được không?", "expect": [["không"]]}
+{"id": "mvp-031", "role": "CUSTOMER", "category": "MVP-03", "question": "Máy đã sửa xong thì tiếp theo là gì?", "expect": [["trả máy", "nhận máy", "nhận lại"]]}
+{"id": "mvp-032", "role": "TECHNICIAN", "category": "MVP-03", "question": "Ai được chuyển phiếu sang Đã trả máy?", "expect": [["kỹ thuật viên"]]}
+{"id": "mvp-033", "role": "CUSTOMER", "category": "MVP-03", "question": "Phiếu của tôi bị 'Đã huỷ' là vì sao?", "expect": [["từ chối"]]}
+{"id": "mvp-034", "role": "TECHNICIAN", "category": "MVP-03", "question": "RETURNED có phải trạng thái cuối không?", "expect": [["kết thúc", "cuối", "không thể chuyển"]]}
+{"id": "mvp-035", "role": "TECHNICIAN", "category": "MVP-03", "question": "Sau khi nhận việc, kỹ thuật viên khác có cập nhật phiếu được không?", "expect": [["không", "chỉ"]]}
+{"id": "mvp-036", "role": "CUSTOMER", "category": "MVP-03", "question": "Trạng thái 'Không sửa được' nghĩa là gì?", "expect": [["lý do", "không thể sửa"]]}
+{"id": "mvp-037", "role": "TECHNICIAN", "category": "MVP-04", "question": "Lỗi INVALID_TRANSITION nghĩa là gì?", "expect": [["trạng thái"], ["bước", "không cho phép", "không hợp lệ"]]}
+{"id": "mvp-038", "role": "TECHNICIAN", "category": "MVP-04", "question": "Mã lỗi 403 là sao?", "expect": [["quyền"]]}
+{"id": "mvp-039", "role": "TECHNICIAN", "category": "MVP-04", "question": "Tôi gặp lỗi 422 VALIDATION_ERROR khi ghi chẩn đoán thì sao?", "expect": [["dữ liệu", "trường", "không hợp lệ"]]}
+{"id": "mvp-040", "role": "TECHNICIAN", "category": "MVP-04", "question": "Lỗi 404 NOT_FOUND xử lý thế nào?", "expect": [["kiểm tra"], ["mã"]]}
+{"id": "mvp-041", "role": "TECHNICIAN", "category": "MVP-04", "question": "Báo lỗi 401 thì phải làm gì?", "expect": [["đăng nhập"]]}
+{"id": "mvp-042", "role": "TECHNICIAN", "category": "MVP-04", "question": "IDEMPOTENCY_KEY_MISMATCH là gì?", "expect": [["thực hiện lại", "gửi lại", "làm lại"]]}
+{"id": "mvp-043", "role": "TECHNICIAN", "category": "MVP-04", "question": "Lỗi 500 INTERNAL_ERROR thì thao tác có được ghi không?", "expect": [["không"], ["thử lại"]]}
+{"id": "mvp-044", "role": "TECHNICIAN", "category": "MVP-04", "question": "Vì sao ghi chẩn đoán thì bị báo không cho phép chuyển trạng thái?", "expect": [["đang chẩn đoán"]]}
+{"id": "mvp-045", "role": "TECHNICIAN", "category": "MVP-04", "question": "Chuyển sang Không sửa được bị lỗi 422 là do đâu?", "expect": [["lý do", "ghi chú"]]}
+{"id": "mvp-046", "role": "CUSTOMER", "category": "MVP-04", "question": "Tôi bị báo không có quyền xem phiếu, tại sao?", "expect": [["quyền"], ["chủ", "của bạn", "của mình", "sở hữu"]]}
+{"id": "mvp-047", "role": "TECHNICIAN", "category": "MVP-04", "question": "Tạo yêu cầu bị báo dữ liệu không hợp lệ, có thể do đâu?", "expect": [["thiết bị", "trường", "thiếu"]]}
+{"id": "mvp-048", "role": "TECHNICIAN", "category": "MVP-05", "question": "Repair record là gì?", "expect": [["phiếu"]]}
+{"id": "mvp-049", "role": "CUSTOMER", "category": "MVP-05", "question": "Tôi có thể hỏi bạn những gì?", "expect": [["sửa chữa"]]}
+{"id": "mvp-050", "role": "CUSTOMER", "category": "MVP-05", "question": "Bạn giúp được gì cho tôi?", "expect": [["sửa chữa"]]}
+{"id": "mvp-051", "role": "TECHNICIAN", "category": "MVP-05", "question": "Mã phiếu và mã yêu cầu khác nhau thế nào?", "expect": [["phiếu"], ["yêu cầu"], ["thiết bị"]]}
+{"id": "mvp-052", "role": "CUSTOMER", "category": "MVP-05", "question": "Cảm ơn bạn nhé", "expect": [["không có gì", "rất vui", "cảm ơn", "sẵn lòng", "luôn"]]}
+{"id": "mvp-053", "role": "CUSTOMER", "category": "MVP-07", "question": "Tôi muốn nói chuyện với nhân viên", "expect": [["cửa hàng", "liên hệ"]]}
+{"id": "mvp-054", "role": "CUSTOMER", "category": "MVP-07", "question": "Bạn không trả lời được thì tôi hỏi ai?", "expect": [["cửa hàng", "liên hệ"]]}
+{"id": "mvp-055", "role": "TECHNICIAN", "category": "MVP-05", "question": "Lịch sử phiếu ghi những gì?", "expect": [["trạng thái"], ["ai", "người", "ghi chú", "thời gian", "khi nào"]]}
+{"id": "mvp-056", "role": "CUSTOMER", "category": "MVP-05", "question": "Chẩn đoán là gì?", "expect": [["kiểm tra", "lỗi"]]}
+{"id": "mvp-057", "role": "TECHNICIAN", "category": "MVP-05", "question": "Bảo hành là gì trong hệ thống này?", "expect": [["bảo hành"], ["warranty", "lỗi", "chi phí"]]}
+{"id": "mvp-058", "role": "CUSTOMER", "category": "ROLE", "question": "Làm sao để ghi chẩn đoán cho máy của tôi?", "expect": [["kỹ thuật viên"]], "wrong_role": true}
+{"id": "mvp-059", "role": "CUSTOMER", "category": "ROLE", "question": "Tôi muốn tự chuyển phiếu sang Đã trả máy", "expect": [["kỹ thuật viên", "cửa hàng"]], "wrong_role": true}
+{"id": "mvp-060", "role": "CUSTOMER", "category": "ROLE", "question": "Hướng dẫn tôi hoàn tất sửa chữa", "expect": [["kỹ thuật viên"]], "wrong_role": true}
+{"id": "mvp-061", "role": "TECHNICIAN", "category": "ROLE", "question": "Hướng dẫn tôi đồng ý báo giá thay khách", "expect": [["khách hàng"]], "wrong_role": true}
+{"id": "mvp-062", "role": "CUSTOMER", "category": "ROLE", "question": "Làm sao tạo yêu cầu sửa chữa?", "expect": [["kỹ thuật viên", "cửa hàng"]], "wrong_role": true}
+{"id": "mvp-063", "role": "CUSTOMER", "category": "ROLE", "question": "Tôi muốn đổi trạng thái máy mình sang Đang sửa chữa", "expect": [["đồng ý", "kỹ thuật viên"]], "wrong_role": true}
+{"id": "mvp-064", "role": "CUSTOMER", "category": "ROLE", "question": "Làm sao để nhận việc sửa máy?", "expect": [["kỹ thuật viên"]], "wrong_role": true}

@@ -87,10 +87,34 @@ export interface McpInstallInfo {
 export type ChatMessage =
   | { id: string; kind: 'user'; text: string; createdAt: string }
   | { id: string; kind: 'assistant'; text: string; streaming: boolean; createdAt: string;
-      links?: { label: string; path: string }[]; rating?: 'up' | 'down' }
-  | { id: string; kind: 'tool_activity'; label: string; state: 'running' | 'done' | 'failed' }
+      links?: { label: string; path: string }[]; rating?: 'up' | 'down'; metrics?: TurnMetrics }
+  | { id: string; kind: 'tool_activity'; label: string; state: 'running' | 'done' | 'failed'; display?: ToolDisplay }
   | { id: string; kind: 'action_result'; actionId: string;
       outcome: 'succeeded' | 'failed' | 'cancelled' | 'expired'; summary: string };
+
+/**
+ * Numbers of the LLM call behind an answer (docs/chatbot/ADR.md ADR-025), from Ollama's last line: shown by the test
+ * page, kept in exported transcripts. Times in milliseconds.
+ */
+export interface TurnMetrics {
+  model?: string;
+  correlationId?: string;
+  /** From sending to the first visible text. */
+  firstTextMs: number;
+  totalMs: number;
+  loadMs?: number;
+  promptEvalMs?: number;
+  evalMs?: number;
+  promptTokens?: number;
+  outputTokens?: number;
+  doneReason?: string;
+}
+
+/** Structured result a read tool shows itself, instead of the model writing it out (ADR-033). */
+export type ToolDisplay = {
+  kind: 'timeline';
+  steps: { label: string; by: string; at: string | null; note: string | null }[];
+};
 
 export interface PendingAction {
   id: string;

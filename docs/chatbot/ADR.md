@@ -396,9 +396,9 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 
 **Phương án:** biểu đồ: (a) model in khối ` ```chart ` JSON theo một lược đồ, trang vẽ bằng thư viện biểu đồ; (b) chỉ trang tự vẽ từ kết quả tool (như ADR-033). Ảnh: (a) cho mọi URL; (b) chỉ host trong danh sách cấu hình.
 
-**Quyết định:** thêm `remark-gfm`; khối ` ```chart ` theo lược đồ cố định (system prompt mô tả, trang kiểm lược đồ, sai thì hiện dạng code); ảnh chỉ từ host trong cấu hình; bỏ HTML thô.
+**Quyết định:** thêm `remark-gfm`; khối ` ```chart ` theo lược đồ cố định (system prompt mô tả, trang kiểm lược đồ, sai thì hiện dạng code); ảnh chỉ từ host trong cấu hình (`imageHosts`, chỉ `https`); bỏ HTML thô. Khi làm (2026-11-25) đổi một điểm: biểu đồ vẽ bằng **SVG tự viết** (cột, đường; tối đa 24 nhãn, 4 series) thay vì thư viện biểu đồ, vì trợ lý sửa chữa chỉ cần vài biểu đồ đơn giản và thư viện sẽ thêm hàng trăm KB vào bundle.
 
-**Tradeoff:** được: câu trả lời dễ đọc. Mất: thêm dependency và kích thước bundle (thư viện biểu đồ, nạp lười); model nhỏ có thể in sai lược đồ; ảnh từ host ngoài có thể lộ địa chỉ IP người dùng và bị dùng để theo dõi (lý do có danh sách host); system prompt dài thêm.
+**Tradeoff:** được: câu trả lời dễ đọc; SVG tự viết không thêm dependency. Mất: chỉ có loại biểu đồ đơn giản (muốn tròn, chồng cột… phải tự viết hoặc khi đó mới thêm thư viện); `remark-gfm` thêm một dependency; model nhỏ có thể in sai lược đồ; ảnh từ host ngoài có thể lộ địa chỉ IP người dùng và bị dùng để theo dõi (lý do có danh sách host); system prompt dài thêm.
 
 ## ADR-033 Lịch sử phiếu dạng timeline do trang tự vẽ từ kết quả tool
 

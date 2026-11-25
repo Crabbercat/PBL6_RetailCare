@@ -1,8 +1,11 @@
 import { Bot, CircleAlert, CircleCheck, CircleX, Clock, Loader2, RotateCcw, Send, Square, ThumbsDown, ThumbsUp } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { isValidElement, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import type { AssistantController, AssistantSnapshot, ChatMessage } from '../contract';
+import { parseChart } from './chart';
 import { ConfirmCard } from './ConfirmCard';
+import { ChartView, MetricsLine, TimelineView } from './Visuals';
 import './assistant.css';
 
 export interface AssistantPageProps {
@@ -11,6 +14,10 @@ export interface AssistantPageProps {
   quickReplies?: string[];
   /** Internal links in answers open through this (host.navigate). */
   onNavigate?(path: string): void;
+  /** Hosts images in answers may come from (e.g. product images); any other image is not loaded. Empty: no images. */
+  imageHosts?: readonly string[];
+  /** Show the numbers of each LLM call under the answer (test page only, ADR-025). */
+  showMetrics?: boolean;
 }
 
 export function useAssistantSnapshot(controller: AssistantController): AssistantSnapshot {
@@ -24,16 +31,44 @@ const STATUS_TEXT: Partial<Record<AssistantSnapshot['status'], string>> = {
   awaiting_confirmation: 'Chờ bạn xác nhận thao tác',
 };
 
-/** Safe markdown: no raw HTML, no images, only app-internal links (detailed-spec 8). */
-function SafeMarkdown({ text, onNavigate }: { text: string; onNavigate?(path: string): void }) {
+const allowedImage = (src: string | undefined, hosts: readonly string[]) => {
+  if (!src) return false;
+  try {
+    const url = new URL(src);
+    return url.protocol === 'https:' && hosts.includes(url.hostname);
+  } catch {
+    return false;
+  }
+};
+
+/** The text of a ```chart block, or null for any other code block. */
+function chartSource(children: ReactNode): string | null {
+  if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) return null;
+  const { className, children: code } = children.props;
+  return className === 'language-chart' && typeof code === 'string' ? code : null;
+}
+
+/**
+ * Safe markdown (detailed-spec 8, ADR-032): GFM tables, ```chart blocks drawn as charts, images only from imageHosts,
+ * no raw HTML, only app-internal links.
+ */
+export function SafeMarkdown({ text, onNavigate, imageHosts }: { text: string; onNavigate?(path: string): void; imageHosts: readonly string[] }) {
   return (
     <Markdown
-      disallowedElements={['img']}
-      unwrapDisallowed
+      remarkPlugins={[remarkGfm]}
       components={{
         a: ({ href, children }) => (href && href.startsWith('/') && !href.startsWith('//') ? (
           <a href={href} onClick={(event) => { event.preventDefault(); onNavigate?.(href); }}>{children}</a>
         ) : <span>{children}</span>),
+        img: ({ src, alt }) => (typeof src === 'string' && allowedImage(src, imageHosts)
+          ? <img src={src} alt={alt ?? ''} loading="lazy" referrerPolicy="no-referrer" className="ra-img" />
+          : <span>{alt}</span>),
+        table: ({ children }) => <div className="ra-table"><table>{children}</table></div>,
+        pre: ({ children }) => {
+          const source = chartSource(children);
+          const spec = source === null ? null : parseChart(source);
+          return spec ? <ChartView spec={spec} /> : <pre>{children}</pre>;
+        },
       }}
     >
       {text}
@@ -41,28 +76,34 @@ function SafeMarkdown({ text, onNavigate }: { text: string; onNavigate?(path: st
   );
 }
 
-function MessageView({ message, controller, onNavigate }: { message: ChatMessage; controller: AssistantController; onNavigate?(path: string): void }) {
+interface ViewOptions { onNavigate?(path: string): void; imageHosts: readonly string[]; showMetrics: boolean }
+
+function MessageView({ message, controller, options }: { message: ChatMessage; controller: AssistantController; options: ViewOptions }) {
   switch (message.kind) {
     case 'user':
       return <div className="ra-msg ra-msg--user">{message.text}</div>;
     case 'assistant':
       return (
         <div className="ra-msg ra-msg--assistant">
-          <SafeMarkdown text={message.text} onNavigate={onNavigate} />
+          <SafeMarkdown text={message.text} onNavigate={options.onNavigate} imageHosts={options.imageHosts} />
           {message.streaming ? <span className="ra-caret" aria-hidden /> : (
             <div className="ra-rate">
               <button type="button" aria-label="Hữu ích" aria-pressed={message.rating === 'up'} className={message.rating === 'up' ? 'ra-on' : ''} onClick={() => controller.rate(message.id, 'up')}><ThumbsUp size={14} /></button>
               <button type="button" aria-label="Không hữu ích" aria-pressed={message.rating === 'down'} className={message.rating === 'down' ? 'ra-on' : ''} onClick={() => controller.rate(message.id, 'down')}><ThumbsDown size={14} /></button>
             </div>
           )}
+          {options.showMetrics && message.metrics && !message.streaming && <MetricsLine metrics={message.metrics} />}
         </div>
       );
     case 'tool_activity':
       return (
-        <div className={`ra-activity ra-activity--${message.state}`}>
-          {message.state === 'running' ? <Loader2 size={14} className="ra-spin" /> : message.state === 'done' ? <CircleCheck size={14} /> : <CircleX size={14} />}
-          {message.label}
-        </div>
+        <>
+          <div className={`ra-activity ra-activity--${message.state}`}>
+            {message.state === 'running' ? <Loader2 size={14} className="ra-spin" /> : message.state === 'done' ? <CircleCheck size={14} /> : <CircleX size={14} />}
+            {message.label}
+          </div>
+          {message.display?.kind === 'timeline' && <TimelineView display={message.display} />}
+        </>
       );
     case 'action_result': {
       const Icon = message.outcome === 'succeeded' ? CircleCheck : message.outcome === 'expired' ? Clock : message.outcome === 'cancelled' ? CircleX : CircleAlert;
@@ -91,7 +132,8 @@ function ConsentNotice({ controller }: { controller: AssistantController }) {
   );
 }
 
-export function AssistantPage({ controller, quickReplies = [], onNavigate }: AssistantPageProps) {
+export function AssistantPage({ controller, quickReplies = [], onNavigate, imageHosts = [], showMetrics = false }: AssistantPageProps) {
+  const options: ViewOptions = { onNavigate, imageHosts, showMetrics };
   const snapshot = useAssistantSnapshot(controller);
   const [text, setText] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
@@ -125,7 +167,7 @@ export function AssistantPage({ controller, quickReplies = [], onNavigate }: Ass
             <p>Xin chào! Mình có thể giải thích quy trình sửa chữa, trạng thái phiếu và mã lỗi{snapshot.featureLevel === 'GOAL' || snapshot.featureLevel === 'GOAL_R' ? ', và tra cứu phiếu của bạn' : ''}.</p>
           </div>
         )}
-        {snapshot.messages.map((message) => <MessageView key={message.id} message={message} controller={controller} onNavigate={onNavigate} />)}
+        {snapshot.messages.map((message) => <MessageView key={message.id} message={message} controller={controller} options={options} />)}
         {snapshot.pendingAction && (
           <ConfirmCard
             key={snapshot.pendingAction.id}

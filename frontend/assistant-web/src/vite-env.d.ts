@@ -6,5 +6,6 @@ declare const __APP_CONFIG__: {
   assistantUrl: string;
   mainWebUrl: string;
   timeZone: string;
+  imageHosts: string[];
   testAccounts: import('./app/testAccounts').TestAccount[];
 };

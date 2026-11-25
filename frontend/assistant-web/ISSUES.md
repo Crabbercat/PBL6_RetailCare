@@ -6,7 +6,7 @@ Lỗi phía trang (giao diện, executor) tìm thấy khi test tay. Lỗi phía 
 
 **Nguyên nhân:** `src/modules/assistant/ui/AssistantPage.tsx` dùng `react-markdown` không có plugin `remark-gfm`, nên cú pháp bảng (`| … |`) của GFM không được dịch thành bảng.
 
-- [ ] Thêm `remark-gfm` và CSS cho bảng (cuộn ngang trên màn hình hẹp). Quyết định: ADR-032. Xong khi: câu trả lời có bảng hiện thành bảng; test render một bảng.
+- [x] (xong 2026-11-25) Thêm `remark-gfm` và CSS cho bảng (cuộn ngang trên màn hình hẹp). Quyết định: ADR-032. Xong khi: câu trả lời có bảng hiện thành bảng; test render một bảng.
 
 ## 2. Thời gian hiển thị theo GMT+0
 

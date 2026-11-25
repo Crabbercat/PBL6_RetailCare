@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import type { AssistantController, AssistantHost, FeatureLevel, UserRole } from '../modules/assistant/contract';
 import {
   API_BASE, apiFetch, ASSISTANT_BASE, findCustomerId, getAccessToken, login, logout, MAIN_WEB_URL, readSession,
-  SESSION_EXPIRED_EVENT, TEST_ACCOUNTS, TIME_ZONE, type Session,
+  SESSION_EXPIRED_EVENT, TEST_ACCOUNTS, TIME_ZONE, IMAGE_HOSTS, type Session,
 } from './session';
+import { buildTranscript, transcriptFileName } from './transcript';
 import type { TestAccount } from './testAccounts';
 import './app.css';
 
@@ -49,6 +50,27 @@ function AccountPicker({ onLogin }: { onLogin(session: Session): void }) {
 }
 
 type Loaded = { controller: AssistantController; Page: typeof import('../modules/assistant/ui').AssistantPage; role: UserRole };
+
+/** Downloads what the tester saw, for one case of docs/chatbot/manual-test-cases.md (ADR-036). */
+function TranscriptButton({ loaded, session, level }: { loaded: Loaded; session: Session; level: FeatureLevel }) {
+  const [caseId, setCaseId] = useState('');
+  const download = () => {
+    const at = new Date();
+    const snapshot = loaded.controller.getSnapshot();
+    const text = buildTranscript({ caseId: caseId.trim(), username: session.username, role: loaded.role, featureLevel: level, exportedAt: at,
+      messages: snapshot.messages, pendingAction: snapshot.pendingAction });
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: transcriptFileName(caseId, at) });
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <span className="app-transcript">
+      <input value={caseId} onChange={(event) => setCaseId(event.target.value)} placeholder="Case (vd B2.1)" aria-label="Mã case đang test" />
+      <button type="button" className="app-btn" onClick={download}>Tải bản ghi</button>
+    </span>
+  );
+}
 
 function ChatScreen({ session, onExit }: { session: Session; onExit(): void }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -97,6 +119,7 @@ function ChatScreen({ session, onExit }: { session: Session; onExit(): void }) {
         {loaded && <span className="app-chip">{ROLE_LABEL[loaded.role]}</span>}
         {loaded && <span className="app-chip">{session.username}</span>}
         {loaded && <span className="app-chip">{LEVEL_LABEL[level]}</span>}
+        {loaded && <TranscriptButton loaded={loaded} session={session} level={level} />}
         <button type="button" className="app-btn app-header__out" onClick={signOut}>Đổi tài khoản</button>
       </header>
       <main className="app-main">
@@ -106,6 +129,8 @@ function ChatScreen({ session, onExit }: { session: Session; onExit(): void }) {
           <loaded.Page
             controller={loaded.controller}
             quickReplies={QUICK_REPLIES[loaded.role]}
+            imageHosts={IMAGE_HOSTS}
+            showMetrics
             onNavigate={(path) => window.open(`${MAIN_WEB_URL}${path}`, '_blank', 'noopener')}
           />
         )}

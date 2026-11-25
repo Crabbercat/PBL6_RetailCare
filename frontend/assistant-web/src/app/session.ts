@@ -13,6 +13,7 @@ export const ASSISTANT_BASE = __APP_CONFIG__.assistantUrl;
 export const MAIN_WEB_URL = __APP_CONFIG__.mainWebUrl;
 export const TEST_ACCOUNTS = __APP_CONFIG__.testAccounts;
 export const TIME_ZONE = __APP_CONFIG__.timeZone;
+export const IMAGE_HOSTS = __APP_CONFIG__.imageHosts;
 
 export interface Session {
   userId: number;

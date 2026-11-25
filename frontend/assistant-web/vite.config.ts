@@ -12,8 +12,8 @@ import { parseTestAccounts, type TestAccount } from './src/app/testAccounts';
  * with (local test data, see test-data/seed.mjs); there is no other secret, so no .env.
  */
 const URL_KEYS = ['apiGatewayUrl', 'assistantUrl', 'mainWebUrl'] as const;
-const KEYS = [...URL_KEYS, 'timeZone', 'testAccountsFile'] as const;
-type AppConfig = Record<(typeof URL_KEYS)[number], string> & { timeZone: string; testAccounts: TestAccount[] };
+const KEYS = [...URL_KEYS, 'timeZone', 'imageHosts', 'testAccountsFile'] as const;
+type AppConfig = Record<(typeof URL_KEYS)[number], string> & { timeZone: string; imageHosts: string[]; testAccounts: TestAccount[] };
 
 const envName = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase();
 const width = (text: string) => [...text.normalize('NFC')].length;
@@ -50,6 +50,14 @@ function loadAppConfig(): AppConfig {
     config.timeZone = timeZone.trim();
   } catch {
     problems.push('config.json: thiếu hoặc sai "timeZone" (múi giờ IANA, ví dụ "Asia/Ho_Chi_Minh")');
+  }
+  // Hosts images in answers may come from (ADR-032); an empty list allows none. The env var is comma-separated.
+  const hostsEnv = process.env[envName('imageHosts')];
+  const imageHosts = hostsEnv !== undefined ? hostsEnv.split(',').map((host) => host.trim()).filter(Boolean) : file.imageHosts;
+  if (Array.isArray(imageHosts) && imageHosts.every((host) => typeof host === 'string' && host.trim() && !host.includes('/'))) {
+    config.imageHosts = imageHosts.map((host) => host.trim());
+  } else {
+    problems.push('config.json: thiếu hoặc sai "imageHosts" (mảng tên host, ví dụ ["cdn.retailcare.vn"]; [] là không cho ảnh nào)');
   }
   const accountsFile = process.env[envName('testAccountsFile')] ?? file.testAccountsFile;
   if (typeof accountsFile !== 'string' || !accountsFile.trim()) {

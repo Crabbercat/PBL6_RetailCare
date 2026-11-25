@@ -1,4 +1,4 @@
-import type { ActionField, UserRole } from '../contract';
+import type { ActionField, ToolDisplay, UserRole } from '../contract';
 import { argsSchema, type ArgsSchema, type JsonSchema } from './argsSchema';
 import { formatMoney, formatTime, STATUS_LABELS, statusLabel, type RepairStatus } from './repair';
 
@@ -59,6 +59,8 @@ export interface ToolExecutor<A = Record<string, unknown>> {
   card?(args: A, ctx: ToolContext, currentStatus: RepairStatus | null): ActionCard;
   /** Write tools: the repair record whose current status the card should show. */
   recordId?(args: A): number;
+  /** Read tools that show their result themselves (e.g. a timeline), from the raw API data (ADR-033). */
+  display?(data: unknown, ctx: ToolContext): ToolDisplay;
   /** Write tools: what to tell the host app after success. */
   changed?(args: A, data: unknown): { kind: 'service_request' | 'repair_record'; id: number };
 }
@@ -83,6 +85,15 @@ function changedByLabel(status: RepairStatus, updatedBy: number, ctx: ToolContex
   if (status === 'REPAIRING' || status === 'CANCELLED') return ctx.role === 'CUSTOMER' ? 'bạn' : 'khách hàng';
   if (ctx.role === 'TECHNICIAN' && updatedBy === ctx.userId) return 'bạn';
   return ctx.role === 'CUSTOMER' ? 'kỹ thuật viên' : 'kỹ thuật viên khác';
+}
+
+type HistoryRow = { status: RepairStatus; updated_by: number; note: string | null; created_at: string };
+
+/** Status changes of a repair record, oldest first, as both the model and the timeline see them. */
+function historySteps(data: unknown, ctx: ToolContext): ToolDisplay['steps'] {
+  return (data as HistoryRow[]).map((row) => ({
+    label: statusLabel(row.status), by: changedByLabel(row.status, row.updated_by, ctx), at: formatTime(row.created_at, ctx.timeZone), note: row.note,
+  }));
 }
 
 function summarizeRequest(request: ServiceRequestResult, ctx: ToolContext) {
@@ -218,11 +229,8 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     autofill: [],
     request: (args) => ({ method: 'GET', path: `/repair-records/${args.repair_id}/history` }),
     activity: (args) => `Xem lịch sử phiếu #${args.repair_id}`,
-    summarize: (data, ctx) => (data as { status: RepairStatus; updated_by: number; note: string | null; created_at: string }[])
-      .map((row) => ({
-        status_label: statusLabel(row.status), changed_by: changedByLabel(row.status, row.updated_by, ctx), note: row.note,
-        at: formatTime(row.created_at, ctx.timeZone),
-      })),
+    summarize: (data, ctx) => historySteps(data, ctx).map((step) => ({ status_label: step.label, changed_by: step.by, note: step.note, at: step.at })),
+    display: (data, ctx) => ({ kind: 'timeline', steps: historySteps(data, ctx) }),
   }),
   search_customers: executor<SearchArgs>({
     autofill: [],

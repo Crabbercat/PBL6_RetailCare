@@ -3,5 +3,6 @@
   "assistantUrl": "http://localhost:8090",
   "mainWebUrl": "http://localhost:5173",
   "timeZone": "Asia/Ho_Chi_Minh",
+  "imageHosts": [],
   "testAccountsFile": "test-data/seed-data.json"
 }

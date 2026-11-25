@@ -7,6 +7,7 @@ import type {
   AssistantController, AssistantError, AssistantHost, AssistantSnapshot, ChatMessage, FeatureLevel, PendingAction,
 } from '../contract';
 import { AuthExpiredError, currentStatus, executeTool } from './executor';
+import { turnMetrics } from './metrics';
 import { createChatFetch, EmptyReplyError, fetchConfig, postEvent, putConsent, toAssistantError, type ChatFetchHooks } from './gateway';
 import { buildAgentGraph, CONFIRM_NODE, confirmableCall, pendingToolCalls, type AgentGraph, type Decision } from './graph';
 import { buildTools, type ContractTool, type ToolContext, type ToolDef } from './tools';
@@ -113,12 +114,15 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     let full: AIMessageChunk | null = null;
     let lastText = '';
     const id = uuid();
+    const startedAt = now();
+    let firstTextAt: number | null = null;
     streamingId = null;
     for await (const chunk of await model!.stream(messages, { signal: turnAbort?.signal })) {
       full = full ? full.concat(chunk) : chunk;
       const text = typeof chunk.content === 'string' ? chunk.content : '';
       if (!text) continue;
       lastText = text;
+      firstTextAt ??= now();
       if (!streamingId) {
         streamingId = id;
         addMessage({ id, kind: 'assistant', text: '', streaming: true, createdAt: isoNow(now) });
@@ -140,6 +144,10 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     if (guarded !== null && streamingId) {
       updateMessage(streamingId, (message) => (message.kind === 'assistant' ? { ...message, text: guarded } : message));
     }
+    if (streamingId) {
+      const metrics = turnMetrics(full?.response_metadata, startedAt, firstTextAt, now(), correlationByMessage.get(streamingId) ?? correlationId);
+      updateMessage(streamingId, (message) => (message.kind === 'assistant' ? { ...message, metrics } : message));
+    }
     streamingId = null;
     return new AIMessage({
       id,
@@ -154,7 +162,8 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     addMessage({ id: activityId, kind: 'tool_activity', label: def.activity(args), state: 'running' });
     try {
       const outcome = await executeTool(host, def, args, ctx, { signal: turnAbort?.signal });
-      updateMessage(activityId, (message) => ({ ...message, state: outcome.ok ? 'done' : 'failed' } as ChatMessage));
+      const display = outcome.ok && def.display ? def.display(outcome.data, ctx) : undefined;
+      updateMessage(activityId, (message) => ({ ...message, state: outcome.ok ? 'done' : 'failed', ...(display ? { display } : {}) } as ChatMessage));
       postEvent(host, { type: 'api_result', conversation_id: conversationId, correlation_id: correlationId, tool: def.name, status: outcome.status });
       return outcome;
     } catch (error) {

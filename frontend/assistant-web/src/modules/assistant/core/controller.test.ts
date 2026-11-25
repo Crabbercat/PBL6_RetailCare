@@ -77,6 +77,28 @@ describe('empty replies (ADR-035)', () => {
   });
 });
 
+describe('what the page shows (ADR-025, ADR-033)', () => {
+  it('draws the history as a timeline and attaches the numbers of the call to the answer', async () => {
+    const history = [{ status: 'RECEIVED', updated_by: 7, note: null, created_at: '2026-11-24T16:14:20Z' },
+      { status: 'DIAGNOSING', updated_by: 7, note: null, created_at: '2026-11-24T16:15:20Z' }];
+    const handler: ApiHandler = (call) => (call.url.includes('/history') ? json(history) : json([]));
+    const { controller } = setup([
+      { toolCalls: [{ name: 'get_repair_history', args: { repair_id: 9001 } }] },
+      { text: 'Phiếu đang Đang chẩn đoán.', doneReason: 'stop' },
+    ], { handler });
+    await controller.send('Lịch sử phiếu 9001');
+    const { messages } = controller.getSnapshot();
+    const activity = messages.find((m) => m.kind === 'tool_activity');
+    expect(activity).toMatchObject({ state: 'done', display: { kind: 'timeline', steps: [
+      { label: 'Đã tiếp nhận', by: 'bạn', at: '24/11/2026 23:14', note: null },
+      { label: 'Đang chẩn đoán', by: 'bạn', at: '24/11/2026 23:15', note: null },
+    ] } });
+    const answer = messages.find((m) => m.kind === 'assistant');
+    expect(answer).toMatchObject({ metrics: { doneReason: 'stop' } });
+    expect(answer?.kind === 'assistant' && answer.metrics!.totalMs).toBeGreaterThanOrEqual(0);
+  });
+});
+
 describe('leak guard (ADR-017)', () => {
   it('replaces the cut reply with the refusal, on screen and in the history', async () => {
     const refusal = 'Phần này là hướng dẫn nội bộ của trợ lý nên mình không chia sẻ được.';

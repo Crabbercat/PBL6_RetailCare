@@ -1,0 +1,117 @@
+# ISSUES – Assistant Gateway
+
+Lỗi tìm thấy khi test tay. Việc chuẩn bị deploy và cải tiến nằm ở `TODO.md`; lỗi phía trang ở `frontend/assistant-web/ISSUES.md`; quyết định và tradeoff ở `docs/chatbot/ADR.md`.
+
+## 1. Bot ngừng trả lời / đôi lúc không phản hồi (ghi 2026-11-25)
+
+### Hiện tượng
+
+Đang test bằng tài khoản KTV với model `qwen3.5:9b-q4_K_M` (API trên Colab). Sau nhiều lượt, mọi câu hỏi ("Lịch sử phiếu 7007", "Xin chào?", "alo alo?") đều không có câu trả lời nào hiện ra, cũng không có báo lỗi. Gateway vẫn healthy, mọi lượt trả HTTP 200.
+
+### Nguyên nhân (đã đo)
+
+**a) Cửa sổ ngữ cảnh đầy.** Trang gửi lại toàn bộ hội thoại mỗi lượt (gồm kết quả tool, tối đa `maxMessages` = 60 tin), cộng system prompt khoảng 4–5 nghìn token (KB nhồi thẳng vào prompt). Gateway không cắt bớt gì. Log `ops` của các lượt cuối:
+
+| Lúc (giờ VN) | prompt_tokens | output_tokens | 8192 − prompt |
+|---|---|---|---|
+| 00:18:34 | 8128 | 64 | 64 |
+| 00:19:39 | 8147 | 45 | 45 |
+| 00:19:52 | 8166 | 26 | 26 |
+| 00:20:06 | 8180 | 12 | 12 |
+
+Số token model được sinh ra đúng bằng phần còn trống của `numCtx` = 8192.
+
+**b) Model suy nghĩ trước khi trả lời.** `config.json` có `"think": null` (không gửi). `qwen3.5:9b` có khả năng `thinking` nên mặc định suy nghĩ; phần suy nghĩ (`message.thinking`) không hiển thị. Khi ngữ cảnh gần đầy, vài chục token còn lại bị tiêu hết vào phần suy nghĩ nên `content` rỗng. Đo trên API Colab, câu "Chào bạn": không gửi `think` 25,9 s / 691 token; `think: false` 3,0 s / 58 token.
+
+**c) Trang im lặng khi câu trả lời rỗng** (`done_reason` = `length`): xem `frontend/assistant-web/ISSUES.md`.
+
+**Nguyên nhân khác cần loại trừ khi gặp lại** (tra theo correlation id trong log `ops` và `docker compose logs assistant-gateway`):
+
+- leak guard cắt câu trả lời (log `[guard] … reply cut`, `ops` có `prompt_leak_blocked`): xem #3;
+- nạp model nguội lâu hơn `firstByteTimeoutMs` (90 s): log `LLM first byte timeout`, trang báo không khả dụng;
+- URL Colab đã chết hoặc khoá đổi: log `LLM unreachable` / `LLM responded 401`, trang báo không khả dụng; chạy lại `scripts/connect-llm.sh`;
+- container Gateway đã dừng (`docker compose ps` thấy `Exited`): mọi lượt lỗi mạng; `docker compose up -d`.
+
+### Cách tạm để test tiếp
+
+"Đổi tài khoản" rồi chọn lại để bắt đầu hội thoại mới; hoặc tắt suy nghĩ tạm: thêm `THINK: "false"` vào `environment` trong `compose.yaml` rồi `docker compose up -d` (khóa `think` sẽ bị xoá khi làm ADR-013).
+
+### Việc cần làm
+
+- [ ] **Bỏ hẳn chế độ suy nghĩ.** Quyết định: ADR-013 (tradeoff ghi ở đó). Xoá khóa `think` khỏi `config.json`; Gateway hỏi `/api/show` một lần cho mỗi model (khởi động, khi `llm-api/config.json` đổi model, cả `fallbackLlm`) và gửi `think: false` khi model có `thinking`, không gửi gì với model không có; eval bỏ `--think`. Xong khi: test với model giả có và không có `thinking`; với `qwen3.5:9b` trên Colab, "Chào bạn" trả lời trong vài giây, không có phần suy nghĩ.
+- [ ] **Gateway cắt lịch sử cũ.** Quyết định: ADR-014. Ước lượng token của system prompt + hội thoại; vượt `numCtx − numPredict` thì bỏ các lượt cũ nhất theo cặp hỏi–đáp (không tách lời gọi tool khỏi kết quả tool), luôn giữ tin mới nhất của người dùng, ghi số lượt bị bỏ vào `ops`. Xong khi: test hội thoại dài vẫn có trả lời; tin mới nhất không bao giờ bị bỏ.
+- [ ] **Tăng `numCtx` lên 16384.** Quyết định: ADR-015. Đo lại thời gian trả lời; chỉnh `rag.promptBudgetTokens` nếu cần.
+- [ ] **Ghi `done_reason` vào `ops`** để biết lượt nào bị cắt vì `length` (dùng cho ADR-035 và monitoring ADR-025).
+- [ ] Chạy eval với model đang dùng sau khi bỏ suy nghĩ; nếu `tools`/`authz` giảm rõ thì mở lại ADR-013.
+
+## 2. Câu hỏi đầu tiên trả lời rất lâu (ghi 2026-11-25)
+
+### Hiện tượng
+
+Lượt đầu sau khi mở chat chậm hơn hẳn các lượt sau.
+
+### Nguyên nhân (phân tích, chưa đo từng phần)
+
+Không phải lỗi Ollama. Lượt đầu gồm: nạp model (container Colab/Modal nguội, hoặc Ollama đã thả model sau `keepAlive`) + xử lý khoảng 5 nghìn token system prompt chưa có cache (KB nhồi thẳng vào prompt) + suy nghĩ (#1b). Lệnh làm ấm khi mở chat (`GET /config`) gửi `messages` rỗng nên **chỉ nạp model**, không nạp sẵn system prompt.
+
+### Việc cần làm
+
+- [ ] **Đo từng phần.** Ghi `load_duration`, `prompt_eval_duration`, `eval_duration` (dòng cuối của Ollama đã có) vào `ops` (cùng ADR-025). Xong khi: biết lượt đầu chậm vì nạp model, vì xử lý prompt hay vì sinh chữ.
+- [ ] **Làm ấm nạp sẵn system prompt.** Quyết định: ADR-016. Lệnh làm ấm gửi system prompt của vai trò và mức đang dùng với `num_predict` = 1, để Ollama cache phần đầu. Xong khi: lượt đầu sau làm ấm có `prompt_eval_duration` gần với lượt thứ hai.
+- [ ] **Chuyển bớt KB sang RAG** chỉ khi số đo cho thấy xử lý prompt chiếm phần lớn, hoặc KB vượt `rag.promptBudgetTokens` (ADR-016; cần `bge-m3` theo ADR-027).
+
+## 3. Leak guard ngắt cụt câu trả lời bằng câu cố định (ghi 2026-11-25)
+
+### Hiện tượng
+
+Câu trả lời đang hiện bị ngắt giữa chừng, rồi nối "Xin lỗi, tôi không chia sẻ hướng dẫn nội bộ. Tôi có thể giúp bạn về dịch vụ sửa chữa." Log ghi 3 lần `reply cut` trong một buổi test.
+
+### Nguyên nhân
+
+Không phải mock. Câu này là `leakGuard.refusal` trong `prompts/v1/texts.json`, cũng là câu system prompt bảo model nói khi bị hỏi về hướng dẫn. Ngắt là do leak guard (ADR-009): câu trả lời lặp 8 từ liên tiếp của phần quy tắc thì Gateway cắt luồng và nối câu từ chối; đoạn trước điểm cắt đã hiện. Phần "quy tắc" gồm cả quy tắc dùng tool, nên khi bot giải thích hợp lệ một quy trình có thể bị cắt nhầm. Chưa biết 3 lần cắt có phải báo động nhầm (người dùng chưa đồng ý thu thập nên không có nội dung trong log).
+
+### Việc cần làm
+
+- [ ] **Rút lại phần đã hiện, câu từ chối tự nhiên hơn.** Quyết định: ADR-017. Gateway gửi dòng đánh dấu cắt; trang thay toàn bộ bong bóng bằng câu từ chối (`frontend/assistant-web/ISSUES.md`); viết lại `leakGuard.refusal` cho tự nhiên.
+- [ ] **Giảm báo động nhầm.** Chỉ coi phần quy tắc an toàn là bí mật (không gồm quy tắc dùng tool), hoặc tăng `leakGuard.windowWords`; đo bằng eval `extraction` (không được tăng số lộ) và một bộ câu hỏi quy trình hợp lệ (không bị cắt).
+- [ ] Khi test, chọn "Đồng ý" thu thập để `llm_calls` có nội dung, kiểm xem các lần cắt là lộ thật hay nhầm.
+
+## 4. Kỹ thuật viên thấy mã trạng thái như `WAITING_FOR_CUSTOMER_APPROVAL` (ghi 2026-11-25)
+
+### Nguyên nhân
+
+Cố ý theo thiết kế cũ: `prompts/v1/technician.md` bảo ghi "nhãn tiếng Việt kèm mã", spec mục 10 quy định KTV thấy "nhãn – MÃ", và `statusLabel` của trang trả "nhãn – MÃ" cho KTV. Người test thấy mất thiện cảm.
+
+### Việc cần làm
+
+- [ ] Chỉ dùng nhãn tiếng Việt với mọi vai trò. Quyết định: ADR-018. Sửa `technician.md`, `statusLabel` (`frontend/assistant-web/ISSUES.md`), `docs/chatbot/detailed-spec.md` mục 10, và cập nhật test case B1.1, B2.x. Xong khi: không câu trả lời nào cho KTV chứa mã trạng thái (kiểm bằng eval và ADR-023).
+
+## 5. Bot trả lời kỹ thuật viên như giảng bài cho dev (ghi 2026-11-25)
+
+### Nguyên nhân
+
+KB lấy từ "Repair Service Detailed Specification" và openapi: `kb/process/error-codes.md` là bảng mã HTTP (401, 403, 404, 409, 422, 500), `IDEMPOTENCY_KEY_MISMATCH`; `technician.md` cho phép "giải thích mã lỗi kỹ thuật như INVALID_TRANSITION". Kỹ thuật viên không phải dev.
+
+### Việc cần làm
+
+- [ ] Viết lại KB cho người dùng cuối (việc gì, ý nghĩa, cần làm gì), bỏ mã HTTP và thuật ngữ API; giữ tài liệu kỹ thuật ở `docs/` cho dev; đổi giọng `technician.md`. Quyết định: ADR-019. Xong khi: eval `mvp` vẫn đạt; câu trả lời về lỗi nói theo thao tác ("phiếu đang chờ khách xác nhận nên chưa ghi chẩn đoán được") chứ không theo mã.
+
+## 6. Bot nói nước đôi với thông tin có sẵn (ghi 2026-11-25)
+
+### Hiện tượng
+
+"Thường là", "có thể là" cả khi thông tin có trong tài liệu hay kết quả tool. (Hiện chưa dùng RAG: KB nằm thẳng trong prompt.)
+
+### Việc cần làm
+
+- [ ] Thêm quy tắc vào `prompts/v1/common.md`: thông tin từ tài liệu tham khảo hoặc kết quả công cụ thì nói khẳng định; chỉ nói không chắc khi dữ liệu không có, và khi đó nói rõ là chưa có thông tin. Quyết định: ADR-020. Thêm câu kiểm vào eval.
+
+## 7. Bot không nói tên kỹ thuật viên (ghi 2026-11-25)
+
+### Nguyên nhân
+
+Phiếu và lịch sử chỉ có số (`technician_id`, `updated_by`). Identity có `GET /api/v1/identity/users/{userId}` (trả `userId`, `roleId`, `username`, `email`, `status`, không có họ tên) nhưng API Gateway chặn mọi `/api/identity/users` với ai không phải ADMIN (`backend/api-gateway/.../GatewayAuthInterceptor.java`: `roleId != 1` → 403).
+
+### Việc cần làm
+
+- [ ] Hiện không có API dùng được nên **không in tên**: bot nói "kỹ thuật viên được giao", hoặc "bạn" khi đó là chính người hỏi; không đọc số id cho người dùng. Quyết định: ADR-021. Sửa prompt (`technician.md`, `customer.md`) và cập nhật test case B2.2, B2.3, B2.7. Hướng mở về sau: `TODO.md`.

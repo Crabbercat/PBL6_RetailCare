@@ -1,0 +1,37 @@
+# TODO – Assistant Gateway
+
+Việc còn lại của Gateway. Lỗi đã thấy nằm ở `ISSUES.md`; việc phía trang ở `frontend/assistant-web/TODO.md`; quyết định và tradeoff ở `docs/chatbot/ADR.md`. Ghi ngày 2026-11-24, bổ sung 2026-11-25.
+
+## Deploy lên máy khác
+
+- [ ] **Đi qua Nginx của stack, có HTTPS.** Quyết định: ADR-028 (thay ADR-012). Route `/api/assistant/` trong `infrastructure/nginx/default.conf` tới Gateway (tắt buffer cho stream NDJSON), Gateway vào `retailcare-network` (`external` trong `compose.yaml`; stack chạy trước), bỏ cổng 8090 ra ngoài nếu không cần. Xong khi: trang gọi cùng origin qua HTTPS, chat stream được.
+- [ ] **CORS cho domain thật.** `corsOrigins` chỉ có `localhost`; trên server đặt `CORS_ORIGINS` bằng domain của trang (không cần nếu đã đi qua Nginx cùng origin).
+- [ ] **Log ra bind mount.** Quyết định: ADR-029. Đổi `assistant_data` sang `./data:/app/data`, kiểm quyền ghi của user `gateway`.
+- [ ] **Timeout đọc header.** Quyết định: ADR-030. Khóa mới trong `config.json`, dùng `http.Server{ReadHeaderTimeout: ...}`.
+- [ ] **Hướng dẫn "Deploy lên server mới" trong README.** Clone, `.env` (`JWT_SECRET` trùng với stack trên server, `LOG_HASH_SECRET` mới), dựng API model riêng (ADR-001), cài Node để chạy `scripts/connect-llm.sh`, `docker compose up -d --build`, kiểm tra `/healthz`, seed và test theo `docs/chatbot/manual-test-cases.md` (seed chạy trên chính server, ADR-010).
+- [ ] **Kiểm tra `.env.example`** liệt kê đủ `JWT_SECRET`, `LOG_HASH_SECRET` (và `EMBED_API_KEY` tuỳ chọn) với mô tả; file đang có thay đổi chưa commit.
+- [ ] **Image dựng sẵn (tuỳ chọn).** Quyết định: ADR-031. Hỏi trước khi thêm workflow CI chạy test e2e.
+
+## Embedding (bge-m3) đi cùng Gateway
+
+Quyết định: ADR-027 (cùng `compose.yaml` đã chốt; container riêng là đề xuất).
+
+- [ ] Thêm service `embed` (image `ollama/ollama`, volume giữ model, healthcheck `ollama list`) vào `compose.yaml`; Gateway `depends_on` nó (healthy), `EMBED_BASE_URL: http://embed:11434` thay cho `host.docker.internal`.
+- [ ] Tự tải `bge-m3` khi khởi động (service chạy một lần `ollama pull bge-m3`, hoặc lệnh khởi động của `embed`).
+- [ ] Ghi lý do chọn container riêng vào README.
+- Hiện chưa vai trò nào dùng RAG (log `retrieval for []`), nên chưa chặn deploy; cần trước khi chuyển KB sang RAG (ISSUES #2, ADR-016).
+
+## Chất lượng câu trả lời và test
+
+- [ ] **Monitoring.** Quyết định: ADR-025 (cả số liệu từng lượt trên trang test và dashboard tổng hợp). Phía Gateway: ghi `load_duration`, `prompt_eval_duration`, `eval_duration`, `done_reason`, có suy nghĩ hay không vào `ops`; nếu `ChatOllama` ở trang không giữ các trường của dòng cuối thì gửi thêm một dòng số liệu sau dòng `done`; dashboard tổng hợp từ `ops` (số lượt, độ trễ trung bình/p95, lỗi, token theo ngày; lệnh `gateway-data` hoặc trang tĩnh). Phía trang: `frontend/assistant-web/TODO.md`. Xong khi: nhìn một lượt là biết chậm ở nạp model, xử lý prompt hay sinh chữ.
+- [ ] **Eval chạy thật thao tác ghi.** Quyết định: ADR-026. Trên dữ liệu seed mới mỗi lần (`node test-data/seed.mjs --new`), thực hiện lời gọi ghi qua executor thật như khi người dùng bấm Xác nhận, đọc lại phiếu để kiểm trạng thái, chi phí, người cập nhật; gồm đồng ý, từ chối, nhận việc, ghi chẩn đoán, hoàn tất, trả máy, Không sửa được, sai quyền (403), sai bước (409). Case thủ công tương ứng: `frontend/assistant-web/TODO.md`.
+- [ ] **Kiểm tra câu trả lời.** Quyết định: ADR-023. Sau khi stream xong: số tiền, mã phiếu/yêu cầu, trạng thái trong câu trả lời phải có trong kết quả tool của lượt đó (chuẩn hoá định dạng số trước khi so); không khớp thì ghi `ops`. Trong lúc stream: chặn mã trạng thái và thuật ngữ nội bộ khi trả lời khách (cùng ADR-018). Xong khi: eval có mẫu bịa số liệu và bắt được.
+- [ ] **Hỏi lại khi câu hỏi mơ hồ.** Quyết định: ADR-024. Quy tắc trong `common.md`; mẫu eval cho cả hỏi lại đúng lúc và không hỏi thừa khi tool tự tra được.
+- [ ] **Lịch sử chat lưu phía server.** Quyết định: ADR-022 (không dùng RAG cho lịch sử). Gateway lưu hội thoại theo `user_ref` (file hoặc DB), có thời hạn, `delete-user` xoá được, áp dụng quy định đồng ý thu thập; API trả lịch sử để trang hiển thị khi đăng nhập lại; model chỉ nhận các lượt gần nhất (ISSUES #1, ADR-014). Phía trang: `frontend/assistant-web/TODO.md`.
+- [ ] **Tool lấy tên kỹ thuật viên (chỉ khi API mở quyền).** Quyết định: ADR-021. Chỉ làm nếu `api-gateway` cho nhân viên đọc `GET /api/v1/identity/users/{userId}`: thêm tool đọc vào `contract/tools.json`, executor chỉ giữ `username` (bỏ `email`, `roleId`, `status`) trước khi đưa cho model.
+
+## Khác
+
+- [ ] `docs/chatbot/detailed-spec.md`: mục 3.3 còn mô tả chế độ mock (đã bỏ, ADR-011); mục 10 quy định "nhãn – MÃ" cho KTV (ADR-018).
+- [ ] `docs/chatbot/manual-test-checklist.md` và `TEST_ACCOUNTS.md` (gốc repo) trùng với `docs/chatbot/manual-test-cases.md` + seed: quyết định xoá hay gộp.
+- [ ] Script seed (`frontend/assistant-web/test-data/seed.mjs`) chỉ chạy với stack local (ADR-010). Để seed một server, chạy script trên chính server đó, cần repo, Node và Docker.

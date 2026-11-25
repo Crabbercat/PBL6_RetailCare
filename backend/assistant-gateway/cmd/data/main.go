@@ -4,13 +4,11 @@
 //	data delete-user (--user-id N | --user-ref HEX)
 //	data usage [--from YYYY-MM-DD] [--to YYYY-MM-DD]
 //
-// dataDir comes from config.json (DATA_DIR overrides it); --user-id needs LOG_HASH_SECRET from .env.
+// dataDir and the data section (file names, masking...) come from config.json, env vars override them as for the
+// Gateway; --user-id needs LOG_HASH_SECRET from .env.
 package main
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -41,21 +39,12 @@ func fail(message string) {
 	os.Exit(1)
 }
 
-func dataDir() (string, error) {
-	// DATA_DIR overrides config.json when set, as for every setting.
-	if value, set := os.LookupEnv("DATA_DIR"); set {
-		return value, nil
-	}
+func dataConfig() (*gateway.DataConfig, error) {
 	file, err := gateway.ReadConfigFile()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	object, _ := file.(map[string]any)
-	value, ok := object["dataDir"].(string)
-	if !ok || strings.TrimSpace(value) == "" {
-		return "", errors.New(`config.json: thiếu "dataDir"`)
-	}
-	return value, nil
+	return gateway.LoadDataConfig(gateway.Environ(), file)
 }
 
 func main() {
@@ -68,7 +57,7 @@ func main() {
 			gateway.ExitWithConfigError(title, err, "Sửa .env rồi chạy lại.")
 		}
 	}
-	dir, err := dataDir()
+	data, err := dataConfig()
 	if err != nil {
 		gateway.ExitWithConfigError(title, err, "Sửa config.json rồi chạy lại.")
 	}
@@ -76,8 +65,8 @@ func main() {
 
 	switch command {
 	case "export":
-		samples := gateway.BuildDataset(gateway.ReadStream(dir, "llm_calls", from, to), gateway.ReadStream(dir, "events", from, to),
-			slices.Contains(args, "--all"))
+		samples := gateway.BuildDataset(*data, gateway.ReadStream(*data, data.Streams.LlmCalls, from, to),
+			gateway.ReadStream(*data, data.Streams.Events, from, to), slices.Contains(args, "--all"))
 		var lines strings.Builder
 		good := 0
 		for _, sample := range samples {
@@ -101,14 +90,12 @@ func main() {
 			if secret == "" {
 				gateway.ExitWithConfigError(title, errors.New(".env: thiếu LOG_HASH_SECRET (cần để băm --user-id)"), "Thêm vào .env rồi chạy lại.")
 			}
-			mac := hmac.New(sha256.New, []byte(secret))
-			mac.Write([]byte(userID))
-			userRef = hex.EncodeToString(mac.Sum(nil))[:32]
+			userRef = gateway.UserRef(secret, userID, data.UserRefChars)
 		}
 		if userRef == "" {
 			fail(usage)
 		}
-		removed, err := gateway.DeleteUser(dir, userRef)
+		removed, err := gateway.DeleteUser(*data, userRef)
 		if err != nil {
 			fail(err.Error())
 		}
@@ -116,7 +103,7 @@ func main() {
 	case "usage":
 		table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', tabwriter.AlignRight)
 		fmt.Fprintln(table, "day\tcalls\tdegraded\tgpu_seconds\tavg_latency_ms\t")
-		for _, day := range gateway.UsageByDay(gateway.ReadStream(dir, "ops", from, to)) {
+		for _, day := range gateway.UsageByDay(*data, gateway.ReadStream(*data, data.Streams.Ops, from, to)) {
 			fmt.Fprintf(table, "%s\t%d\t%d\t%d\t%d\t\n", day.Day, day.Calls, day.Degraded, day.GPUSeconds, day.AvgLatencyMs)
 		}
 		table.Flush()

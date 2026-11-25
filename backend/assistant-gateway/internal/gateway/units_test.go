@@ -21,7 +21,7 @@ var (
 func nowSeconds() float64 { return float64(time.Now().Unix()) }
 
 func TestVerifyAccessToken(t *testing.T) {
-	claims, ok := VerifyAccessToken(accessToken(7, 3), testSecret, nowSeconds())
+	claims, ok := VerifyAccessToken(accessToken(7, 3), testSecret, "access", nowSeconds())
 	if !ok || claims != (AccessClaims{UserID: 7, RoleID: 3}) {
 		t.Errorf("valid token: %v %v", claims, ok)
 	}
@@ -35,14 +35,14 @@ func TestVerifyAccessToken(t *testing.T) {
 		"garbage":       "a.b.c",
 		"not a jwt":     "abc",
 	} {
-		if _, ok := VerifyAccessToken(token, testSecret, nowSeconds()); ok {
+		if _, ok := VerifyAccessToken(token, testSecret, "access", nowSeconds()); ok {
 			t.Errorf("accepted %s", name)
 		}
 	}
 }
 
 func TestKnowledgeBaseSkipsEmptyFilesAndFiltersByAudience(t *testing.T) {
-	kb, err := LoadKnowledgeBase(kbDir)
+	kb, err := LoadKnowledgeBase(kbDir, 12)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestKnowledgeBaseSkipsEmptyFilesAndFiltersByAudience(t *testing.T) {
 func TestKnowledgeBaseRefusesFilesWithoutAudience(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, "a.md"), []byte("---\ntitle: A\nstatus: PUBLISHED\n---\nTài liệu nội bộ\n"), 0o644)
-	if _, err := LoadKnowledgeBase(dir); err == nil || !strings.Contains(err.Error(), `"audience" phải là`) {
+	if _, err := LoadKnowledgeBase(dir, 12); err == nil || !strings.Contains(err.Error(), `"audience" phải là`) {
 		t.Errorf("err %v", err)
 	}
 }
@@ -71,19 +71,19 @@ func TestKnowledgeBasePublishesByStatus(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "a.md")
 	_ = os.WriteFile(file, []byte("---\ntitle: A\naudience: TECHNICIAN\nstatus: EMPTY # chưa có\n---\nNội dung\n"), 0o644)
-	if kb, _ := LoadKnowledgeBase(dir); len(kb.Docs) != 0 {
+	if kb, _ := LoadKnowledgeBase(dir, 12); len(kb.Docs) != 0 {
 		t.Errorf("EMPTY loaded")
 	}
 	_ = os.WriteFile(file, []byte("---\ntitle: A\naudience: TECHNICIAN\nstatus: PUBLISHED\n---\nNội dung\n"), 0o644)
-	kb, err := LoadKnowledgeBase(dir)
+	kb, err := LoadKnowledgeBase(dir, 12)
 	if err != nil || len(DocsFor(kb, Technician)) != 1 || len(DocsFor(kb, Customer)) != 0 {
 		t.Errorf("published: %v %v", kb, err)
 	}
 }
 
 func TestPromptBuilder(t *testing.T) {
-	kb, _ := LoadKnowledgeBase(kbDir)
-	builder := NewPromptBuilder(promptsDir, "v1", kb, 3500)
+	kb, _ := LoadKnowledgeBase(kbDir, 12)
+	builder := NewPromptBuilder(promptsDir, "v1", testTexts(t), kb, 3500)
 	technician, _ := builder.Build(Technician, LevelMVP, nil)
 	if !strings.Contains(technician, "Kỹ thuật viên") || !strings.Contains(technician, "Chờ khách hàng xác nhận") {
 		t.Error("technician prompt lacks role or KB")
@@ -185,7 +185,7 @@ func withEnv(extra map[string]string) map[string]string {
 
 func load(t *testing.T, env map[string]string, file map[string]any) (*Config, error) {
 	t.Helper()
-	return LoadConfig(env, file, userConfig())
+	return LoadConfig(env, file)
 }
 
 func problemsOf(t *testing.T, err error) []string {
@@ -197,51 +197,58 @@ func problemsOf(t *testing.T, err error) []string {
 	return configErr.Problems
 }
 
-func TestConfigLoadsTheCommittedFileAndTheUserEndpoint(t *testing.T) {
+func TestConfigLoadsTheCommittedFile(t *testing.T) {
 	config, err := load(t, secrets, fileConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config.LLM != (LlmTarget{BaseURL: "http://localhost:11434", Model: "qwen3:4b-instruct"}) {
-		t.Errorf("llm %v", config.LLM)
+	if config.LlmAPIFile != "llm-api/config.json" {
+		t.Errorf("llmApiFile %q", config.LlmAPIFile)
 	}
 	if config.FeatureLevel[Technician] != LevelGoal || config.FeatureLevel[Customer] != LevelGoal || config.Think != nil || config.FallbackLLM != nil {
 		t.Errorf("config %+v", config)
 	}
-	remote, err := LoadConfig(secrets, fileConfig(t), map[string]any{"llm": map[string]any{"baseUrl": "https://x.modal.run/", "apiKey": "k"}})
-	if err != nil || remote.LLM != (LlmTarget{BaseURL: "https://x.modal.run", APIKey: "k", Model: "qwen3:4b-instruct"}) {
-		t.Errorf("remote %v %v", remote, err)
+}
+
+func TestLlmAPIFileIsReadAndEnvOverridesItButBlankDoesNot(t *testing.T) {
+	path := writeLlmAPI(t, llmAPI("https://x.modal.run/", "k", "qwen3:8b"))
+	source, err := OpenLlmSource(path, secrets)
+	if err != nil || source.Current() != (LlmTarget{BaseURL: "https://x.modal.run", APIKey: "k", Model: "qwen3:8b"}) {
+		t.Errorf("remote %v %v", source, err)
+	}
+	local := writeLlmAPI(t, llmAPI("http://localhost:11434", nil, "qwen3:4b-instruct"))
+	over, _ := OpenLlmSource(local, withEnv(map[string]string{"LLM_BASE_URL": "https://m/", "LLM_API_KEY": "k", "LLM_MODEL": "qwen3:8b"}))
+	if over.Current() != (LlmTarget{BaseURL: "https://m", APIKey: "k", Model: "qwen3:8b"}) {
+		t.Errorf("env %v", over.Current())
+	}
+	blank, _ := OpenLlmSource(local, withEnv(map[string]string{"LLM_BASE_URL": "", "LLM_API_KEY": " ", "LLM_MODEL": ""}))
+	if blank.Current() != (LlmTarget{BaseURL: "http://localhost:11434", Model: "qwen3:4b-instruct"}) {
+		t.Errorf("blank env %v", blank.Current())
 	}
 }
 
-func TestConfigEnvOverridesTheUserEndpointButBlankDoesNot(t *testing.T) {
-	config, _ := load(t, withEnv(map[string]string{"LLM_BASE_URL": "https://m/", "LLM_API_KEY": "k"}), fileConfig(t))
-	if config.LLM.BaseURL != "https://m" || config.LLM.APIKey != "k" {
-		t.Errorf("llm %v", config.LLM)
-	}
-	blank, _ := load(t, withEnv(map[string]string{"LLM_BASE_URL": "", "LLM_API_KEY": " "}), fileConfig(t))
-	if blank.LLM != (LlmTarget{BaseURL: "http://localhost:11434", Model: "qwen3:4b-instruct"}) {
-		t.Errorf("blank env %v", blank.LLM)
-	}
-}
-
-func TestConfigKeepsTheEndpointOutOfTheRepoAndChecksTheUserConfig(t *testing.T) {
+func TestConfigKeepsTheChatModelOutOfTheRepoAndChecksItsFile(t *testing.T) {
 	file := fileConfig(t)
 	file["llm"] = map[string]any{"baseUrl": "http://x", "model": "m"}
-	if _, err := load(t, secrets, file); err == nil || !strings.Contains(err.Error(), `khóa lạ "llm.baseUrl"`) {
+	if _, err := load(t, secrets, file); err == nil || !strings.Contains(err.Error(), `config.json: khóa lạ "llm"`) {
 		t.Errorf("err %v", err)
 	}
-	_, err := LoadConfig(secrets, fileConfig(t), map[string]any{"llm": map[string]any{"baseUrl": "", "key": "k"}, "extra": 1})
+	path := writeLlmAPI(t, map[string]any{"llm": map[string]any{"baseUrl": "", "key": "k"}, "extra": 1})
+	_, err := OpenLlmSource(path, secrets)
 	want := []string{
-		UserConfigLabel + `: khóa lạ "extra"`, UserConfigLabel + `: khóa lạ "llm.key"`,
-		UserConfigLabel + `: "llm.baseUrl" phải là chuỗi không rỗng`,
-		UserConfigLabel + `: thiếu "llm.apiKey" (chuỗi, hoặc null khi không cần khoá)`,
+		path + `: khóa lạ "extra"`, path + `: khóa lạ "llm.key"`,
+		path + `: "llm.baseUrl" phải là chuỗi không rỗng`, path + `: thiếu "llm.model"`,
+		path + `: thiếu "llm.apiKey" (chuỗi, hoặc null khi không cần khoá)`,
 	}
 	if got := problemsOf(t, err); !slices.Equal(got, want) {
 		t.Errorf("problems\n got %q\nwant %q", got, want)
 	}
-	if _, err := LoadConfig(secrets, fileConfig(t), []any{}); err == nil || !strings.Contains(err.Error(), "assistant-gateway/config.json phải là object") {
-		t.Errorf("array user config: %v", err)
+	if _, err := OpenLlmSource(writeLlmAPI(t, []any{}), secrets); err == nil || !strings.Contains(err.Error(), "phải là object") {
+		t.Errorf("array file: %v", err)
+	}
+	missing := filepath.Join(t.TempDir(), "config.json")
+	if _, err := OpenLlmSource(missing, secrets); err == nil || !strings.Contains(err.Error(), "không tìm thấy "+missing+": chạy scripts/connect-llm.sh") {
+		t.Errorf("missing file: %v", err)
 	}
 }
 
@@ -269,7 +276,7 @@ func TestConfigListsEveryProblemAtOnce(t *testing.T) {
 	delete(file, "health")
 	delete(file, "port")
 	file["numCtx"] = "x"
-	_, err := LoadConfig(map[string]string{}, file, userConfig())
+	_, err := LoadConfig(map[string]string{}, file)
 	got := problemsOf(t, err)
 	for _, want := range []string{`config.json: thiếu "health"`, `config.json: thiếu "port"`, `config.json: "numCtx" phải là số nguyên ≥ 0`,
 		".env: thiếu JWT_SECRET", ".env: thiếu LOG_HASH_SECRET"} {
@@ -303,13 +310,13 @@ func TestConfigErrorBoxStandsOut(t *testing.T) {
 
 func TestConfigEnvOverridesAnyKeyNamedAfterItsPath(t *testing.T) {
 	config, err := load(t, withEnv(map[string]string{
-		"PORT": "9000", "LLM_MODEL": "qwen3:8b", "THINK": "false", "FEATURE_LEVEL_CUSTOMER": "MVP", "RAG_MIN_SCORE": "0.6",
+		"PORT": "9000", "LLM_API_FILE": "elsewhere.json", "THINK": "false", "FEATURE_LEVEL_CUSTOMER": "MVP", "RAG_MIN_SCORE": "0.6",
 		"CORS_ORIGINS": "https://a.example, https://b.example", "FALLBACK_LLM": `{"baseUrl":"http://cpu:11434","model":"qwen3:1.7b"}`,
 	}), fileConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config.Port != 9000 || config.LLM.Model != "qwen3:8b" || config.Think == nil || *config.Think || config.FeatureLevel[Customer] != LevelMVP ||
+	if config.Port != 9000 || config.LlmAPIFile != "elsewhere.json" || config.Think == nil || *config.Think || config.FeatureLevel[Customer] != LevelMVP ||
 		config.FeatureLevel[Technician] != LevelGoal || config.Rag.MinScore != 0.6 ||
 		!slices.Equal(config.CorsOrigins, []string{"https://a.example", "https://b.example"}) ||
 		config.FallbackLLM == nil || *config.FallbackLLM != (LlmTarget{BaseURL: "http://cpu:11434", Model: "qwen3:1.7b"}) {
@@ -340,7 +347,7 @@ func TestOriginPatterns(t *testing.T) {
 
 func TestRateLimiterSlidingMinute(t *testing.T) {
 	var now int64
-	limiter := NewRateLimiter(2, func() int64 { return now })
+	limiter := NewRateLimiter(2, 60_000, func() int64 { return now })
 	got := []bool{limiter.Allow("a"), limiter.Allow("a"), limiter.Allow("a"), limiter.Allow("b")}
 	if !slices.Equal(got, []bool{true, true, false, true}) {
 		t.Errorf("got %v", got)
@@ -353,7 +360,7 @@ func TestRateLimiterSlidingMinute(t *testing.T) {
 
 func TestInteractionStore(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewInteractionStore(dir, "secret", 180, func() time.Time { return time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC) })
+	store, err := NewInteractionStore(testData(t, dir), "secret", 180, func() time.Time { return time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +372,7 @@ func TestInteractionStore(t *testing.T) {
 		t.Error("consent before asking")
 	}
 	_ = store.SetConsent(ref, true, "1")
-	reopened, _ := NewInteractionStore(dir, "secret", 180, time.Now)
+	reopened, _ := NewInteractionStore(testData(t, dir), "secret", 180, time.Now)
 	if consent := reopened.GetConsent(ref); consent == nil || !*consent {
 		t.Error("consent not persisted")
 	}
@@ -386,7 +393,7 @@ func TestInteractionStore(t *testing.T) {
 
 func TestUserRefMatchesTheTypeScriptGateway(t *testing.T) {
 	// HMAC-SHA256("secret", "7")[:32], as the TS Gateway computed it: existing logs and consent keep working.
-	store, _ := NewInteractionStore(t.TempDir(), "secret", 180, time.Now)
+	store, _ := NewInteractionStore(testData(t, ""), "secret", 180, time.Now)
 	if got := store.UserRef(7); got != "074d7db5790cd48f87f3735d285a3f4c" {
 		t.Errorf("user ref %s", got)
 	}

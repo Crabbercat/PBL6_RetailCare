@@ -13,12 +13,15 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
 
-// ReadStream returns the daily JSONL records of a stream, optionally limited to [from, to] (YYYY-MM-DD, inclusive).
-func ReadStream(dir, stream, from, to string) []map[string]any {
+// ReadStream returns the daily JSONL records of a stream in data.Dir, optionally limited to [from, to] (YYYY-MM-DD,
+// inclusive).
+func ReadStream(data DataConfig, stream, from, to string) []map[string]any {
+	dir := data.Dir
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
@@ -41,7 +44,7 @@ func ReadStream(dir, stream, from, to string) []map[string]any {
 			continue
 		}
 		scanner := bufio.NewScanner(handle)
-		scanner.Buffer(make([]byte, 0, 1<<20), 64<<20)
+		scanner.Buffer(make([]byte, 0, min(1<<20, data.MaxLogLineBytes)), data.MaxLogLineBytes)
 		for scanner.Scan() {
 			var record map[string]any
 			if strings.TrimSpace(scanner.Text()) != "" && json.Unmarshal(scanner.Bytes(), &record) == nil && record != nil {
@@ -55,46 +58,41 @@ func ReadStream(dir, stream, from, to string) []map[string]any {
 
 /* ---------- Personal data ---------- */
 
-var sensitiveKeys = map[string]string{"fullname": "<NAME>", "phone": "<PHONE>", "email": "<EMAIL>", "address": "<ADDRESS>"}
+// The patterns, placeholders and phone rules are in config.json data.masking.
 
-var (
-	emailPattern   = regexp.MustCompile(`[\w.+-]+@[\w-]+(?:\.[\w-]+)+`)
-	serialPattern  = regexp.MustCompile(`(?i)\b(?:imei|serial|s/n|sn)\s*[:#]?\s*[A-Z0-9-]{6,}`)
-	digitRun       = regexp.MustCompile(`\d+`)
-	addressPattern = regexp.MustCompile(`(?i)\b\d+[A-Za-z]?(?:/\d+)*\s+(?:đường|phố|ngõ|ngách|hẻm|kiệt)\s+[^\n,.;"]+`)
-)
+var digitRun = regexp.MustCompile(`\d+`)
 
 func isDigit(b byte) bool { return b >= '0' && b <= '9' }
 
-// maskIMEI replaces 15-digit numbers that are not part of a longer number (Go's regexp has no lookbehind).
-func maskIMEI(text string) string {
+// maskIMEI replaces numbers of exactly IMEIDigits digits that are not part of a longer number (Go's regexp has no
+// lookbehind).
+func maskIMEI(text string, m Masking) string {
 	return digitRun.ReplaceAllStringFunc(text, func(run string) string {
-		if len(run) == 15 {
-			return "<IMEI>"
+		if len(run) == m.IMEIDigits {
+			return m.IMEIWith
 		}
 		return run
 	})
 }
 
-// phoneAt matches a Vietnamese phone number at i: +84, 84 or 0, then 8–10 digits each optionally preceded by a
-// space, dot or dash, not followed by another digit. Returns the end of the match, or -1.
-func phoneAt(text string, i int) int {
+// phoneAt matches a phone number at i: the first matching prefix (in config order), then MinDigits..MaxDigits digits
+// each optionally preceded by a space, dot or dash, not followed by another digit. Returns the end of the match, or -1.
+func phoneAt(text string, i int, m Masking) int {
 	if i > 0 && isDigit(text[i-1]) {
 		return -1
 	}
-	pos := i
-	switch {
-	case strings.HasPrefix(text[i:], "+84"):
-		pos += 3
-	case strings.HasPrefix(text[i:], "84"):
-		pos += 2
-	case strings.HasPrefix(text[i:], "0"):
-		pos++
-	default:
+	pos := -1
+	for _, prefix := range m.PhonePrefixes {
+		if strings.HasPrefix(text[i:], prefix) {
+			pos = i + len(prefix)
+			break
+		}
+	}
+	if pos < 0 {
 		return -1
 	}
 	var ends []int
-	for len(ends) < 10 && pos < len(text) {
+	for len(ends) < m.PhoneMaxDigits && pos < len(text) {
 		if isDigit(text[pos]) {
 			pos++
 		} else if r, size := utf8.DecodeRuneInString(text[pos:]); (unicode.IsSpace(r) || r == '.' || r == '-') && pos+size < len(text) && isDigit(text[pos+size]) {
@@ -104,7 +102,7 @@ func phoneAt(text string, i int) int {
 		}
 		ends = append(ends, pos)
 	}
-	for k := len(ends); k >= 8; k-- {
+	for k := len(ends); k >= m.PhoneMinDigits; k-- {
 		if end := ends[k-1]; end >= len(text) || !isDigit(text[end]) {
 			return end
 		}
@@ -112,11 +110,11 @@ func phoneAt(text string, i int) int {
 	return -1
 }
 
-func maskPhones(text string) string {
+func maskPhones(text string, m Masking) string {
 	var out strings.Builder
 	for i := 0; i < len(text); {
-		if end := phoneAt(text, i); end >= 0 {
-			out.WriteString("<PHONE>")
+		if end := phoneAt(text, i, m); end >= 0 {
+			out.WriteString(m.PhoneWith)
 			i = end
 			continue
 		}
@@ -128,7 +126,7 @@ func maskPhones(text string) string {
 }
 
 // MaskText masks contact data, IMEI/serial numbers, addresses and the given names in free text.
-func MaskText(text string, names map[string]bool) string {
+func MaskText(text string, names map[string]bool, m Masking) string {
 	sorted := make([]string, 0, len(names))
 	for name := range names {
 		sorted = append(sorted, name)
@@ -141,46 +139,50 @@ func MaskText(text string, names map[string]bool) string {
 	})
 	masked := text
 	for _, name := range sorted {
-		if utf8.RuneCountInString(strings.TrimSpace(name)) >= 2 {
-			masked = strings.ReplaceAll(masked, name, "<NAME>")
+		if utf8.RuneCountInString(strings.TrimSpace(name)) >= m.MinNameChars {
+			masked = strings.ReplaceAll(masked, name, m.Fields[m.NameField])
 		}
 	}
-	masked = emailPattern.ReplaceAllString(masked, "<EMAIL>")
-	masked = serialPattern.ReplaceAllString(masked, "<SERIAL>")
-	masked = maskIMEI(masked)
-	masked = maskPhones(masked)
-	return addressPattern.ReplaceAllString(masked, "<ADDRESS>")
+	masked = m.Email.Pattern.ReplaceAllString(masked, m.Email.With)
+	masked = m.Serial.Pattern.ReplaceAllString(masked, m.Serial.With)
+	masked = maskIMEI(masked, m)
+	masked = maskPhones(masked, m)
+	return m.Address.Pattern.ReplaceAllString(masked, m.Address.With)
 }
 
 // maskValue masks structured contact fields (e.g. search_customers results) and collects the names it saw.
-func maskValue(value any, names map[string]bool) any {
+func maskValue(value any, names map[string]bool, m Masking) any {
 	switch v := value.(type) {
 	case []any:
 		out := make([]any, len(v))
 		for i, item := range v {
-			out[i] = maskValue(item, names)
+			out[i] = maskValue(item, names, m)
 		}
 		return out
 	case map[string]any:
 		out := make(map[string]any, len(v))
 		for key, inner := range v {
-			if tag, sensitive := sensitiveKeys[key]; sensitive {
+			if tag, sensitive := m.Fields[key]; sensitive {
 				if text, ok := inner.(string); ok && text != "" {
-					if key == "fullname" {
+					if key == m.NameField {
 						names[text] = true
 					}
 					out[key] = tag
 					continue
 				}
 			}
-			out[key] = maskValue(inner, names)
+			out[key] = maskValue(inner, names, m)
 		}
 		return out
 	}
 	return value
 }
 
-var toolData = regexp.MustCompile(`(?s)<tool_data>\n(.*?)\n</tool_data>`)
+// toolDataPattern matches a <tag>\n...\n</tag> block (data.toolDataTag).
+func toolDataPattern(tag string) *regexp.Regexp {
+	quoted := regexp.QuoteMeta(tag)
+	return regexp.MustCompile(`(?s)<` + quoted + `>\n(.*?)\n</` + quoted + `>`)
+}
 
 // orderedObject is a JSON object that keeps its key order, so masked tool data reads exactly like what the model saw.
 type orderedObject struct {
@@ -256,28 +258,28 @@ func encodeOrdered(out *strings.Builder, value any) {
 }
 
 // maskOrdered is maskValue for tool data decoded with its key order.
-func maskOrdered(value any, names map[string]bool) any {
+func maskOrdered(value any, names map[string]bool, m Masking) any {
 	switch v := value.(type) {
 	case []any:
 		out := make([]any, len(v))
 		for i, item := range v {
-			out[i] = maskOrdered(item, names)
+			out[i] = maskOrdered(item, names, m)
 		}
 		return out
 	case orderedObject:
 		out := orderedObject{keys: v.keys, values: make(map[string]any, len(v.values))}
 		for _, key := range v.keys {
 			inner := v.values[key]
-			if tag, sensitive := sensitiveKeys[key]; sensitive {
+			if tag, sensitive := m.Fields[key]; sensitive {
 				if text, ok := inner.(string); ok && text != "" {
-					if key == "fullname" {
+					if key == m.NameField {
 						names[text] = true
 					}
 					out.values[key] = tag
 					continue
 				}
 			}
-			out.values[key] = maskOrdered(inner, names)
+			out.values[key] = maskOrdered(inner, names, m)
 		}
 		return out
 	}
@@ -285,7 +287,8 @@ func maskOrdered(value any, names map[string]bool) any {
 }
 
 // maskToolData masks the JSON inside <tool_data> blocks first, so names found there are masked everywhere else too.
-func maskToolData(content string, names map[string]bool) string {
+func maskToolData(content string, names map[string]bool, data DataConfig) string {
+	toolData := toolDataPattern(data.ToolDataTag)
 	return toolData.ReplaceAllStringFunc(content, func(block string) string {
 		decoder := json.NewDecoder(strings.NewReader(toolData.FindStringSubmatch(block)[1]))
 		decoder.UseNumber()
@@ -297,25 +300,25 @@ func maskToolData(content string, names map[string]bool) string {
 			return block // trailing data: not one JSON value
 		}
 		var out strings.Builder
-		encodeOrdered(&out, maskOrdered(parsed, names))
-		return "<tool_data>\n" + out.String() + "\n</tool_data>"
+		encodeOrdered(&out, maskOrdered(parsed, names, data.Masking))
+		return "<" + data.ToolDataTag + ">\n" + out.String() + "\n</" + data.ToolDataTag + ">"
 	})
 }
 
-func maskArgs(args any, names map[string]bool) any {
+func maskArgs(args any, names map[string]bool, m Masking) any {
 	switch v := args.(type) {
 	case string:
-		return MaskText(v, names)
+		return MaskText(v, names, m)
 	case []any:
 		out := make([]any, len(v))
 		for i, item := range v {
-			out[i] = maskArgs(item, names)
+			out[i] = maskArgs(item, names, m)
 		}
 		return out
 	case map[string]any:
 		out := make(map[string]any, len(v))
 		for key, inner := range v {
-			out[key] = maskArgs(inner, names)
+			out[key] = maskArgs(inner, names, m)
 		}
 		return out
 	}
@@ -323,7 +326,8 @@ func maskArgs(args any, names map[string]bool) any {
 }
 
 // MaskConversation masks personal data in every message, tool results first.
-func MaskConversation(messages []map[string]any) []map[string]any {
+func MaskConversation(data DataConfig, messages []map[string]any) []map[string]any {
+	m := data.Masking
 	names := map[string]bool{}
 	withTools := make([]map[string]any, len(messages))
 	for i, message := range messages {
@@ -332,13 +336,13 @@ func MaskConversation(messages []map[string]any) []map[string]any {
 			copied[key] = value
 		}
 		if content, ok := message["content"].(string); ok {
-			copied["content"] = maskToolData(content, names)
+			copied["content"] = maskToolData(content, names, data)
 		}
 		withTools[i] = copied
 	}
 	for _, message := range withTools {
 		if content, ok := message["content"].(string); ok {
-			message["content"] = MaskText(content, names)
+			message["content"] = MaskText(content, names, m)
 		}
 		calls, ok := message["tool_calls"].([]any)
 		if !ok {
@@ -349,7 +353,7 @@ func MaskConversation(messages []map[string]any) []map[string]any {
 			call, _ := raw.(map[string]any)
 			function, _ := call["function"].(map[string]any)
 			masked[i] = map[string]any{"function": map[string]any{
-				"name": function["name"], "arguments": maskValue(maskArgs(function["arguments"], names), names),
+				"name": function["name"], "arguments": maskValue(maskArgs(function["arguments"], names, m), names, m),
 			}}
 		}
 		message["tool_calls"] = masked
@@ -443,7 +447,7 @@ func IsGood(labels Labels) bool {
 }
 
 // BuildDataset turns logged LLM calls and client events into samples; all=false keeps only good ones.
-func BuildDataset(calls, events []map[string]any, all bool) []Sample {
+func BuildDataset(data DataConfig, calls, events []map[string]any, all bool) []Sample {
 	labels := labelsByCall(events)
 	samples := []Sample{}
 	for _, call := range calls {
@@ -487,7 +491,7 @@ func BuildDataset(calls, events []map[string]any, all bool) []Sample {
 			tools = []any{}
 		}
 		samples = append(samples, Sample{
-			Messages: MaskConversation(append(conversation, answer)),
+			Messages: MaskConversation(data, append(conversation, answer)),
 			Tools:    tools,
 			Meta: SampleMeta{CorrelationID: id, Model: call["model"], PromptVersion: call["prompt_version"], KbVersion: call["kb_version"],
 				Role: call["role"], FeatureLevel: call["feature_level"], Labels: entry.labels, Good: good},
@@ -499,7 +503,8 @@ func BuildDataset(calls, events []map[string]any, all bool) []Sample {
 /* ---------- Deletion and usage ---------- */
 
 // DeleteUser removes every log line and the consent record of one user (detailed-spec 7.2); returns the lines removed.
-func DeleteUser(dir, userRef string) (int, error) {
+func DeleteUser(data DataConfig, userRef string) (int, error) {
+	dir := data.Dir
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -540,7 +545,7 @@ func DeleteUser(dir, userRef string) (int, error) {
 			}
 		}
 	}
-	consentFile := filepath.Join(dir, "consent.json")
+	consentFile := filepath.Join(dir, data.ConsentFile)
 	if text, err := os.ReadFile(consentFile); err == nil {
 		var consent map[string]any
 		if err := json.Unmarshal(text, &consent); err != nil {
@@ -566,19 +571,20 @@ type DayUsage struct {
 	AvgLatencyMs int64  `json:"avg_latency_ms"`
 }
 
-// UsageByDay estimates GPU time per day from the ops log (detailed-spec 9.4.2).
-func UsageByDay(ops []map[string]any) []DayUsage {
+// UsageByDay estimates GPU time per day (UTC) from the ops log (detailed-spec 9.4.2); `at` uses data.timestampLayout.
+func UsageByDay(data DataConfig, ops []map[string]any) []DayUsage {
 	type totals struct {
 		calls, degraded int
 		gpu, latency    float64
 	}
 	days := map[string]*totals{}
 	for _, record := range ops {
-		at, ok := record["at"].(string)
-		if record["kind"] != "llm_call" || !ok || len(at) < 10 {
+		text, ok := record["at"].(string)
+		at, err := time.Parse(data.TimestampLayout, text)
+		if record["kind"] != "llm_call" || !ok || err != nil {
 			continue
 		}
-		day := at[:10]
+		day := at.UTC().Format("2006-01-02")
 		entry := days[day]
 		if entry == nil {
 			entry = &totals{}

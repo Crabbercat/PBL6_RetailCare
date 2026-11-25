@@ -13,7 +13,7 @@ var healthOptions = HealthOptions{IntervalMs: 1000, TimeoutMs: 100, ActiveWindow
 func TestHealthChecksOnlyWhileTheAssistantIsInUse(t *testing.T) {
 	var clock int64
 	llm := newFakeLLM(t, func(_ llmCall, w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"models":[]}`) })
-	health := NewLlmHealth(LlmTarget{BaseURL: llm.URL, Model: "qwen3:8b", APIKey: "k"}, healthOptions, true, &http.Client{}, func() int64 { return clock })
+	health := NewLlmHealth(func() LlmTarget { return LlmTarget{BaseURL: llm.URL, Model: "qwen3:8b", APIKey: "k"} }, healthOptions, true, &http.Client{}, func() int64 { return clock })
 	health.Tick(context.Background())
 	if len(llm.Calls()) != 0 {
 		t.Fatal("checked while idle")
@@ -40,7 +40,7 @@ func TestHealthDropsToMVPWithAFallbackAndRestoresTheLevel(t *testing.T) {
 			w.WriteHeader(503)
 		}
 	})
-	health := NewLlmHealth(LlmTarget{BaseURL: llm.URL}, healthOptions, true, &http.Client{}, func() int64 { return clock })
+	health := NewLlmHealth(func() LlmTarget { return LlmTarget{BaseURL: llm.URL} }, healthOptions, true, &http.Client{}, func() int64 { return clock })
 	health.Check(context.Background())
 	if health.Value() != "degraded" || health.EffectiveLevel(LevelGoal) != LevelMVP || !health.SkipPrimary() {
 		t.Fatalf("down: %s %s %v", health.Value(), health.EffectiveLevel(LevelGoal), health.SkipPrimary())
@@ -57,7 +57,7 @@ func TestHealthDropsToMVPWithAFallbackAndRestoresTheLevel(t *testing.T) {
 }
 
 func TestHealthWithoutAFallbackReportsUnavailableAndKeepsTrying(t *testing.T) {
-	health := NewLlmHealth(LlmTarget{BaseURL: "http://127.0.0.1:1"}, healthOptions, false, &http.Client{}, func() int64 { return 0 })
+	health := NewLlmHealth(func() LlmTarget { return LlmTarget{BaseURL: "http://127.0.0.1:1"} }, healthOptions, false, &http.Client{}, func() int64 { return 0 })
 	health.Check(context.Background())
 	if health.Value() != "unavailable" || health.EffectiveLevel(LevelGoal) != LevelGoal || health.SkipPrimary() {
 		t.Errorf("%s %s %v", health.Value(), health.EffectiveLevel(LevelGoal), health.SkipPrimary())

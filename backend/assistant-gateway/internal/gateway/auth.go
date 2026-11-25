@@ -21,11 +21,6 @@ const (
 // Roles lists every assistant role.
 var Roles = []UserRole{Technician, Customer}
 
-// RoleByRoleID maps role_id to the assistant role (detailed-spec P2). Must match the table in
-// frontend/assistant-web/src/modules/assistant/core/roles.ts. Seed data: 1 ADMIN, 2 MANAGER, 3 STAFF, 4 CUSTOMER.
-// There is no TECHNICIAN role, so every staff-side role gets the Technician toolset (open question 2 in the spec).
-var RoleByRoleID = map[int]UserRole{1: Technician, 2: Technician, 3: Technician, 4: Customer}
-
 // AccessClaims are the identity fields the Gateway trusts from a token.
 type AccessClaims struct {
 	UserID int
@@ -56,8 +51,9 @@ func integer(value any) (int, bool) {
 }
 
 // VerifyAccessToken verifies an HS256 access token issued by Identity Service (same secret as the API Gateway, see
-// JwtTokenVerifier.java). Returns false for anything invalid.
-func VerifyAccessToken(token, secret string, nowSeconds float64) (AccessClaims, bool) {
+// JwtTokenVerifier.java) whose `type` claim is tokenType (config.json auth.tokenType). Returns false for anything
+// invalid. HS256 is the only algorithm implemented, so it is not a setting.
+func VerifyAccessToken(token, secret, tokenType string, nowSeconds float64) (AccessClaims, bool) {
 	pieces := strings.Split(token, ".")
 	if len(pieces) != 3 {
 		return AccessClaims{}, false
@@ -80,7 +76,7 @@ func VerifyAccessToken(token, secret string, nowSeconds float64) (AccessClaims, 
 		Type   any `json:"type"`
 		Exp    any `json:"exp"`
 	}
-	if decodeSegment(pieces[1], &claims) != nil || claims.Type != "access" {
+	if decodeSegment(pieces[1], &claims) != nil || claims.Type != tokenType {
 		return AccessClaims{}, false
 	}
 	exp, isNumber := claims.Exp.(float64)

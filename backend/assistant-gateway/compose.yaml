@@ -1,9 +1,9 @@
 # Assistant stack, separate from infrastructure/docker-compose.yml (detailed-spec 9.3, H9).
 # Settings live in config.json (mounted, so edits apply on restart); .env holds only secrets. Any config.json key can
-# be overridden by an env var named after its path (llm.baseUrl -> LLM_BASE_URL).
-# The chat model endpoint (llm.baseUrl, llm.apiKey) lives outside the repo in
-# ~/.config/retail-care/assistant-gateway/config.json, written by chatbot-api-deploy/{local,colab,modal}/setup.sh|cmd
-# and mounted below (the folder, so a missing file is reported by the Gateway instead of Docker creating a directory).
+# be overridden by an env var named after its path (embed.baseUrl -> EMBED_BASE_URL).
+# The chat model (llm.baseUrl, llm.apiKey, llm.model) is in llm-api/config.json (git- and docker-ignored, so never
+# committed nor baked into the image), written by scripts/connect-llm.sh|cmd. The folder is mounted read-only, not the
+# file: the script replaces the file (rename), and a running Gateway picks it up on the next request.
 # Embeddings stay on the host's Ollama: inside the container the host is not localhost, hence the override below.
 name: retailcare-assistant
 
@@ -19,7 +19,7 @@ services:
       - ./kb:/app/kb:ro
       - ./prompts:/app/prompts:ro
       - ./config.json:/app/config.json:ro
-      - ~/.config/retail-care/assistant-gateway:/home/gateway/.config/retail-care/assistant-gateway:ro
+      - ./llm-api:/app/llm-api:ro
       - assistant_data:/app/data
     extra_hosts:
       - "host.docker.internal:host-gateway"   # reach Ollama on the host (needed on Linux)

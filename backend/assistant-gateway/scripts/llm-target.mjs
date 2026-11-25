@@ -1,18 +1,24 @@
-// Points the Gateway at a chat model source. Called by chatbot-api-deploy/{local,colab,modal}/setup.sh|cmd;
-// plain Node (no npm install needed).
-//   node scripts/llm-target.mjs model        prints llm.model of the repo config.json (LLM_MODEL overrides it)
-//   node scripts/llm-target.mjs check <url>  GET <url>/api/tags with LLM_API_KEY: must answer and list the model
-//   node scripts/llm-target.mjs set <url>    writes { llm: { baseUrl, apiKey } } to the user config (apiKey null when
-//                                            LLM_API_KEY is empty)
-// The key comes from the LLM_API_KEY env var, never from the command line.
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+// Points the Gateway at a chat model. Called by connect-llm.sh / connect-llm.cmd next to it, which ask the user for
+// the model, URL and key; plain Node (no npm install needed).
+//   node scripts/llm-target.mjs check <url> <model>  GET <url>/api/tags with LLM_API_KEY: must answer and list the model
+//   node scripts/llm-target.mjs set <url> <model>    writes { llm: { baseUrl, apiKey, model } } to the file named by
+//                                                    llmApiFile in config.json (apiKey null when LLM_API_KEY is empty)
+// The key comes from the LLM_API_KEY env var, never from the command line. LLM_API_FILE overrides the file, as it does
+// for the Gateway.
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const CONFIG_FILE = fileURLToPath(new URL('../config.json', import.meta.url));
-// Same path as USER_CONFIG_FILE in src/config.ts.
-export const USER_CONFIG_FILE = resolve(homedir(), '.config', 'retail-care', 'assistant-gateway', 'config.json');
+const GATEWAY_DIR = fileURLToPath(new URL('..', import.meta.url));
+
+/** The chat model file the Gateway reads: llmApiFile of config.json (relative to the Gateway folder), or LLM_API_FILE. */
+export function llmApiFile(env) {
+  const override = env.LLM_API_FILE?.trim();
+  if (override) return resolve(GATEWAY_DIR, override);
+  const value = JSON.parse(readFileSync(resolve(GATEWAY_DIR, 'config.json'), 'utf8')).llmApiFile;
+  if (typeof value !== 'string' || !value.trim()) throw new Error('config.json: thiếu "llmApiFile"');
+  return resolve(GATEWAY_DIR, value.trim());
+}
 
 /** Accepts what the providers print: trailing slash, or the OpenAI-style `/v1` suffix of the Colab notebook. */
 export function normalizeUrl(raw) {
@@ -27,17 +33,33 @@ export function normalizeUrl(raw) {
   return url;
 }
 
-export function chatModel(config, env) {
-  const value = env.LLM_MODEL?.trim() || (typeof config?.llm?.model === 'string' ? config.llm.model.trim() : '');
-  if (!value) throw new Error('config.json: thiếu "llm.model"');
+/**
+ * The URL to test from this machine. host.docker.internal is how the Gateway's container reaches this machine; it
+ * usually does not resolve outside a container, so the test goes to localhost (the same server). The saved URL is
+ * unchanged.
+ */
+export function testUrl(url) {
+  const parsed = new URL(url);
+  if (parsed.hostname === 'host.docker.internal') parsed.hostname = 'localhost';
+  return parsed.toString().replace(/\/+$/, '');
+}
+
+export function modelName(raw) {
+  const value = (raw ?? '').trim();
+  if (!value) throw new Error('thiếu tên model');
   return value;
 }
 
-/** The whole user config: it holds only the endpoint. Owner-only permissions, since it may hold a key. */
-export function writeUserConfig(path, url, key) {
+/**
+ * Writes the chat model file, owner-only since it may hold a key. Written to a temp file then renamed, so a running
+ * Gateway never sees half a file.
+ */
+export function writeLlmApiFile(path, url, key, model) {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify({ llm: { baseUrl: url, apiKey: key || null } }, null, 2)}\n`, { mode: 0o600 });
-  chmodSync(path, 0o600);
+  const temp = `${path}.${process.pid}.tmp`;
+  writeFileSync(temp, `${JSON.stringify({ llm: { baseUrl: url, apiKey: key || null, model } }, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(temp, 0o600);
+  renameSync(temp, path);
 }
 
 export async function check(url, key, model) {
@@ -55,24 +77,22 @@ export async function check(url, key, model) {
   }
 }
 
-const readConfig = () => JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));
-
-async function main([command, arg], env) {
+async function main([command, rawUrl, rawModel], env) {
   const key = env.LLM_API_KEY?.trim() ?? '';
-  if (command === 'model') {
-    console.log(chatModel(readConfig(), env));
-  } else if (command === 'check') {
-    const url = normalizeUrl(arg);
-    const model = chatModel(readConfig(), env);
-    await check(url, key, model);
+  if (command === 'check') {
+    const url = normalizeUrl(rawUrl);
+    const model = modelName(rawModel);
+    await check(testUrl(url), key, model);
     console.log(`✔ ${url} trả lời, có model ${model}`);
   } else if (command === 'set') {
-    const url = normalizeUrl(arg);
-    writeUserConfig(USER_CONFIG_FILE, url, key);
-    console.log(`✔ ${USER_CONFIG_FILE}: llm.baseUrl = ${url}, llm.apiKey = ${key ? '(đã ghi)' : 'null'}`);
-    console.log('  Khởi động lại Gateway để nhận: `docker compose restart assistant-gateway`, hoặc chạy lại `npm run dev`.');
+    const url = normalizeUrl(rawUrl);
+    const model = modelName(rawModel);
+    const path = llmApiFile(env);
+    writeLlmApiFile(path, url, key, model);
+    console.log(`✔ ${path}: llm.baseUrl = ${url}, llm.model = ${model}, llm.apiKey = ${key ? '(đã ghi)' : 'null'}`);
+    console.log('  Gateway đang chạy sẽ dùng thông tin mới từ request kế tiếp, không cần khởi động lại.');
   } else {
-    throw new Error('cách dùng: node scripts/llm-target.mjs model | check <url> | set <url>');
+    throw new Error('cách dùng: node scripts/llm-target.mjs check <url> <model> | set <url> <model>');
   }
 }
 

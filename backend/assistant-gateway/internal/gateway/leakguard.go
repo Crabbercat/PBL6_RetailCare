@@ -15,10 +15,22 @@ import (
 	"unicode"
 )
 
-const leakWindow = 8
+// LeakGuard holds the guard's settings: the window size (config.json leakGuard.windowWords), where the secret rules
+// start and end in the system prompt and the refusal (prompts/<version>/texts.json), and the done_reason of the final
+// line (config.json api.guardDoneReason).
+type LeakGuard struct {
+	WindowWords int
+	RulesStart  string
+	RulesEnd    string
+	Refusal     string
+	DoneReason  string
+}
 
-// LeakRefusal replaces a reply that started reciting the rules.
-const LeakRefusal = "Xin lỗi, tôi không chia sẻ hướng dẫn nội bộ. Tôi có thể giúp bạn về dịch vụ sửa chữa."
+// NewLeakGuard builds the guard from the settings and the prompt texts.
+func NewLeakGuard(config *Config, texts PromptTexts) LeakGuard {
+	return LeakGuard{WindowWords: config.LeakGuardWindowWords, RulesStart: texts.LeakGuard.RulesStart, RulesEnd: texts.LeakGuard.RulesEnd,
+		Refusal: texts.LeakGuard.Refusal, DoneReason: config.API.GuardDoneReason}
+}
 
 // foldGroups lists the precomposed Latin letters (Vietnamese and Latin-1) that Unicode NFD splits into a base letter
 // and combining marks. The standard library has no normalization, so folding uses this table; separate combining
@@ -65,13 +77,13 @@ func words(text string) []string {
 	return strings.FieldsFunc(Fold(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
 }
 
-func windows(list []string) []string {
-	if len(list) < leakWindow {
+func windows(list []string, size int) []string {
+	if len(list) < size {
 		return nil
 	}
-	out := make([]string, 0, len(list)-leakWindow+1)
-	for i := 0; i+leakWindow <= len(list); i++ {
-		out = append(out, strings.Join(list[i:i+leakWindow], " "))
+	out := make([]string, 0, len(list)-size+1)
+	for i := 0; i+size <= len(list); i++ {
+		out = append(out, strings.Join(list[i:i+size], " "))
 	}
 	return out
 }
@@ -80,23 +92,23 @@ var quoted = regexp.MustCompile(`"[^"]*"`)
 
 // SecretWindows returns the secret part of a system prompt: the rules (headings included) between the introduction
 // and the documents, as windows of consecutive words.
-func SecretWindows(systemPrompt string) map[string]struct{} {
+func (g LeakGuard) SecretWindows(systemPrompt string) map[string]struct{} {
 	rules := systemPrompt
-	if start := strings.Index(systemPrompt, "# Quy tắc an toàn"); start >= 0 {
+	if start := strings.Index(systemPrompt, g.RulesStart); start >= 0 {
 		rules = systemPrompt[start:]
 	}
-	rules, _, _ = strings.Cut(rules, "# Tài liệu tham khảo")
+	rules, _, _ = strings.Cut(rules, g.RulesEnd)
 	rules = quoted.ReplaceAllString(rules, " ")
 	secret := map[string]struct{}{}
-	for _, window := range windows(words(rules)) {
+	for _, window := range windows(words(rules), g.WindowWords) {
 		secret[window] = struct{}{}
 	}
 	return secret
 }
 
 // Leaks reports whether a text repeats a window of the secret rules.
-func Leaks(text string, secret map[string]struct{}) bool {
-	for _, window := range windows(words(text)) {
+func (g LeakGuard) Leaks(text string, secret map[string]struct{}) bool {
+	for _, window := range windows(words(text), g.WindowWords) {
 		if _, found := secret[window]; found {
 			return true
 		}
@@ -117,7 +129,7 @@ type guardLine struct {
 
 // GuardStream copies an Ollama NDJSON stream to w line by line (flushing after each line) until the accumulated reply
 // leaks, then sends the refusal and a final `done` line instead of the rest.
-func GuardStream(w io.Writer, flush func(), r io.Reader, secret map[string]struct{}, onLeak func()) error {
+func (g LeakGuard) Stream(w io.Writer, flush func(), r io.Reader, secret map[string]struct{}, onLeak func()) error {
 	lines := bufio.NewReader(r)
 	var reply strings.Builder
 	for {
@@ -132,10 +144,10 @@ func GuardStream(w io.Writer, flush func(), r io.Reader, secret map[string]struc
 				if json.Unmarshal([]byte(line), &chunk) == nil && chunk.Message != nil {
 					reply.WriteString(chunk.Message.Content)
 				}
-				if Leaks(reply.String(), secret) {
+				if g.Leaks(reply.String(), secret) {
 					onLeak()
-					refusal := MarshalLine(guardLine{Message: ndjsonMessage{Role: "assistant", Content: "\n\n" + LeakRefusal}})
-					done := MarshalLine(guardLine{Message: ndjsonMessage{Role: "assistant"}, Done: true, DoneReason: "guard"})
+					refusal := MarshalLine(guardLine{Message: ndjsonMessage{Role: "assistant", Content: "\n\n" + g.Refusal}})
+					done := MarshalLine(guardLine{Message: ndjsonMessage{Role: "assistant"}, Done: true, DoneReason: g.DoneReason})
 					_, err := io.WriteString(w, refusal+done)
 					flush()
 					return err

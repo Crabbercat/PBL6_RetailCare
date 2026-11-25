@@ -112,8 +112,6 @@ func Cosine(a, b []float64) float64 {
 	return dot / math.Sqrt(na*nb)
 }
 
-const embedBatch = 16
-
 // EmbeddingCache keeps KB chunk vectors on disk, keyed by sha256 of the embedding model and the chunk text, so a
 // restart or a KB reload embeds only new or edited chunks; another model never reuses them. Only KB text is cached,
 // never user questions. One .json file (not .jsonl): the log retention and `delete-user` jobs process every *.jsonl
@@ -181,7 +179,7 @@ type KbIndex struct {
 func (i *KbIndex) Size() int { return len(i.chunks) }
 
 // BuildIndex embeds every chunk not in the cache (cache may be nil).
-func BuildIndex(ctx context.Context, chunks []Chunk, embed Embedder, cache *EmbeddingCache) (*KbIndex, error) {
+func BuildIndex(ctx context.Context, chunks []Chunk, embed Embedder, cache *EmbeddingCache, embedBatch int) (*KbIndex, error) {
 	texts := make([]string, len(chunks))
 	vectors := make([][]float64, len(chunks))
 	var missing []int
@@ -289,7 +287,7 @@ func (r *KbRetriever) ensureIndex(ctx context.Context) *KbIndex {
 		docs, generation := r.docs, r.generation
 		go func() {
 			// A build outlives the request that started it: other requests wait for it too.
-			index, err := BuildIndex(context.WithoutCancel(ctx), ChunkDocs(docs, r.options.ChunkTokens, r.options.OverlapTokens), r.embed, r.cache)
+			index, err := BuildIndex(context.WithoutCancel(ctx), ChunkDocs(docs, r.options.ChunkTokens, r.options.OverlapTokens), r.embed, r.cache, r.options.EmbedBatch)
 			r.mu.Lock()
 			if generation == r.generation {
 				if err != nil {

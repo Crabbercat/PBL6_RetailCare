@@ -10,17 +10,11 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
-
-// ContractVersion is the version of the Gateway API, returned by GET /config.
-const ContractVersion = 1
-
-const base = "/api/assistant/v1"
-
-var eventTypes = map[string]bool{"rating": true, "action": true, "api_result": true, "follow_up": true}
 
 type caller struct {
 	UserID  int
@@ -39,7 +33,9 @@ const (
 
 // Deps are what the HTTP layer needs.
 type Deps struct {
-	Config  *Config
+	Config *Config
+	// The chat model, re-read when llm-api/config.json changes.
+	LLM     *LlmSource
 	Prompts *PromptBuilder
 	Store   *InteractionStore
 	// The tool contract (contract/tools.json); clients never supply tools.
@@ -55,6 +51,7 @@ type Deps struct {
 type app struct {
 	Deps
 	limiter *RateLimiter
+	guard   LeakGuard
 }
 
 // clientMessage is a message the client sent, with unknown fields and `system` messages dropped.
@@ -155,7 +152,10 @@ func jsString(value any) string {
 
 // NewHandler builds the Gateway's HTTP handler.
 func NewHandler(deps Deps) http.Handler {
-	a := &app{Deps: deps, limiter: NewRateLimiter(deps.Config.RateLimitPerMinute, deps.Now)}
+	config := deps.Config
+	a := &app{Deps: deps, limiter: NewRateLimiter(config.RateLimit.Requests, config.RateLimit.WindowMs, deps.Now),
+		guard: NewLeakGuard(config, deps.Prompts.Texts)}
+	base := config.API.BasePath
 	api := http.NewServeMux()
 	api.HandleFunc("GET "+base+"/config", a.config)
 	api.HandleFunc("PUT "+base+"/consent", a.consent)
@@ -176,11 +176,12 @@ func (a *app) cors(next http.Handler) http.Handler {
 			header.Set("Access-Control-Allow-Origin", origin)
 		}
 		header.Add("Vary", "Origin")
-		header.Set("Access-Control-Expose-Headers", "X-Correlation-Id,X-Assistant-Feature-Level,Retry-After")
+		api := a.Config.API
+		header.Set("Access-Control-Expose-Headers", strings.Join(api.CorsExposeHeaders, ","))
 		if r.Method == http.MethodOptions {
-			header.Set("Access-Control-Max-Age", "600")
-			header.Set("Access-Control-Allow-Methods", "GET,POST,PUT,OPTIONS")
-			header.Set("Access-Control-Allow-Headers", "Authorization,Content-Type,X-Conversation-Id,X-Request-ID,X-Assistant-Tools")
+			header.Set("Access-Control-Max-Age", strconv.Itoa(api.CorsMaxAgeSeconds))
+			header.Set("Access-Control-Allow-Methods", strings.Join(api.CorsAllowMethods, ","))
+			header.Set("Access-Control-Allow-Headers", strings.Join(api.CorsAllowHeaders, ","))
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -191,22 +192,22 @@ func (a *app) cors(next http.Handler) http.Handler {
 func (a *app) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		correlationID := newUUID()
-		w.Header().Set("X-Correlation-Id", correlationID)
+		w.Header().Set(a.Config.API.Headers.CorrelationID, correlationID)
 		token := ""
 		if header := r.Header.Get("Authorization"); strings.HasPrefix(header, "Bearer ") {
 			token = strings.TrimSpace(header[len("Bearer "):])
 		}
 		claims, ok := AccessClaims{}, false
 		if token != "" {
-			claims, ok = VerifyAccessToken(token, a.Config.JWTSecret, float64(time.Now().UnixMilli())/1000)
+			claims, ok = VerifyAccessToken(token, a.Config.JWTSecret, a.Config.Auth.TokenType, float64(time.Now().UnixMilli())/1000)
 		}
 		if !ok {
-			writeJSON(w, http.StatusUnauthorized, errorBody("INVALID_TOKEN", "Phiên đăng nhập không hợp lệ hoặc đã hết hạn"))
+			writeJSON(w, http.StatusUnauthorized, errorBody("INVALID_TOKEN", a.Prompts.Texts.Errors.InvalidToken))
 			return
 		}
-		role, known := RoleByRoleID[claims.RoleID]
+		role, known := a.Config.Auth.RoleByRoleID[claims.RoleID]
 		if !known {
-			writeJSON(w, http.StatusForbidden, errorBody("FORBIDDEN", "Vai trò này chưa được hỗ trợ trợ lý"))
+			writeJSON(w, http.StatusForbidden, errorBody("FORBIDDEN", a.Prompts.Texts.Errors.RoleUnsupported))
 			return
 		}
 		userRef := a.Store.UserRef(claims.UserID)
@@ -226,7 +227,7 @@ func (a *app) config(w http.ResponseWriter, r *http.Request) {
 	if configured != LevelOff {
 		a.Health.Touch()
 		if !a.Health.SkipPrimary() {
-			WarmUp(a.Client, a.Config.LLM, a.Config.KeepAlive, a.Config.NumCtx, time.Duration(a.Config.WarmUpTimeoutMs)*time.Millisecond)
+			WarmUp(a.Client, a.LLM.Current(), a.Config.KeepAlive, a.Config.NumCtx, time.Duration(a.Config.WarmUpTimeoutMs)*time.Millisecond)
 		}
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -240,7 +241,7 @@ func (a *app) config(w http.ResponseWriter, r *http.Request) {
 		LlmStatus              LlmStatus      `json:"llm_status"`
 		Tools                  []ContractTool `json:"tools"`
 	}{
-		ContractVersion: ContractVersion, Role: who.Role,
+		ContractVersion: a.Config.API.ContractVersion, Role: who.Role,
 		// MVP while the main model is down and the CPU fallback serves (detailed-spec 9.4).
 		FeatureLevel: a.Health.EffectiveLevel(configured), ConfiguredFeatureLevel: configured,
 		PromptVersion: a.Prompts.Version, ConsentNoticeVersion: a.Config.ConsentNoticeVersion, Consent: who.Consent,
@@ -274,7 +275,7 @@ func (a *app) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind, _ := body["type"].(string)
-	if !eventTypes[kind] {
+	if !slices.Contains(a.Config.API.EventTypes, kind) {
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody("VALIDATION_ERROR", "unknown event type"))
 		return
 	}
@@ -282,7 +283,7 @@ func (a *app) events(w http.ResponseWriter, r *http.Request) {
 		// correlation_id from the client names the chat turn the event is about; keep it to label that LLM call.
 		var turn any
 		if id, ok := body["correlation_id"].(string); ok {
-			turn = truncate(id, 64)
+			turn = truncate(id, a.Config.API.MaxIDChars)
 		}
 		body["correlation_id"], body["event_id"], body["user_ref"], body["role"] = turn, correlationOf(r), who.UserRef, who.Role
 		a.Store.LogEvent(body)
@@ -312,12 +313,12 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 	config := a.Config
 	level := config.FeatureLevel[who.Role]
 	if level == LevelOff {
-		writeJSON(w, http.StatusServiceUnavailable, errorBody("DISABLED", "Trợ lý đang tắt"))
+		writeJSON(w, http.StatusServiceUnavailable, errorBody("DISABLED", a.Prompts.Texts.Errors.Disabled))
 		return
 	}
 	if !a.limiter.Allow(who.UserRef) {
-		w.Header().Set("Retry-After", "60")
-		writeJSON(w, http.StatusTooManyRequests, errorBody("RATE_LIMITED", "Bạn gửi quá nhiều tin nhắn, vui lòng thử lại sau"))
+		w.Header().Set("Retry-After", strconv.Itoa(config.API.RetryAfterRateLimitedSeconds))
+		writeJSON(w, http.StatusTooManyRequests, errorBody("RATE_LIMITED", a.Prompts.Texts.Errors.RateLimited))
 		return
 	}
 	if length, err := strconv.Atoi(r.Header.Get("Content-Length")); err == nil && length > config.MaxBodyBytes {
@@ -340,8 +341,8 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The client may only narrow the tools to none (a customer account without a customer profile, spec 5.2).
-	toolsOff := r.Header.Get("X-Assistant-Tools") == "none"
-	conversationID := truncate(r.Header.Get("X-Conversation-Id"), 64)
+	toolsOff := r.Header.Get(config.API.Headers.Tools) == config.API.ToolsOffValue
+	conversationID := truncate(r.Header.Get(config.API.Headers.ConversationID), config.API.MaxIDChars)
 	if conversationID == "" {
 		conversationID = "unknown"
 	}
@@ -390,7 +391,7 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 	// The main model failed recently: go straight to the fallback instead of waiting for its timeout each turn.
 	var attempts []attempt
 	if !a.Health.SkipPrimary() {
-		attempts = append(attempts, attempt{target: config.LLM, level: level, primary: true})
+		attempts = append(attempts, attempt{target: a.LLM.Current(), level: level, primary: true})
 	}
 	if config.FallbackLLM != nil {
 		attempts = append(attempts, attempt{target: *config.FallbackLLM, level: LevelMVP})
@@ -419,14 +420,14 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		header.Set("Content-Type", "application/x-ndjson")
 		header.Set("Cache-Control", "no-cache")
 		header.Set("X-Accel-Buffering", "no")
-		header.Set("X-Correlation-Id", correlationID)
-		header.Set("X-Assistant-Feature-Level", string(try.level))
+		header.Set(config.API.Headers.CorrelationID, correlationID)
+		header.Set(config.API.Headers.FeatureLevel, string(try.level))
 		w.WriteHeader(http.StatusOK)
 
 		// Cut the reply if it starts reciting the system prompt's rules; keep a copy of what was sent for the logs.
 		var sent bytes.Buffer
 		system := request.Messages[0].(clientMessage).Content
-		streamErr := GuardStream(io.MultiWriter(w, &sent), flusher(w), upstream.Body, SecretWindows(system), func() {
+		streamErr := a.guard.Stream(io.MultiWriter(w, &sent), flusher(w), upstream.Body, a.guard.SecretWindows(system), func() {
 			log.Printf("[guard] %s reply cut: it repeated the system prompt", correlationID)
 			a.Store.LogOps(map[string]any{"kind": "prompt_leak_blocked", "correlation_id": correlationID, "role": who.Role})
 		})
@@ -440,8 +441,8 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Store.LogOps(map[string]any{"kind": "llm_call", "correlation_id": correlationID, "role": who.Role, "error": "unavailable",
 		"latency_ms": a.Now() - started})
-	w.Header().Set("Retry-After", "30")
-	writeJSON(w, http.StatusServiceUnavailable, errorBody("UNAVAILABLE", "Trợ lý tạm thời không khả dụng"))
+	w.Header().Set("Retry-After", strconv.Itoa(config.API.RetryAfterUnavailableSeconds))
+	writeJSON(w, http.StatusServiceUnavailable, errorBody("UNAVAILABLE", a.Prompts.Texts.Errors.Unavailable))
 }
 
 func (a *app) logTurn(who caller, correlationID, conversationID string, try attempt, request chatRequest,

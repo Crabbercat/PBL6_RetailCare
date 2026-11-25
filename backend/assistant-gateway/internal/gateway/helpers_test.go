@@ -32,6 +32,44 @@ func signToken(claims map[string]any, secret, alg string) string {
 	return head + "." + body + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
+// testData is the data section of the repo config.json, with dataDir set to dir.
+func testData(t *testing.T, dir string) DataConfig {
+	t.Helper()
+	file := fileConfig(t)
+	file["dataDir"] = dir
+	if dir == "" {
+		file["dataDir"] = t.TempDir()
+	}
+	data, err := LoadDataConfig(map[string]string{}, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *data
+}
+
+// testTexts are the texts of prompts/v1.
+func testTexts(t *testing.T) PromptTexts {
+	t.Helper()
+	texts, err := LoadPromptTexts(filepath.Join(dataRoot, "prompts"), "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return texts
+}
+
+// testGuard is the leak guard of the repo config.json and prompts/v1.
+func testGuard(t *testing.T) LeakGuard {
+	t.Helper()
+	config, err := LoadConfig(secrets, fileConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return NewLeakGuard(config, testTexts(t))
+}
+
+// base is api.basePath of config.json, which the web page uses too; tests call the real path.
+const base = "/api/assistant/v1"
+
 func accessTokenExp(userID, roleID int, expIn int64) string {
 	return signToken(map[string]any{"sub": strconv.Itoa(userID), "role_id": roleID, "type": "access",
 		"exp": time.Now().Unix() + expIn}, testSecret, "HS256")
@@ -106,9 +144,19 @@ func fileConfig(t *testing.T) map[string]any {
 	return config
 }
 
-// userConfig stands in for ~/.config/retail-care/assistant-gateway/config.json: tests never read the real one.
-func userConfig() map[string]any {
-	return map[string]any{"llm": map[string]any{"baseUrl": "http://localhost:11434", "apiKey": nil}}
+// llmAPI is the content of a chat model file (llm-api/config.json); tests never read the real one.
+func llmAPI(baseURL string, apiKey any, model string) map[string]any {
+	return map[string]any{"llm": map[string]any{"baseUrl": baseURL, "apiKey": apiKey, "model": model}}
+}
+
+// writeLlmAPI writes a chat model file in a temp dir and returns its path.
+func writeLlmAPI(t *testing.T, content any) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, Marshal(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 type testApp struct {
@@ -117,6 +165,8 @@ type testApp struct {
 	config  *Config
 	dataDir string
 	prompts *PromptBuilder
+	llm     *LlmSource
+	llmFile string
 }
 
 // buildApp builds the Gateway from the repo config.json with top-level overrides, a temp data dir and test secrets;
@@ -139,17 +189,27 @@ func buildApp(t *testing.T, overrides map[string]any, llm *fakeLLM, retriever Re
 	if llm != nil {
 		llmURL = llm.URL
 	}
-	env := map[string]string{"JWT_SECRET": testSecret, "LOG_HASH_SECRET": "hash-secret", "LLM_BASE_URL": llmURL, "LLM_API_KEY": "llm-key"}
-	config, err := LoadConfig(env, file, userConfig())
+	llmFile := writeLlmAPI(t, llmAPI(llmURL, "llm-key", "qwen3:4b-instruct"))
+	file["llmApiFile"] = llmFile
+	env := map[string]string{"JWT_SECRET": testSecret, "LOG_HASH_SECRET": "hash-secret"}
+	config, err := LoadConfig(env, file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	kb, err := LoadKnowledgeBase(config.KBDir)
+	source, err := OpenLlmSource(config.LlmAPIFile, env)
 	if err != nil {
 		t.Fatal(err)
 	}
-	prompts := NewPromptBuilder(config.PromptsDir, config.PromptVersion, kb, config.Rag.PromptBudgetTokens)
-	store, err := NewInteractionStore(config.DataDir, config.LogHashSecret, config.RetentionDays, time.Now)
+	kb, err := LoadKnowledgeBase(config.KBDir, config.Data.KbVersionChars)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts, err := LoadPromptTexts(config.PromptsDir, config.PromptVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompts := NewPromptBuilder(config.PromptsDir, config.PromptVersion, texts, kb, config.Rag.PromptBudgetTokens)
+	store, err := NewInteractionStore(config.Data, config.LogHashSecret, config.RetentionDays, time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,9 +219,10 @@ func buildApp(t *testing.T, overrides map[string]any, llm *fakeLLM, retriever Re
 	}
 	now := func() int64 { return time.Now().UnixMilli() }
 	client := &http.Client{}
-	health := NewLlmHealth(config.LLM, config.Health, config.FallbackLLM != nil, client, now)
-	handler := NewHandler(Deps{Config: config, Prompts: prompts, Store: store, Tools: tools, Retriever: retriever, Health: health, Client: client, Now: now})
-	return &testApp{handler: handler, store: store, config: config, dataDir: dataDir, prompts: prompts}
+	health := NewLlmHealth(source.Current, config.Health, config.FallbackLLM != nil, client, now)
+	source.OnChange = func(LlmTarget) { health.Reset() }
+	handler := NewHandler(Deps{Config: config, LLM: source, Prompts: prompts, Store: store, Tools: tools, Retriever: retriever, Health: health, Client: client, Now: now})
+	return &testApp{handler: handler, store: store, config: config, dataDir: dataDir, prompts: prompts, llm: source, llmFile: llmFile}
 }
 
 func (a *testApp) do(method, path, token string, body any, headers map[string]string) *httptest.ResponseRecorder {
@@ -233,3 +294,16 @@ func readLog(t *testing.T, dir, prefix string) []map[string]any {
 	}
 	return records
 }
+
+// jsonBody decodes a JSON response body.
+func jsonBody(t *testing.T, response *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("not JSON: %s", response.Body)
+	}
+	return body
+}
+
+// jsonRoundTrip copies a value through JSON (deep copy, numbers as float64).
+func jsonRoundTrip(value any, into any) error { return json.Unmarshal(Marshal(value), into) }

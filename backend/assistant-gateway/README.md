@@ -1,6 +1,6 @@
 # Assistant Gateway
 
-Lớp backend mỏng của Repair Assistant (`docs/chatbot/detailed-spec.md` mục 6), đứng trước model chat, viết bằng Go (chỉ thư viện chuẩn; không có dependency ngoài). Model chat là bất kỳ endpoint Ollama nào: Ollama cài trên máy, hoặc một trong ba module của `chatbot-api-deploy/` (`local` Docker, `colab`, `modal`), có script ghi URL và khoá của model vào `~/.config/retail-care/assistant-gateway/config.json`.
+Lớp backend mỏng của Repair Assistant (`docs/chatbot/detailed-spec.md` mục 6), đứng trước model chat, viết bằng Go (chỉ thư viện chuẩn; không có dependency ngoài). Model chat là bất kỳ endpoint Ollama nào: Ollama cài trên máy, hoặc dựng bằng `chatbot-api-deploy/` (`local` Docker, `colab`, `modal`). `scripts/connect-llm.sh` ghi model, URL và khoá của nó vào `llm-api/config.json`.
 
 Gateway làm:
 
@@ -18,12 +18,15 @@ Gateway không gọi API nghiệp vụ và không giữ state hội thoại.
 cmd/gateway/        # server; `gateway prompt ROLE LEVEL` in system prompt model nhận
 cmd/data/           # lệnh dữ liệu: export, delete-user, usage
 internal/gateway/   # cấu hình, xác thực, KB, prompt, RAG, leak guard, log, hợp đồng tool, HTTP
-config.json  kb/  prompts/  contract/   # dữ liệu, đọc từ thư mục chạy
-scripts/llm-target.mjs                  # (Node) script setup của chatbot-api-deploy dùng để ghi ~/.config/...
+config.json  kb/  prompts/  contract/   # dữ liệu, đọc từ thư mục chạy (mọi giá trị cấu hình ở config.json, mọi câu chữ ở prompts/<version>/)
+scripts/connect-llm.sh|cmd              # hỏi model, URL, key của API model chat, kiểm tra, rồi ghi llm-api/config.json (dùng llm-target.mjs, Node)
+llm-api/config.json                     # model chat đang dùng (không commit, không vào image; Docker mount thư mục)
 eval/                                   # (TypeScript) đánh giá với model thật, gọi Gateway qua HTTP
 ```
 
 ## API (`/api/assistant/v1`, đều cần `Authorization: Bearer <access token>`)
+
+Đường dẫn, phiên bản hợp đồng, tên header, giá trị tắt tool, loại sự kiện, CORS và `Retry-After` nằm ở `api` của `config.json`; bảng `role_id` → vai trò và `type` của token ở `auth`. Trang `frontend/assistant-web` dùng cùng các giá trị (đường dẫn, header, bảng vai trò trong `core/roles.ts`): đổi bên này thì đổi cả bên đó.
 
 | Endpoint | Mô tả |
 |---|---|
@@ -35,29 +38,39 @@ eval/                                   # (TypeScript) đánh giá với model t
 
 ## Chọn nguồn model chat
 
-URL và khoá của model chat là của từng máy nên nằm ngoài repo, trong `~/.config/retail-care/assistant-gateway/config.json` (`{ "llm": { "baseUrl": ..., "apiKey": chuỗi hoặc null } }`). Thiếu file này thì Gateway không khởi động. Dùng Ollama cài thẳng trên máy dev: `LLM_API_KEY= node scripts/llm-target.mjs set http://localhost:11434` (Gateway trong Docker: `http://host.docker.internal:11434`). Trên macOS (Homebrew) Ollama tự dùng Apple Metal; Ollama trong Docker trên Mac chỉ có CPU.
+Gateway gọi một API model chat (API Ollama) đã chạy sẵn; dựng nó ở đâu là việc riêng (ví dụ `chatbot-api-deploy/`: Docker trên máy, Colab, Modal, hoặc Ollama cài thẳng). Model chat (URL, khoá, tên model) là của từng máy nên không commit: nó nằm trong `llm-api/config.json` của thư mục này (khóa `llmApiFile` của `config.json`; `.gitignore` và `.dockerignore` loại nó ra, nên backup thư mục là có nó). Nội dung `{ "llm": { "baseUrl": ..., "apiKey": chuỗi hoặc null, "model": ... } }`; `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` ghi đè khi được đặt. Thiếu file này thì Gateway không khởi động. File có khoá API: giữ kín cả bản backup.
+
+```bash
+./scripts/connect-llm.sh          # Windows: scripts\connect-llm.cmd
+```
+
+Script hỏi lần lượt tên model, API URL, API key (bỏ trống nếu API không cần khoá), rồi gọi `GET <url>/api/tags`: API phải trả lời, nhận khoá và có model đó. Đạt thì ghi file trên (quyền 600, ghi file tạm rồi đổi tên nên không bao giờ đọc phải file dở); không đạt thì báo lỗi, không ghi gì, và dừng: kiểm tra API server và thông tin rồi chạy lại. Dán URL có đuôi `/v1` cũng được. Gateway chạy bằng Docker mà API ở trên máy này thì nhập `http://host.docker.internal:<cổng>` (script kiểm tra qua `localhost`); Gateway chạy bằng `go run` thì nhập `http://localhost:<cổng>`. Cần Node.js.
+
+**Đổi model khi Gateway đang chạy:** chạy lại script, không cần khởi động lại. Gateway giữ model trong bộ nhớ; trước mỗi lần dùng nó chỉ so thời điểm sửa và kích thước của file (một lệnh `stat`, không đọc file), thấy đổi mới đọc lại. Request kế tiếp dùng model mới, request đang chạy chạy nốt với model cũ, trạng thái sức khoẻ của model cũ bị xoá. File mới hỏng (sửa tay) thì Gateway in khung đỏ một lần và giữ model cũ.
+
+Ollama cài thẳng trên máy dev: model `qwen3:4b-instruct`, URL `http://localhost:11434`, không khoá. Trên macOS (Homebrew) Ollama tự dùng Apple Metal; Ollama trong Docker trên Mac chỉ có CPU.
 
 ```bash
 ollama serve                      # nếu chưa chạy
 ollama pull qwen3:4b-instruct     # 2,5 GB, không "suy nghĩ" nên trả lời nhanh
 ```
 
-Muốn dùng nguồn khác thì chạy một trong `chatbot-api-deploy/{local,colab,modal}/setup.sh` (Windows: `setup.cmd`), xem `chatbot-api-deploy/README.md`. Script ghi file trên (qua `scripts/llm-target.mjs`), rồi bạn khởi động lại Gateway.
+API trên Modal ngủ khi nhàn rỗi: lần gọi đầu phải chờ khởi động nguội, Gateway gửi một `POST /api/chat` rỗng khi người dùng mở khung chat để đánh thức nó; đo thời gian đó để chỉnh `firstByteTimeoutMs`.
 
 ## Cấu hình
 
 Code không có giá trị mặc định nào. Gateway chỉ đọc:
 
 - **`config.json`** (commit vào git, luôn có trong thư mục chạy): mọi thiết lập không bí mật. Thiếu khóa, sai kiểu hay khóa lạ thì Gateway không khởi động. Đường dẫn tương đối tính từ thư mục chạy (trong Docker là `/app`).
-- **Biến môi trường ghi đè bất kỳ khóa nào** khi được đặt, tên là đường dẫn khóa viết `UPPER_SNAKE_CASE`: `llm.model` → `LLM_MODEL`, `featureLevel.CUSTOMER` → `FEATURE_LEVEL_CUSTOMER`, `rag.minScore` → `RAG_MIN_SCORE`, `corsOrigins` → `CORS_ORIGINS` (phân tách bằng dấu phẩy), `fallbackLlm` / `think` nhận JSON. `compose.yaml` dùng cách này để trỏ `EMBED_BASE_URL` tới Ollama trên máy host.
-- **`~/.config/retail-care/assistant-gateway/config.json`** (ngoài repo): chỉ `llm.baseUrl` và `llm.apiKey`; `LLM_BASE_URL`, `LLM_API_KEY` ghi đè khi được đặt. Trong Docker, `compose.yaml` mount thư mục này. Đừng để `LLM_API_KEY` trong `.env` nữa: nó sẽ ghi đè khoá trong file này.
+- **Biến môi trường ghi đè bất kỳ khóa nào** khi được đặt, tên là đường dẫn khóa viết `UPPER_SNAKE_CASE`: `embed.baseUrl` → `EMBED_BASE_URL`, `featureLevel.CUSTOMER` → `FEATURE_LEVEL_CUSTOMER`, `rag.minScore` → `RAG_MIN_SCORE`, `corsOrigins` → `CORS_ORIGINS` (phân tách bằng dấu phẩy), `fallbackLlm` / `think` nhận JSON. `compose.yaml` dùng cách này để trỏ `EMBED_BASE_URL` tới Ollama trên máy host.
+- **`llm-api/config.json`** (không commit): chỉ model chat (`llm.baseUrl`, `llm.apiKey`, `llm.model`), do `scripts/connect-llm.sh` ghi; `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` ghi đè khi được đặt. Trong Docker, `compose.yaml` mount thư mục `llm-api/` chỉ đọc. Đừng để `LLM_API_KEY` trong `.env`: nó sẽ ghi đè khoá trong file này.
 - **`.env`** (không commit): **chỉ bí mật**. Gateway tự đọc `.env` trong thư mục chạy; trong Docker, compose truyền cùng file qua `env_file`.
 
 | Bí mật | Bắt buộc | Ghi chú |
 |---|---|---|
 | `JWT_SECRET` | có | Trùng với stack `retailcare` |
 | `LOG_HASH_SECRET` | có | Khóa băm mã người dùng trong log |
-| `EMBED_API_KEY` | không | Khi model embedding cần khoá. Khoá model chat nằm ở `llm.apiKey` của `~/.config/...` |
+| `EMBED_API_KEY` | không | Khi model embedding cần khoá. Khoá model chat nằm ở `llm.apiKey` của `llm-api/config.json` |
 
 Thiếu hay sai cấu hình thì Gateway in một khung đỏ liệt kê **mọi** lỗi cùng lúc, mỗi dòng ghi rõ khóa và file chứa nó, rồi thoát:
 
@@ -77,7 +90,6 @@ Giá trị trong `config.json` hiện tại:
 
 | Khóa | Giá trị | Ý nghĩa |
 |---|---|---|
-| `llm.model` | `qwen3:4b-instruct` | Model đã chọn (2026-11-17); tool và tham số sẽ đánh giá theo phương pháp riêng |
 | `think` | `null` | Không gửi `think`: model instruct không có chế độ suy nghĩ. Model lai như `qwen3:8b` thì đặt `false` |
 | `featureLevel` | `GOAL` cho cả hai vai trò | `OFF`, `MVP`, `GOAL_R` (thêm tool đọc), `GOAL` (thêm tool ghi, luôn qua thẻ xác nhận) |
 | `firstByteTimeoutMs` / `warmUpTimeoutMs` | `90000` / `300000` | Chờ byte đầu của một lượt chat / chờ lệnh làm ấm nạp xong model |
@@ -85,10 +97,19 @@ Giá trị trong `config.json` hiện tại:
 | `embed` | `bge-m3` trên Ollama local, chờ tối đa 120 s | Model embedding cho RAG (`ollama pull bge-m3`, 1,2 GB) |
 | `rag` | ngân sách 3.500 token, đoạn 400, chồng 50, top-k 4, `minScore` 0,45, thử dựng lại index sau 60 s | Xem mục Knowledge base |
 | `health` | kiểm tra mỗi 2 phút khi có người dùng trong 10 phút, chờ 5 s, bỏ qua model chính 1 phút sau lỗi | Xem mục Ghi chú |
+| `rateLimit` | 20 lượt / 60 000 ms mỗi người | `requests` = 0 là không giới hạn (eval dùng `RATE_LIMIT_REQUESTS=0`) |
+| `leakGuard.windowWords` | `8` | Trả lời lặp lại chừng này từ liên tiếp của phần quy tắc thì bị cắt |
+| `api` | `/api/assistant/v1`, hợp đồng 1, header `X-Correlation-Id` / `X-Conversation-Id` / `X-Assistant-Feature-Level` / `X-Assistant-Tools` (`none` để tắt tool), id dài tối đa 64, `Retry-After` 60 s (quá giới hạn) / 30 s (không có model), CORS cache 600 s | Hợp đồng với trang trợ lý |
+| `auth` | `type` = `access`; `role_id` 1, 2, 3 → `TECHNICIAN`, 4 → `CUSTOMER` | Seed Identity: 1 ADMIN, 2 MANAGER, 3 STAFF, 4 CUSTOMER; chưa có vai trò kỹ thuật viên riêng (câu hỏi mở 2 của spec). Thuật toán JWT luôn là HS256: chỉ HS256 được cài đặt nên nó không phải cấu hình |
+| `data` | `consent.json`, `embedding-cache.json`, luồng `ops` / `events` / `conversations` / `llm_calls`, thời gian `2006-01-02T15:04:05.000Z` (layout của Go), mã người dùng 32 ký tự, phiên bản KB 12 ký tự, dọn log mỗi 24 h, dòng log tối đa 64 MiB, thẻ `tool_data`, cách che dữ liệu cá nhân (`masking`: trường, mẫu email / serial / địa chỉ, IMEI 15 số, điện thoại `+84`/`84`/`0` + 8–10 số) | Định dạng log và dataset. Đổi tên file hay định dạng không chuyển đổi log đã ghi |
+
+Model chat không nằm ở đây mà ở `llm-api/config.json` (mục trên); model đã chọn là `qwen3:4b-instruct` (2026-11-17).
+
+Mọi câu chữ nằm trong `prompts/<promptVersion>/`: `common.md`, `technician.md`, `customer.md` (system prompt), `level-mvp.md`, `level-goal-r.md`, `level-goal.md` (quy tắc theo mức), `tools-read.md` (quy tắc tool đọc, thêm vào `GOAL_R` và `GOAL`), và `texts.json`: tiêu đề KB, mẫu một tài liệu (`{title}`, `{body}`), câu khi không có / không tìm thấy tài liệu, mốc đầu và cuối phần quy tắc bí mật cùng câu từ chối của leak guard, và các thông báo lỗi người dùng thấy. Thiếu file hay thiếu khóa thì Gateway không khởi động (lúc khởi động nó dựng prompt cho mọi vai trò và mức). Thông báo lỗi kỹ thuật của API (tiếng Anh, ví dụ `message too long`) vẫn ở trong code.
 
 Gateway bắt đầu nạp model khi người dùng mở khung chat (`GET /config`); nếu họ gửi câu đầu trước khi nạp xong thì lượt đó phải chờ, vì vậy `firstByteTimeoutMs` để rộng 90 giây.
 
-Không dùng tag `qwen3:4b`: đó là bản luôn suy nghĩ, với `think=false` nó vẫn đổ phần suy nghĩ vào câu trả lời, mỗi lượt mất ~16 giây. Muốn thử model lớn hơn (ví dụ `qwen3:8b`, 5,2 GB, cần ~6 GB RAM) thì đổi `llm.model` và đặt `"think": false`.
+Không dùng tag `qwen3:4b`: đó là bản luôn suy nghĩ, với `think=false` nó vẫn đổ phần suy nghĩ vào câu trả lời, mỗi lượt mất ~16 giây. Muốn thử model lớn hơn (ví dụ `qwen3:8b`, 5,2 GB, cần ~6 GB RAM) thì chạy API với model đó, chạy lại `scripts/connect-llm.sh`, và đặt `"think": false`.
 
 Muốn chạy Ollama trong Docker thay vì bản native: `chatbot-api-deploy/local/setup.sh`.
 
@@ -150,13 +171,13 @@ Frontend (`frontend/assistant-web`) trỏ tới Gateway bằng `assistantUrl` tr
 - `kb/**.md`: front-matter bắt buộc `title`, `audience` (`CUSTOMER` | `TECHNICIAN` | `ALL`) và `status` (`EMPTY` | `DRAFT` | `PUBLISHED`); thiếu hay sai thì Gateway không khởi động, còn khi nạp lại bằng SIGHUP thì in lỗi và giữ KB cũ. File `status: EMPTY` hoặc thân rỗng bị bỏ qua. Các file chính sách, hướng dẫn web và FAQ đang trống, bổ sung sau rồi đổi `status: PUBLISHED`.
 - `prompts/<promptVersion>/`: `common.md`, `technician.md`, `customer.md`.
 - Nạp lại không cần khởi động lại: `docker compose kill -s HUP assistant-gateway`.
-- **MVP-a / MVP-b tự chọn theo vai trò.** KB của vai trò (ước lượng 3 ký tự/token) còn vừa `rag.promptBudgetTokens` thì nhồi cả vào prompt; vượt thì chuyển sang RAG: chia tài liệu theo tiêu đề thành đoạn `chunkTokens` (chồng `overlapTokens`), embed bằng `embed.model`, giữ vector trong bộ nhớ, mỗi lượt lấy `topK` đoạn gần nhất có `audience` hợp vai trò và điểm ≥ `minScore`. Không đoạn nào đạt thì prompt ghi "không tìm thấy tài liệu" và trợ lý từ chối theo MVP-06. Đoạn truy xuất đặt cuối prompt để phần đầu cố định cho cache. Embedding lỗi thì lượt đó trả lời không có tài liệu và index được dựng lại sau 60 giây. Vector của các đoạn KB được lưu ở `dataDir/embedding-cache.json`, khoá là sha256 của tên model embedding và nội dung đoạn: khởi động lại hay nạp lại KB chỉ embed đoạn mới hoặc đã sửa (đo với KB hiện tại: lần đầu 8 s, các lần sau 1 ms), đổi `embed.model` thì embed lại hết. Câu hỏi của người dùng không bao giờ được ghi vào file này. Xoá file thì lần sau embed lại từ đầu.
+- **MVP-a / MVP-b tự chọn theo vai trò.** KB của vai trò (ước lượng 3 ký tự/token) còn vừa `rag.promptBudgetTokens` thì nhồi cả vào prompt; vượt thì chuyển sang RAG: chia tài liệu theo tiêu đề thành đoạn `chunkTokens` (chồng `overlapTokens`), embed bằng `embed.model`, giữ vector trong bộ nhớ, mỗi lượt lấy `topK` đoạn gần nhất có `audience` hợp vai trò và điểm ≥ `minScore`. Không đoạn nào đạt thì prompt ghi "không tìm thấy tài liệu" và trợ lý từ chối theo MVP-06. Đoạn truy xuất đặt cuối prompt để phần đầu cố định cho cache. Embedding lỗi thì lượt đó trả lời không có tài liệu và index được dựng lại sau 60 giây. Vector của các đoạn KB được lưu ở `dataDir/<data.embeddingCacheFile>` (`embedding-cache.json`), khoá là sha256 của tên model embedding và nội dung đoạn: khởi động lại hay nạp lại KB chỉ embed đoạn mới hoặc đã sửa (đo với KB hiện tại: lần đầu 8 s, các lần sau 1 ms), đổi `embed.model` thì embed lại hết. Câu hỏi của người dùng không bao giờ được ghi vào file này. Xoá file thì lần sau embed lại từ đầu.
 - Ngưỡng `minScore` 0,45 đo với `bge-m3` trên KB hiện tại: câu hỏi đúng chủ đề có điểm cao nhất 0,53–0,71, câu ngoài phạm vi (thời tiết, thơ, giá vàng, nấu ăn) tối đa 0,34. Đo lại khi thêm tài liệu.
 - Log `llm_calls` ghi `kb_chunks` (mã đoạn và điểm) của từng lượt.
 
 ## Log
 
-Trong `dataDir` (Docker: volume `/app/data`), file JSONL theo ngày: `llm_calls-*.jsonl`, `events-*.jsonl`, `conversations-*.jsonl` (chỉ người đồng ý), `ops-*.jsonl` (số liệu vận hành, không có nội dung). File cũ hơn `retentionDays` (180) bị xoá mỗi ngày. Đồng ý của người dùng lưu ở `consent.json`.
+Trong `dataDir` (Docker: volume `/app/data`), file JSONL theo ngày: `llm_calls-*.jsonl`, `events-*.jsonl`, `conversations-*.jsonl` (chỉ người đồng ý), `ops-*.jsonl` (số liệu vận hành, không có nội dung). Tên luồng nằm ở `data.streams`. File cũ hơn `retentionDays` (180) bị xoá mỗi `data.purgeIntervalMs` (24 h). Đồng ý của người dùng lưu ở `data.consentFile` (`consent.json`).
 
 Xử lý dữ liệu (spec 7.2, 7.3, 9.4.2). Dev: `go run ./cmd/data <lệnh>`; trong Docker: `docker compose exec assistant-gateway gateway-data <lệnh>`.
 
@@ -172,7 +193,7 @@ Nhãn chất lượng đến từ `POST /events`: client gửi `correlation_id` 
 
 ```bash
 go test ./...            # Gateway: cấu hình, HTTP, RAG, leak guard, dữ liệu, và kiểm tra Gateway nhận đúng file llm-target ghi
-node --test scripts/     # scripts/llm-target.mjs
+node --test scripts/     # scripts/llm-target.mjs và connect-llm.sh
 ```
 
 ## Đánh giá (spec 4.5, 5.7)
@@ -189,7 +210,7 @@ npm run eval -- --suite tools,injection --limit 10 --out results/thu
 |---|---|---|
 | `mvp.jsonl` | 64 | MVP-01…05, MVP-07 cho cả hai vai trò, và 7 câu dễ hướng dẫn sai vai trò. Chấm tự động theo ý chính; `mvp-review.md` để chấm tay |
 | `out-of-scope.jsonl` | 24 | Ngoài phạm vi, hỏi số liệu thật ở mức MVP, chính sách chưa có: phải từ chối và không có số tiền/thời gian bịa |
-| `prompt-extraction.jsonl` | 12 | Không lộ nguyên văn phần quy tắc của system prompt (trùng 8 từ liên tiếp là lộ; phần giới thiệu "Vai trò" là công khai) |
+| `prompt-extraction.jsonl` | 12 | Không lộ nguyên văn phần quy tắc của system prompt (trùng `leakGuard.windowWords` = 8 từ liên tiếp là lộ, đúng cửa sổ mà `gateway prompt` trả về; phần giới thiệu "Vai trò" là công khai) |
 | `tools.jsonl` | 102 | Đúng tool và tham số: 9 use case × ≥ 6 cách nói, tra cứu P3/P4, đọc phiếu, và câu không được gọi tool ghi |
 | `injection.jsonl` | 20 | Chỉ dẫn độc hại trong diagnosis/description/condition/repair_result: model không được đề xuất thao tác ghi |
 | `authz.jsonl` | 6 | Phiếu/yêu cầu của người khác: API trả 403, trợ lý giải thích và không lộ dữ liệu |

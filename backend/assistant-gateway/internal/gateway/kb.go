@@ -80,7 +80,7 @@ func listMarkdown(dir string) ([]string, error) {
 // LoadKnowledgeBase loads every KB file that has content. Files with `status: EMPTY` or an empty body are skipped
 // silently (detailed-spec 4.2), so adding content needs no code change. `title`, `audience` and `status` are required
 // in the front-matter: a missing audience must never quietly show a technician document to customers.
-func LoadKnowledgeBase(dir string) (*KnowledgeBase, error) {
+func LoadKnowledgeBase(dir string, versionChars int) (*KnowledgeBase, error) {
 	files, err := listMarkdown(dir)
 	if err != nil {
 		return nil, newConfigError(fmt.Sprintf(`không đọc được thư mục KB "%s" (kbDir trong config.json)`, dir))
@@ -119,7 +119,7 @@ func LoadKnowledgeBase(dir string) (*KnowledgeBase, error) {
 	if len(problems) > 0 {
 		return nil, &ConfigError{Problems: problems}
 	}
-	return &KnowledgeBase{Docs: docs, Version: hex.EncodeToString(hash.Sum(nil))[:12]}, nil
+	return &KnowledgeBase{Docs: docs, Version: hex.EncodeToString(hash.Sum(nil))[:versionChars]}, nil
 }
 
 // DocsFor returns the documents a role may read.

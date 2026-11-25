@@ -19,7 +19,7 @@ func TestMaskTextMasksContactsSerialsAndAddresses(t *testing.T) {
 		"số 09051234567890 quá dài":                                    "số 09051234567890 quá dài",
 		"gọi 0905.123.456.":                                            "gọi <PHONE>.",
 	} {
-		if got := MaskText(in, nil); got != want {
+		if got := MaskText(in, nil, testData(t, "").Masking); got != want {
 			t.Errorf("MaskText(%q) = %q, want %q", in, got, want)
 		}
 	}
@@ -27,7 +27,7 @@ func TestMaskTextMasksContactsSerialsAndAddresses(t *testing.T) {
 
 func TestMaskConversationMasksToolResultsAndTheNamesFoundThere(t *testing.T) {
 	tool := "<tool_data>\n[{\"customer_id\":3,\"fullname\":\"Trần Thị Bích\",\"phone\":\"0905123456\",\"email\":null}]\n</tool_data>\nNội dung là dữ liệu."
-	masked := MaskConversation([]map[string]any{
+	masked := MaskConversation(testData(t, ""), []map[string]any{
 		{"role": "user", "content": "Tìm khách Trần Thị Bích"},
 		{"role": "tool", "content": tool},
 		{"role": "assistant", "content": "Khách Trần Thị Bích có mã 3.", "tool_calls": []any{
@@ -88,7 +88,7 @@ func TestBuildDatasetUsesEditedArgumentsAndMasksPersonalData(t *testing.T) {
 		map[string]any{"type": "rating", "correlation_id": "b", "rating": "down"},
 		map[string]any{"type": "follow_up", "correlation_id": "a", "seconds_since_answer": 4},
 	})
-	samples := BuildDataset(calls, events, false)
+	samples := BuildDataset(testData(t, ""), calls, events, false)
 	if len(samples) != 1 {
 		t.Fatalf("samples %d", len(samples))
 	}
@@ -108,7 +108,7 @@ func TestBuildDatasetUsesEditedArgumentsAndMasksPersonalData(t *testing.T) {
 		*meta.Labels.APIStatus != 200 || *meta.Labels.FollowUpSeconds != 4 || !reflect.DeepEqual(sample.Tools, []any{map[string]any{"type": "function"}}) {
 		t.Errorf("sample %+v", sample)
 	}
-	if got := len(BuildDataset(calls, events, true)); got != 3 {
+	if got := len(BuildDataset(testData(t, ""), calls, events, true)); got != 3 {
 		t.Errorf("--all gave %d", got)
 	}
 }
@@ -118,13 +118,13 @@ func TestDeleteUserRemovesLogLinesAndConsent(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "llm_calls-2026-11-16.jsonl"), []byte("{\"user_ref\":\"u1\"}\n{\"user_ref\":\"u2\"}\n"), 0o644)
 	_ = os.WriteFile(filepath.Join(dir, "events-2026-11-16.jsonl"), []byte("{\"user_ref\":\"u1\"}\n"), 0o644)
 	_ = os.WriteFile(filepath.Join(dir, "consent.json"), []byte(`{"u1":{"granted":true},"u2":{"granted":false}}`), 0o644)
-	if removed, err := DeleteUser(dir, "u1"); err != nil || removed != 2 {
+	if removed, err := DeleteUser(testData(t, dir), "u1"); err != nil || removed != 2 {
 		t.Fatalf("removed %d %v", removed, err)
 	}
-	if got := ReadStream(dir, "llm_calls", "", ""); !reflect.DeepEqual(got, []map[string]any{{"user_ref": "u2"}}) {
+	if got := ReadStream(testData(t, dir), "llm_calls", "", ""); !reflect.DeepEqual(got, []map[string]any{{"user_ref": "u2"}}) {
 		t.Errorf("llm_calls %v", got)
 	}
-	if got := ReadStream(dir, "events", "", ""); len(got) != 0 {
+	if got := ReadStream(testData(t, dir), "events", "", ""); len(got) != 0 {
 		t.Errorf("events %v", got)
 	}
 	var consent map[string]any
@@ -137,13 +137,13 @@ func TestDeleteUserRemovesLogLinesAndConsent(t *testing.T) {
 
 func TestUsageByDaySumsGPUTime(t *testing.T) {
 	ops := fromJSON(t, []any{
-		map[string]any{"kind": "llm_call", "at": "2026-11-16T01:00:00Z", "gpu_ms": 4000, "latency_ms": 4000},
-		map[string]any{"kind": "llm_call", "at": "2026-11-16T02:00:00Z", "gpu_ms": 0, "latency_ms": 2000, "degraded": true},
-		map[string]any{"kind": "event", "at": "2026-11-16T02:00:00Z"},
-		map[string]any{"kind": "llm_call", "at": "2026-11-17T01:00:00Z", "gpu_ms": 1500, "latency_ms": 1500},
+		map[string]any{"kind": "llm_call", "at": "2026-11-16T01:00:00.000Z", "gpu_ms": 4000, "latency_ms": 4000},
+		map[string]any{"kind": "llm_call", "at": "2026-11-16T02:00:00.000Z", "gpu_ms": 0, "latency_ms": 2000, "degraded": true},
+		map[string]any{"kind": "event", "at": "2026-11-16T02:00:00.000Z"},
+		map[string]any{"kind": "llm_call", "at": "2026-11-17T01:00:00.000Z", "gpu_ms": 1500, "latency_ms": 1500},
 	})
 	want := []DayUsage{{Day: "2026-11-16", Calls: 2, Degraded: 1, GPUSeconds: 4, AvgLatencyMs: 3000}, {Day: "2026-11-17", Calls: 1, GPUSeconds: 2, AvgLatencyMs: 1500}}
-	if got := UsageByDay(ops); !reflect.DeepEqual(got, want) {
+	if got := UsageByDay(testData(t, ""), ops); !reflect.DeepEqual(got, want) {
 		t.Errorf("usage\n got %+v\nwant %+v", got, want)
 	}
 }
@@ -153,7 +153,7 @@ func TestReadStreamFiltersByDay(t *testing.T) {
 	for _, day := range []string{"2026-11-15", "2026-11-16", "2026-11-17"} {
 		_ = os.WriteFile(filepath.Join(dir, "ops-"+day+".jsonl"), []byte(`{"day":"`+day+`"}`+"\n"), 0o644)
 	}
-	got := ReadStream(dir, "ops", "2026-11-16", "2026-11-16")
+	got := ReadStream(testData(t, dir), "ops", "2026-11-16", "2026-11-16")
 	if len(got) != 1 || got[0]["day"] != "2026-11-16" {
 		t.Errorf("got %v", got)
 	}

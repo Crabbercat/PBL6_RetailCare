@@ -27,6 +27,7 @@ type consentRecord struct {
 type InteractionStore struct {
 	mu                sync.Mutex
 	dir               string
+	data              DataConfig
 	hashSecret        string
 	retentionDays     int
 	now               func() time.Time
@@ -35,13 +36,13 @@ type InteractionStore struct {
 	seenConversations map[string]bool
 }
 
-// NewInteractionStore opens the data dir and the stored consent.
-func NewInteractionStore(dir, hashSecret string, retentionDays int, now func() time.Time) (*InteractionStore, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+// NewInteractionStore opens the data dir (data.Dir) and the stored consent.
+func NewInteractionStore(data DataConfig, hashSecret string, retentionDays int, now func() time.Time) (*InteractionStore, error) {
+	if err := os.MkdirAll(data.Dir, 0o755); err != nil {
 		return nil, err
 	}
-	store := &InteractionStore{dir: dir, hashSecret: hashSecret, retentionDays: retentionDays, now: now,
-		consentFile: filepath.Join(dir, "consent.json"), consent: map[string]consentRecord{}, seenConversations: map[string]bool{}}
+	store := &InteractionStore{dir: data.Dir, data: data, hashSecret: hashSecret, retentionDays: retentionDays, now: now,
+		consentFile: filepath.Join(data.Dir, data.ConsentFile), consent: map[string]consentRecord{}, seenConversations: map[string]bool{}}
 	if text, err := os.ReadFile(store.consentFile); err == nil {
 		if err := json.Unmarshal(text, &store.consent); err != nil {
 			return nil, fmt.Errorf("%s: %w", store.consentFile, err)
@@ -50,14 +51,21 @@ func NewInteractionStore(dir, hashSecret string, retentionDays int, now func() t
 	return store, nil
 }
 
-// isoTime formats like Date.toISOString.
-func isoTime(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000Z") }
+// timestamp formats a time with data.timestampLayout, in UTC.
+func (s *InteractionStore) timestamp(at time.Time) string {
+	return at.UTC().Format(s.data.TimestampLayout)
+}
 
-// UserRef is the keyed hash that identifies a user in logs.
+// UserRef is the keyed hash that identifies a user in logs: HMAC-SHA256 of the user id, hex, first `chars` characters.
+func UserRef(hashSecret, userID string, chars int) string {
+	mac := hmac.New(sha256.New, []byte(hashSecret))
+	mac.Write([]byte(userID))
+	return hex.EncodeToString(mac.Sum(nil))[:chars]
+}
+
+// UserRef is the hash of a user id with this store's secret.
 func (s *InteractionStore) UserRef(userID int) string {
-	mac := hmac.New(sha256.New, []byte(s.hashSecret))
-	mac.Write([]byte(strconv.Itoa(userID)))
-	return hex.EncodeToString(mac.Sum(nil))[:32]
+	return UserRef(s.hashSecret, strconv.Itoa(userID), s.data.UserRefChars)
 }
 
 // GetConsent is true, false or nil (never asked).
@@ -76,7 +84,7 @@ func (s *InteractionStore) GetConsent(userRef string) *bool {
 func (s *InteractionStore) SetConsent(userRef string, granted bool, noticeVersion string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.consent[userRef] = consentRecord{Granted: granted, NoticeVersion: noticeVersion, UpdatedAt: isoTime(s.now())}
+	s.consent[userRef] = consentRecord{Granted: granted, NoticeVersion: noticeVersion, UpdatedAt: s.timestamp(s.now())}
 	data, err := json.MarshalIndent(s.consent, "", "  ")
 	if err != nil {
 		return err
@@ -92,19 +100,21 @@ func (s *InteractionStore) LogConversation(conversationID, userRef, role, featur
 	s.seenConversations[conversationID] = true
 	s.mu.Unlock()
 	if !seen {
-		s.append("conversations", map[string]any{"conversation_id": conversationID, "user_ref": userRef, "role": role,
-			"feature_level": featureLevel, "started_at": isoTime(s.now())})
+		s.append(s.data.Streams.Conversations, map[string]any{"conversation_id": conversationID, "user_ref": userRef, "role": role,
+			"feature_level": featureLevel, "started_at": s.timestamp(s.now())})
 	}
 }
 
 // LogLlmCall writes one LLM call with its content.
-func (s *InteractionStore) LogLlmCall(record map[string]any) { s.append("llm_calls", record) }
+func (s *InteractionStore) LogLlmCall(record map[string]any) {
+	s.append(s.data.Streams.LlmCalls, record)
+}
 
 // LogEvent writes one client quality signal.
-func (s *InteractionStore) LogEvent(record map[string]any) { s.append("events", record) }
+func (s *InteractionStore) LogEvent(record map[string]any) { s.append(s.data.Streams.Events, record) }
 
 // LogOps writes operational metrics without content; always written.
-func (s *InteractionStore) LogOps(record map[string]any) { s.append("ops", record) }
+func (s *InteractionStore) LogOps(record map[string]any) { s.append(s.data.Streams.Ops, record) }
 
 var datedLog = regexp.MustCompile(`-(\d{4}-\d{2}-\d{2})\.jsonl$`)
 
@@ -135,7 +145,7 @@ func (s *InteractionStore) PurgeExpired() (int, error) {
 func (s *InteractionStore) append(stream string, record map[string]any) {
 	at := s.now()
 	line := maps.Clone(record)
-	line["at"] = isoTime(at)
+	line["at"] = s.timestamp(at)
 	file := filepath.Join(s.dir, fmt.Sprintf("%s-%s.jsonl", stream, at.UTC().Format("2006-01-02")))
 	s.mu.Lock()
 	defer s.mu.Unlock()

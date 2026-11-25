@@ -16,7 +16,7 @@ type LlmStatus string
 // MVP and is restored once a check or a turn succeeds again.
 type LlmHealth struct {
 	mu           sync.Mutex
-	target       LlmTarget
+	target       func() LlmTarget
 	options      HealthOptions
 	hasFallback  bool
 	client       *http.Client
@@ -27,8 +27,8 @@ type LlmHealth struct {
 	active       bool
 }
 
-// NewLlmHealth creates the health tracker; now returns milliseconds.
-func NewLlmHealth(target LlmTarget, options HealthOptions, hasFallback bool, client *http.Client, now func() int64) *LlmHealth {
+// NewLlmHealth creates the health tracker; target gives the main model of the moment, now returns milliseconds.
+func NewLlmHealth(target func() LlmTarget, options HealthOptions, hasFallback bool, client *http.Client, now func() int64) *LlmHealth {
 	return &LlmHealth{target: target, options: options, hasFallback: hasFallback, client: client, now: now, status: "unknown"}
 }
 
@@ -51,6 +51,13 @@ func (h *LlmHealth) MarkDown() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.status, h.downUntil = "unavailable", h.now()+int64(h.options.RetryAfterMs)
+}
+
+// Reset forgets the status: the main model was replaced, so the old one's failures say nothing about it.
+func (h *LlmHealth) Reset() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.status, h.downUntil = "unknown", 0
 }
 
 // SkipPrimary says to skip the main model for this turn: it failed recently and there is a fallback to use instead.
@@ -85,13 +92,14 @@ func (h *LlmHealth) EffectiveLevel(configured FeatureLevel) FeatureLevel {
 func (h *LlmHealth) Check(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(h.options.TimeoutMs)*time.Millisecond)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, h.target.BaseURL+"/api/tags", nil)
+	target := h.target()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.BaseURL+"/api/tags", nil)
 	if err != nil {
 		h.MarkDown()
 		return
 	}
-	if h.target.APIKey != "" {
-		request.Header.Set("Authorization", "Bearer "+h.target.APIKey)
+	if target.APIKey != "" {
+		request.Header.Set("Authorization", "Bearer "+target.APIKey)
 	}
 	response, err := h.client.Do(request)
 	if err != nil {

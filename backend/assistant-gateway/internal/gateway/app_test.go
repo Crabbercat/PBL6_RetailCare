@@ -219,7 +219,7 @@ func TestChatRejectsTooLargeBodies(t *testing.T) {
 }
 
 func TestRateLimitsPerUser(t *testing.T) {
-	app := buildApp(t, map[string]any{"rateLimitPerMinute": 1}, newFakeLLM(t, okStream("x")), nil)
+	app := buildApp(t, map[string]any{"rateLimit": map[string]any{"requests": 1, "windowMs": 60000}}, newFakeLLM(t, okStream("x")), nil)
 	body := map[string]any{"messages": []any{userMessage("a")}}
 	if got := app.chat(techToken, body, nil).Code; got != 200 {
 		t.Fatalf("first: %d", got)
@@ -307,7 +307,7 @@ func TestEventsKeepTheChatTurnTheyLabel(t *testing.T) {
 	app := buildApp(t, nil, nil, nil)
 	app.do(http.MethodPut, base+"/consent", customerToken, map[string]any{"granted": true}, nil)
 	app.do(http.MethodPost, base+"/events", customerToken, map[string]any{"type": "rating", "correlation_id": "turn-1", "rating": "up"}, nil)
-	events := ReadStream(app.dataDir, "events", "", "")
+	events := ReadStream(app.config.Data, "events", "", "")
 	if len(events) != 1 || events[0]["type"] != "rating" || events[0]["correlation_id"] != "turn-1" || events[0]["rating"] != "up" {
 		t.Fatalf("events %v", events)
 	}

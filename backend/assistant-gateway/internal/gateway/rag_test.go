@@ -48,7 +48,7 @@ var ragDocs = []KbDoc{
 	doc("tech.md", "# Trạng thái\nBảng trạng thái nội bộ cho kỹ thuật viên.", "TECHNICIAN"),
 }
 
-var ragOptions = RagConfig{ChunkTokens: 400, OverlapTokens: 50, TopK: 4, MinScore: 0.3, RetryMs: 1000}
+var ragOptions = RagConfig{ChunkTokens: 400, OverlapTokens: 50, TopK: 4, MinScore: 0.3, RetryMs: 1000, EmbedBatch: 16}
 
 func ids(chunks []ScoredChunk) []string {
 	out := []string{}
@@ -78,7 +78,7 @@ func TestChunkingByHeadingWithOverlap(t *testing.T) {
 }
 
 func TestIndexRanksFiltersByRoleAndDropsWeakMatches(t *testing.T) {
-	index, err := BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), fakeEmbed, nil)
+	index, err := BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), fakeEmbed, nil, 16)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,12 +167,12 @@ func cacheEntries(t *testing.T, file string) int {
 func TestEmbeddingCacheReusesVectorsAfterARestart(t *testing.T) {
 	file := cacheFile(t)
 	first := &countingEmbedder{}
-	fresh, _ := BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), first.embed, NewEmbeddingCache(file, "bge-m3"))
+	fresh, _ := BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), first.embed, NewEmbeddingCache(file, "bge-m3"), 16)
 	if len(first.seen) != 4 || cacheEntries(t, file) != 4 {
 		t.Fatalf("first build: %d embedded, %d cached", len(first.seen), cacheEntries(t, file))
 	}
 	second := &countingEmbedder{}
-	cached, _ := BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), second.embed, NewEmbeddingCache(file, "bge-m3"))
+	cached, _ := BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), second.embed, NewEmbeddingCache(file, "bge-m3"), 16)
 	if len(second.seen) != 0 {
 		t.Errorf("re-embedded %v", second.seen)
 	}
@@ -184,10 +184,10 @@ func TestEmbeddingCacheReusesVectorsAfterARestart(t *testing.T) {
 
 func TestEmbeddingCacheEmbedsOnlyEditedChunksAndForgetsRemovedOnes(t *testing.T) {
 	file := cacheFile(t)
-	_, _ = BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), fakeEmbed, NewEmbeddingCache(file, "bge-m3"))
+	_, _ = BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), fakeEmbed, NewEmbeddingCache(file, "bge-m3"), 16)
 	edited := []KbDoc{doc("hours.md", "# Giờ mở cửa\nCửa hàng mở cửa 7 giờ tới 22 giờ.", "ALL"), ragDocs[2]}
 	run := &countingEmbedder{}
-	_, _ = BuildIndex(context.Background(), ChunkDocs(edited, 400, 50), run.embed, NewEmbeddingCache(file, "bge-m3"))
+	_, _ = BuildIndex(context.Background(), ChunkDocs(edited, 400, 50), run.embed, NewEmbeddingCache(file, "bge-m3"), 16)
 	if !slices.Equal(run.seen, []string{"hours.md\n# Giờ mở cửa\nCửa hàng mở cửa 7 giờ tới 22 giờ."}) || cacheEntries(t, file) != 2 {
 		t.Errorf("embedded %q, cached %d", run.seen, cacheEntries(t, file))
 	}
@@ -195,9 +195,9 @@ func TestEmbeddingCacheEmbedsOnlyEditedChunksAndForgetsRemovedOnes(t *testing.T)
 
 func TestEmbeddingCacheNeverReusesAnotherModel(t *testing.T) {
 	file := cacheFile(t)
-	_, _ = BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), fakeEmbed, NewEmbeddingCache(file, "bge-m3"))
+	_, _ = BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), fakeEmbed, NewEmbeddingCache(file, "bge-m3"), 16)
 	run := &countingEmbedder{}
-	_, _ = BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), run.embed, NewEmbeddingCache(file, "nomic-embed-text"))
+	_, _ = BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), run.embed, NewEmbeddingCache(file, "nomic-embed-text"), 16)
 	if len(run.seen) != 4 {
 		t.Errorf("embedded %d", len(run.seen))
 	}
@@ -209,7 +209,7 @@ func TestEmbeddingCacheEmbedsAgainWhenTheFileIsUnreadable(t *testing.T) {
 	_ = os.MkdirAll(filepath.Dir(file), 0o755)
 	_ = os.WriteFile(file, []byte("{broken"), 0o644)
 	run := &countingEmbedder{}
-	_, _ = BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), run.embed, NewEmbeddingCache(file, "bge-m3"))
+	_, _ = BuildIndex(context.Background(), ChunkDocs(ragDocs, 400, 50), run.embed, NewEmbeddingCache(file, "bge-m3"), 16)
 	if !strings.Contains(logs.String(), "unreadable") || len(run.seen) != 4 || cacheEntries(t, file) != 4 {
 		t.Errorf("log %q embedded %d", logs.String(), len(run.seen))
 	}
@@ -245,10 +245,10 @@ func TestEmbedCallsOllama(t *testing.T) {
 
 func TestPromptStuffsTheKBWhileItFitsAndRetrievesPastIt(t *testing.T) {
 	kb := &KnowledgeBase{Docs: ragDocs, Version: "v"}
-	if NewPromptBuilder(promptsDir, "v1", kb, 3500).UsesRag(Customer) {
+	if NewPromptBuilder(promptsDir, "v1", testTexts(t), kb, 3500).UsesRag(Customer) {
 		t.Error("RAG while the KB fits")
 	}
-	small := NewPromptBuilder(promptsDir, "v1", kb, 10)
+	small := NewPromptBuilder(promptsDir, "v1", testTexts(t), kb, 10)
 	if !small.UsesRag(Customer) {
 		t.Fatal("no RAG past the budget")
 	}
@@ -279,7 +279,7 @@ func (s *stubRetriever) Retrieve(_ context.Context, role UserRole, query string)
 	return s.result, s.err
 }
 
-var smallBudget = map[string]any{"rag": map[string]any{"promptBudgetTokens": 10, "chunkTokens": 400, "overlapTokens": 50, "topK": 4, "minScore": 0.45, "retryMs": 60000}}
+var smallBudget = map[string]any{"rag": map[string]any{"promptBudgetTokens": 10, "chunkTokens": 400, "overlapTokens": 50, "topK": 4, "minScore": 0.45, "retryMs": 60000, "embedBatch": 16}}
 
 func TestChatRetrievesForTheLatestUserMessageAndLogsTheChunks(t *testing.T) {
 	llm := newFakeLLM(t, okStream("Phí kiểm tra là 0 đồng."))

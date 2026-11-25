@@ -1,6 +1,6 @@
 // Command gateway is the Assistant Gateway (detailed-spec 6): the thin backend in front of the chat model.
 //
-//	gateway                       serve (settings: config.json, .env, ~/.config/retail-care/assistant-gateway/config.json)
+//	gateway                       serve (settings: config.json, .env, and the chat model in llm-api/config.json)
 //	gateway prompt ROLE LEVEL     print the system prompt the model gets, as JSON with the prompt and KB versions
 package main
 
@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -21,11 +22,12 @@ import (
 
 const (
 	title = "ASSISTANT GATEWAY KHÔNG KHỞI ĐỘNG ĐƯỢC"
-	hint  = "Sửa config.json / .env / ~/.config/retail-care/assistant-gateway/config.json / kb rồi chạy lại."
+	hint  = "Sửa config.json / .env / llm-api/config.json (scripts/connect-llm.sh) / kb rồi chạy lại."
 )
 
 type booted struct {
 	config  *gateway.Config
+	llm     *gateway.LlmSource
 	kb      *gateway.KnowledgeBase
 	prompts *gateway.PromptBuilder
 	tools   []gateway.ContractTool
@@ -44,31 +46,38 @@ func boot() (*booted, error) {
 	if err != nil {
 		return nil, err
 	}
-	user, err := gateway.ReadUserConfigFile()
+	env := gateway.Environ()
+	config, err := gateway.LoadConfig(env, file)
 	if err != nil {
 		return nil, err
 	}
-	config, err := gateway.LoadConfig(gateway.Environ(), file, user)
+	llm, err := gateway.OpenLlmSource(config.LlmAPIFile, env)
 	if err != nil {
 		return nil, err
 	}
-	kb, err := gateway.LoadKnowledgeBase(config.KBDir)
+	kb, err := gateway.LoadKnowledgeBase(config.KBDir, config.Data.KbVersionChars)
 	if err != nil {
 		return nil, err
 	}
-	prompts := gateway.NewPromptBuilder(config.PromptsDir, config.PromptVersion, kb, config.Rag.PromptBudgetTokens)
+	texts, err := gateway.LoadPromptTexts(config.PromptsDir, config.PromptVersion)
+	if err != nil {
+		return nil, err
+	}
+	prompts := gateway.NewPromptBuilder(config.PromptsDir, config.PromptVersion, texts, kb, config.Rag.PromptBudgetTokens)
 	// Fail at startup, not on the first request, if a prompt file is missing.
 	for _, role := range gateway.Roles {
-		if _, err := prompts.Build(role, gateway.LevelMVP, nil); err != nil {
-			return nil, &gateway.ConfigError{Problems: []string{
-				fmt.Sprintf("thiếu file prompt trong %s/%s: %v", config.PromptsDir, config.PromptVersion, err)}}
+		for _, level := range gateway.FeatureLevels {
+			if _, err := prompts.Build(role, level, nil); err != nil {
+				return nil, &gateway.ConfigError{Problems: []string{
+					fmt.Sprintf("thiếu file prompt trong %s/%s: %v", config.PromptsDir, config.PromptVersion, err)}}
+			}
 		}
 	}
 	tools, err := gateway.LoadToolContract(config.ToolsFile)
 	if err != nil {
 		return nil, err
 	}
-	return &booted{config: config, kb: kb, prompts: prompts, tools: tools}, nil
+	return &booted{config: config, llm: llm, kb: kb, prompts: prompts, tools: tools}, nil
 }
 
 func ragRoles(prompts *gateway.PromptBuilder) []gateway.UserRole {
@@ -81,14 +90,22 @@ func ragRoles(prompts *gateway.PromptBuilder) []gateway.UserRole {
 	return roles
 }
 
-// printPrompt prints the system prompt of a role and level (no retrieval), for the eval and for debugging.
+// printPrompt prints the system prompt of a role and level (no retrieval), for the eval and for debugging, with what
+// the leak guard treats as secret (its word windows) so the eval grades leaks exactly like the Gateway.
 func printPrompt(b *booted, role, level string) {
 	system, err := b.prompts.Build(gateway.UserRole(role), gateway.FeatureLevel(level), nil)
 	if err != nil {
 		gateway.ExitWithConfigError(title, err, hint)
 	}
-	fmt.Println(string(gateway.Marshal(map[string]string{
-		"system": system, "prompt_version": b.prompts.Version, "kb_version": b.prompts.KbVersion(), "model": b.config.LLM.Model,
+	guard := gateway.NewLeakGuard(b.config, b.prompts.Texts)
+	windows := []string{}
+	for window := range guard.SecretWindows(system) {
+		windows = append(windows, window)
+	}
+	slices.Sort(windows)
+	fmt.Println(string(gateway.Marshal(map[string]any{
+		"system": system, "prompt_version": b.prompts.Version, "kb_version": b.prompts.KbVersion(), "model": b.llm.Current().Model,
+		"leak_window_words": guard.WindowWords, "leak_windows": windows,
 	})))
 }
 
@@ -113,12 +130,12 @@ func main() {
 	embed := func(ctx context.Context, inputs []string) ([][]float64, error) {
 		return gateway.Embed(ctx, client, config.Embed, inputs)
 	}
-	cache := gateway.NewEmbeddingCache(filepath.Join(config.DataDir, "embedding-cache.json"), config.Embed.Model)
+	cache := gateway.NewEmbeddingCache(filepath.Join(config.Data.Dir, config.Data.EmbeddingCacheFile), config.Embed.Model)
 	retriever := gateway.NewKbRetriever(b.kb.Docs, embed, config.Rag, now, cache)
 	if len(ragRoles(b.prompts)) > 0 {
 		go retriever.Warm(ctx)
 	}
-	store, err := gateway.NewInteractionStore(config.DataDir, config.LogHashSecret, config.RetentionDays, time.Now)
+	store, err := gateway.NewInteractionStore(config.Data, config.LogHashSecret, config.RetentionDays, time.Now)
 	if err != nil {
 		gateway.ExitWithConfigError(title, err, hint)
 	}
@@ -128,7 +145,7 @@ func main() {
 	signal.Notify(reload, syscall.SIGHUP)
 	go func() {
 		for range reload {
-			next, err := gateway.LoadKnowledgeBase(config.KBDir)
+			next, err := gateway.LoadKnowledgeBase(config.KBDir, config.Data.KbVersionChars)
 			if err != nil {
 				// A broken edit must not take the Gateway down: keep serving the previous KB.
 				problems := []string{err.Error()}
@@ -158,19 +175,25 @@ func main() {
 	}
 	purge()
 	go func() {
-		for range time.Tick(24 * time.Hour) {
+		for range time.Tick(time.Duration(config.Data.PurgeIntervalMs) * time.Millisecond) {
 			purge()
 		}
 	}()
 
-	health := gateway.NewLlmHealth(config.LLM, config.Health, config.FallbackLLM != nil, client, now)
+	health := gateway.NewLlmHealth(b.llm.Current, config.Health, config.FallbackLLM != nil, client, now)
 	health.Start(ctx)
+	// connect-llm.sh may replace llm-api/config.json while serving: the next request uses the new model.
+	b.llm.OnChange = func(gateway.LlmTarget) { health.Reset() }
+	b.llm.Reported = func(problems []string) {
+		fmt.Fprintf(os.Stderr, "\n%s\n\n", gateway.FormatConfigError("FILE MODEL CHAT MỚI KHÔNG HỢP LỆ, VẪN DÙNG MODEL CŨ", problems,
+			"Chạy lại scripts/connect-llm.sh.", gateway.StderrIsTerminal()))
+	}
 
 	handler := gateway.NewHandler(gateway.Deps{
-		Config: config, Prompts: b.prompts, Store: store, Tools: b.tools, Retriever: retriever, Health: health, Client: client, Now: now,
+		Config: config, LLM: b.llm, Prompts: b.prompts, Store: store, Tools: b.tools, Retriever: retriever, Health: health, Client: client, Now: now,
 	})
-	log.Printf("[gateway] listening on :%d; kb %d docs (%s); %d tools; levels %v; retrieval for %v",
-		config.Port, len(b.kb.Docs), b.kb.Version, len(b.tools), config.FeatureLevel, ragRoles(b.prompts))
+	log.Printf("[gateway] listening on :%d; model %s at %s; kb %d docs (%s); %d tools; levels %v; retrieval for %v",
+		config.Port, b.llm.Current().Model, b.llm.Current().BaseURL, len(b.kb.Docs), b.kb.Version, len(b.tools), config.FeatureLevel, ragRoles(b.prompts))
 	if err := http.ListenAndServe(fmt.Sprintf(":%d", config.Port), handler); err != nil {
 		log.Fatal(err)
 	}

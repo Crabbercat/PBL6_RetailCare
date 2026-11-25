@@ -9,8 +9,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gateway ./cmd/gate
 FROM alpine:3.22
 RUN adduser -D -h /home/gateway gateway
 WORKDIR /app
-# Settings: /app/config.json (paths in it are relative to /app). Model endpoint: mounted at
-# /home/gateway/.config/retail-care/assistant-gateway/config.json (see compose.yaml). Env: secrets only.
+# Settings: /app/config.json (paths in it are relative to /app). Chat model: /app/llm-api/config.json, mounted (see
+# compose.yaml), never copied in. Env: secrets only.
 COPY --from=build /out/gateway /out/gateway-data /usr/local/bin/
 COPY config.json ./
 COPY prompts ./prompts

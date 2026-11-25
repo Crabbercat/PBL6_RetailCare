@@ -148,7 +148,7 @@ Phiếu và lịch sử chỉ có số (`technician_id`, `updated_by`). Identity
 
 ### Việc cần làm
 
-- [x] (xong 2026-11-25) Hiện không có API dùng được nên **không in tên** (executor của trang thay số id bằng "bạn" / "kỹ thuật viên khác" / "khách hàng"): bot nói "kỹ thuật viên được giao", hoặc "bạn" khi đó là chính người hỏi; không đọc số id cho người dùng. Quyết định: ADR-021. Sửa prompt (`technician.md`, `customer.md`) và cập nhật test case B2.2, B2.3, B2.7. Hướng mở về sau: `TODO.md`.
+- [x] (xong 2026-11-25) Hiện không có API dùng được nên **không in tên** (executor của trang thay số id bằng "bạn" / "kỹ thuật viên khác" / "khách hàng"): bot nói "kỹ thuật viên được giao", hoặc "bạn" khi đó là chính người hỏi; không đọc số id cho người dùng. Quyết định: ADR-021. Sửa prompt (`technician.md`, `customer.md`) và cập nhật test case B2.2, B2.3, B2.7. Không theo đuổi lấy tên kỹ thuật viên (chốt 2026-11-25).
 
 ## 8. Sales cho tài khoản khách hàng đọc thông tin của khách khác (ghi 2026-11-25)
 

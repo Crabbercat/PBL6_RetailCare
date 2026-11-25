@@ -31,7 +31,7 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 | 018 | Chỉ dùng nhãn trạng thái tiếng Việt với mọi vai trò | Đã chốt | Gateway, trang |
 | 019 | KB và giọng trả lời cho kỹ thuật viên theo ngôn ngữ nghiệp vụ | Đã chốt | Gateway |
 | 020 | Thông tin có trong dữ liệu thì nói chắc chắn | Đã chốt | Gateway |
-| 021 | Không in tên kỹ thuật viên khi chưa có API dùng được | Đã chốt | Gateway, trang |
+| 021 | Không in tên kỹ thuật viên | Đã chốt | Gateway, trang |
 | 022 | Lịch sử chat lưu phía server để hiển thị; model chỉ nhận vài lượt gần nhất; không RAG | Đã chốt | Gateway, trang |
 | 023 | Kiểm tra câu trả lời: đối chiếu với kết quả tool, chặn thuật ngữ nội bộ | Đã chốt | Gateway |
 | 024 | Hỏi lại người dùng khi câu hỏi mơ hồ | Đã chốt | Gateway |
@@ -49,6 +49,7 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 | 036 | Xuất bản ghi hội thoại khi test tay | Đã chốt | trang |
 | 037 | Seed chatbot ở `test-data/chatbot/`, mỗi lần chạy reset về dữ liệu seed | Đã chốt | test |
 | 038 | Executor tự gắn tên khách hàng và tên máy vào kết quả tra cứu | Đã chốt | trang |
+| 039 | Tự làm ấm model khi file model chat đổi | Đề xuất | Gateway |
 
 ---
 
@@ -290,13 +291,13 @@ Bỏ hẳn suy nghĩ không đạt tiêu chí đã chốt với người dùng (
 
 **Tradeoff:** được: câu trả lời đáng tin hơn, ngắn hơn. Mất: khi tài liệu sai hoặc cũ, bot khẳng định điều sai; cần tài liệu được cập nhật và có nguồn.
 
-## ADR-021 Không in tên kỹ thuật viên khi chưa có API dùng được
+## ADR-021 Không in tên kỹ thuật viên
 
-**Trạng thái:** Đã chốt (2026-11-25) · ISSUES #7 (Gateway), TODO (Gateway)
+**Trạng thái:** Đã chốt (2026-11-25) · ISSUES #7 (Gateway)
 
 **Bối cảnh:** Phiếu và lịch sử chỉ có `technician_id` / `updated_by` (số). Identity có `GET /api/v1/identity/users/{userId}` trả `userId`, `roleId`, `username`, `email`, `status` (không có họ tên), nhưng API Gateway chặn mọi `/api/identity/users` với ai không phải ADMIN (`GatewayAuthInterceptor.java`: `roleId != 1` → 403), nên KTV không gọi được.
 
-**Quyết định:** hiện không có API dùng được → không in tên: bot nói "kỹ thuật viên được giao", hoặc "bạn" khi đó là chính người hỏi; không đọc số id cho người dùng. Nếu sau này API Gateway cho nhân viên đọc user theo id: thêm một tool đọc lấy tên, executor chỉ giữ `username` và bỏ `email`, `roleId`, `status` trước khi đưa cho model (API không có phiên bản chỉ trả tên).
+**Quyết định:** hiện không có API dùng được → không in tên: bot nói "kỹ thuật viên được giao", hoặc "bạn" khi đó là chính người hỏi; không đọc số id cho người dùng. Không theo đuổi việc lấy tên kỹ thuật viên (người dùng chốt 2026-11-25): không yêu cầu nhóm Identity / API Gateway mở API, không thêm tool.
 
 **Tradeoff:** được: không cần sửa service khác; không lộ email nhân viên. Mất: KTV không biết ai đang giữ phiếu qua chatbot; mở quyền đọc user cho nhân viên là thay đổi phân quyền ở `api-gateway` cần cân nhắc riêng.
 
@@ -488,3 +489,16 @@ Bỏ hẳn suy nghĩ không đạt tiêu chí đã chốt với người dùng (
 **Quyết định:** (B). `ToolExecutor.lookups` nêu các id cần tên; `lookUpNames` (executor) gọi Sales và catalog song song, mỗi id một lần, rồi `summarize` thêm `customer_name` (chỉ với kỹ thuật viên: khách hàng chỉ xem yêu cầu của chính mình) và `device` cho từng thiết bị. Tra tên lỗi thì bỏ trường tên (không bịa, không làm hỏng câu trả lời); vẫn giữ id. Hợp đồng tool không đổi tham số, chỉ thêm vào mô tả rằng kết quả có tên. Trang test hiện các lần tra tên thành bước con dưới tool ("Tra tên khách hàng", "Tra tên 3 máy (đọc được 2)"), có trong bản ghi hội thoại, để người test thấy agent đã làm những gì mà không cần thêm lượt gọi model. Chuỗi nhiều tool call vẫn dùng ở chỗ model phải chọn bước tiếp theo theo kết quả (tạo yêu cầu: tìm khách → tìm sản phẩm → thẻ).
 
 **Tradeoff:** được: không thêm lượt gọi model (mỗi lượt 5–15 giây với model 9B; theo A, model phải đọc yêu cầu, thấy cần tên, gọi tool thứ hai rồi mới trả lời), model không thể quên tra tên; không đổi tham số tool. Mất: mỗi lần đọc yêu cầu thêm vài lệnh HTTP (danh sách 20 yêu cầu: tối đa 20 khách + số máy khác nhau, chạy song song); executor phụ thuộc thêm hai API của Sales và catalog; tên chỉ có ở yêu cầu, chưa có ở `get_repair_record` (phiếu không có `customer_id`).
+
+## ADR-039 Tự làm ấm model khi file model chat đổi
+
+**Trạng thái:** Đề xuất (2026-11-25) · TODO (Gateway)
+
+**Bối cảnh:** Chạy lại `connect-llm.sh` sau khi tái deploy model ghi `llm-api/config.json` mới; Gateway đọc lại file ở request kế tiếp (ADR về đọc lại file model) nhưng chỉ làm ấm khi trang mở chat. Người đang chat nên câu kế tiếp gặp model nguội: nạp model (~14 s đo trên Colab T4) và có khi cả khởi động lạnh của Modal.
+
+**Phương án:** (1) giữ nguyên; (2) `connect-llm.sh` tự gửi lệnh làm ấm sau khi ghi file; (3) Gateway làm ấm khi phát hiện file đổi, phát hiện bằng kiểm tra định kỳ.
+
+**Quyết định (đề xuất):** (3). `OnChange` gọi `WarmUp` (và tra khả năng suy nghĩ) với model mới; một vòng kiểm tra mtime + size theo chu kỳ trong `config.json` để đổi file được thấy ngay cả khi không có request.
+
+**Tradeoff:** được: làm ấm đúng `num_ctx`, `keep_alive` của Gateway (script không biết các giá trị này; làm ấm với `num_ctx` khác khiến Ollama nạp lại); không phụ thuộc script nào ghi file (sửa tay cũng được). Mất: thêm một vòng lặp nền và một khoá cấu hình; mỗi lần đổi model là một lần nạp model kể cả khi chưa ai chat (với Modal là thời gian GPU tính tiền, trong `scaledownWindowMinutes`).
+

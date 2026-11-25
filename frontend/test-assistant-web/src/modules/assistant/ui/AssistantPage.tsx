@@ -102,6 +102,16 @@ function MessageView({ message, controller, options }: { message: ChatMessage; c
             {message.state === 'running' ? <Loader2 size={14} className="ra-spin" /> : message.state === 'done' ? <CircleCheck size={14} /> : <CircleX size={14} />}
             {message.label}
           </div>
+          {message.substeps && message.substeps.length > 0 && (
+            <ul className="ra-substeps">
+              {message.substeps.map((step) => (
+                <li key={step.label} className={step.ok ? undefined : 'ra-substeps__failed'}>
+                  {step.ok ? <CircleCheck size={12} /> : <CircleX size={12} />}
+                  {step.label}
+                </li>
+              ))}
+            </ul>
+          )}
           {message.display?.kind === 'timeline' && <TimelineView display={message.display} />}
         </>
       );

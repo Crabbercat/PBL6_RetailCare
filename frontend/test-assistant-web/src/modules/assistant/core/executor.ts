@@ -1,6 +1,6 @@
-import type { AssistantHost } from '../contract';
+import type { AssistantHost, ToolSubstep } from '../contract';
 import { STATUS_LABELS, TRANSITIONS, type RepairStatus } from './repair';
-import type { ApiRequest, ToolContext, ToolDef } from './tools';
+import type { ApiRequest, Lookups, Names, ToolContext, ToolDef } from './tools';
 
 export const API_TIMEOUT_MS = 15_000;
 
@@ -18,6 +18,8 @@ export interface ToolOutcome {
   content: string;
   data?: unknown;
   errorCode?: string;
+  /** Name lookups done for this result, for the page to show under the tool (ADR-038). */
+  substeps?: ToolSubstep[];
 }
 
 interface ApiError { code?: string; message?: string; details?: string[] }
@@ -106,7 +108,12 @@ export async function executeTool(
 
   if (response.ok) {
     const data = Array.isArray(planned) ? results : results[0];
-    return { ok: true, status: response.status, data, content: asToolData(def.summarize(data, ctx, args)) };
+    const lookups = def.lookups?.(data, ctx);
+    const names = lookups ? await lookUpNames(host, lookups, options.signal) : undefined;
+    return {
+      ok: true, status: response.status, data, content: asToolData(def.summarize(data, ctx, args, names)),
+      ...(lookups && names ? { substeps: lookupSteps(lookups, names) } : {}),
+    };
   }
 
   const error = await response.json().catch(() => ({})) as ApiError;
@@ -116,6 +123,46 @@ export async function executeTool(
     errorCode: error.code,
     content: await describeError(host, response.status, error, args, ctx, options.signal),
   };
+}
+
+/** One name from the API, or null when it cannot be read (the summary then just has no name for that id). */
+async function readName(host: AssistantHost, request: ApiRequest, field: string, signal?: AbortSignal): Promise<string | null> {
+  try {
+    const response = await send(host, request, undefined, signal);
+    if (!response.ok) return null;
+    const value = (await response.json() as Record<string, unknown>)[field];
+    return typeof value === 'string' && value.trim() ? value.trim() : null;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return null;
+  }
+}
+
+const uniqueIds = (ids: number[]) => [...new Set(ids.filter((id) => Number.isInteger(id)))];
+
+/** "Tra tên khách hàng", "Tra tên 3 máy (đọc được 2)": one line per kind of lookup that had ids. */
+export function lookupSteps(lookups: Lookups, names: Names): ToolSubstep[] {
+  const step = (ids: number[], found: ReadonlyMap<number, string>, what: string): ToolSubstep[] => {
+    const wanted = uniqueIds(ids);
+    if (wanted.length === 0) return [];
+    const read = wanted.filter((id) => found.has(id)).length;
+    const label = `Tra tên ${wanted.length > 1 ? `${wanted.length} ` : ''}${what}${read < wanted.length ? ` (đọc được ${read})` : ''}`;
+    return [{ label, ok: read === wanted.length }];
+  };
+  return [...step(lookups.customers, names.customers, 'khách hàng'), ...step(lookups.variants, names.variants, 'máy')];
+}
+
+/** Customer names (Sales) and device names (catalog) for a read result, each id once, in parallel (ADR-038). */
+export async function lookUpNames(host: AssistantHost, lookups: Lookups, signal?: AbortSignal): Promise<Names> {
+  const read = async (ids: number[], request: (id: number) => ApiRequest, field: string) => new Map(
+    (await Promise.all(ids.map(async (id) => [id, await readName(host, request(id), field, signal)] as const)))
+      .filter((entry): entry is readonly [number, string] => entry[1] !== null),
+  );
+  const [customers, variants] = await Promise.all([
+    read(uniqueIds(lookups.customers), (id) => ({ method: 'GET', service: 'sales', path: `/customers/${id}` }), 'fullname'),
+    read(uniqueIds(lookups.variants), (id) => ({ method: 'GET', service: 'catalog', path: `/product_variants/${id}` }), 'name'),
+  ]);
+  return { customers, variants };
 }
 
 async function describeError(

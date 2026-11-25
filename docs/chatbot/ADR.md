@@ -48,6 +48,7 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 | 035 | Trang báo lỗi khi câu trả lời rỗng | Đã chốt | trang |
 | 036 | Xuất bản ghi hội thoại khi test tay | Đã chốt | trang |
 | 037 | Seed chatbot ở `test-data/chatbot/`, mỗi lần chạy reset về dữ liệu seed | Đã chốt | test |
+| 038 | Executor tự gắn tên khách hàng và tên máy vào kết quả tra cứu | Đã chốt | trang |
 
 ---
 
@@ -475,3 +476,15 @@ Bỏ hẳn suy nghĩ không đạt tiêu chí đã chốt với người dùng (
 **Quyết định:** (3). `test-data/chatbot/` ở gốc repo gồm `seed.py` (Python thư viện chuẩn, uv quản lý), `seed-data.json`, `config.json` (stack), `manual-test-cases.md`, README. Mỗi lần chạy: xoá các yêu cầu của khách test, do tài khoản test tạo hoặc cho thiết bị test (kể cả yêu cầu tạo lúc test), khách test, catalog test, tài khoản test (token và thông báo xoá theo); đặt bộ đếm mã về số lớn nhất còn lại + 1; rồi seed lại qua API (ADR-010). Nhờ vậy phiếu luôn là 7004–7010 trên stack chỉ có dữ liệu mẫu, và test case ghi được mã cụ thể. Không có file test riêng: kiểm chứng bằng chạy thật trên stack local (người dùng chọn).
 
 **Tradeoff:** được: dữ liệu và mã luôn khớp test case; không đụng dữ liệu không phải test; seed không phụ thuộc trang test. Mất: lệnh xoá phụ thuộc tên bảng và cột của 4 service (đổi schema thì phải sửa script); đặt lại bộ đếm chỉ cho mã cũ nếu không ai tạo dữ liệu sau dữ liệu test; người test khác cần uv; không có test tự động cho script.
+
+## ADR-038 Executor tự gắn tên khách hàng và tên máy vào kết quả tra cứu
+
+**Trạng thái:** Đã chốt (2026-11-25) · ISSUES #8 (Gateway)
+
+**Bối cảnh:** Repair chỉ trả `customer_id` và `variant_id`, nên bot chỉ nói được "khách hàng #2", "mã biến thể 900011", hoặc đoán. Họ tên khách nằm ở Sales (`customers.fullname`, có `GET /customers/{id}`), tên máy ở catalog (`GET /product_variants/{id}`). Không service nào có tên nhân viên (ADR-021).
+
+**Phương án:** (A) thêm tool `get_customer` / tra biến thể, model gọi sau khi đọc yêu cầu; (B) executor của `get_service_request` / `list_service_requests` tự tra tên rồi đưa vào bản tóm tắt.
+
+**Quyết định:** (B). `ToolExecutor.lookups` nêu các id cần tên; `lookUpNames` (executor) gọi Sales và catalog song song, mỗi id một lần, rồi `summarize` thêm `customer_name` (chỉ với kỹ thuật viên: khách hàng chỉ xem yêu cầu của chính mình) và `device` cho từng thiết bị. Tra tên lỗi thì bỏ trường tên (không bịa, không làm hỏng câu trả lời); vẫn giữ id. Hợp đồng tool không đổi tham số, chỉ thêm vào mô tả rằng kết quả có tên. Trang test hiện các lần tra tên thành bước con dưới tool ("Tra tên khách hàng", "Tra tên 3 máy (đọc được 2)"), có trong bản ghi hội thoại, để người test thấy agent đã làm những gì mà không cần thêm lượt gọi model. Chuỗi nhiều tool call vẫn dùng ở chỗ model phải chọn bước tiếp theo theo kết quả (tạo yêu cầu: tìm khách → tìm sản phẩm → thẻ).
+
+**Tradeoff:** được: không thêm lượt gọi model (mỗi lượt 5–15 giây với model 9B; theo A, model phải đọc yêu cầu, thấy cần tên, gọi tool thứ hai rồi mới trả lời), model không thể quên tra tên; không đổi tham số tool. Mất: mỗi lần đọc yêu cầu thêm vài lệnh HTTP (danh sách 20 yêu cầu: tối đa 20 khách + số máy khác nhau, chạy song song); executor phụ thuộc thêm hai API của Sales và catalog; tên chỉ có ở yêu cầu, chưa có ở `get_repair_record` (phiếu không có `customer_id`).

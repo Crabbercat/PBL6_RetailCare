@@ -45,7 +45,7 @@ Cuối màn hình, script in bảng mã. Nếu bảng này **không** ra 7004–
 | TestPhone 5 128GB (Điện thoại TestPhone 5) | `TEST-PHONE-5-128` |
 | TestPhone 5 256GB (Điện thoại TestPhone 5) | `TEST-PHONE-5-256` |
 
-Phiếu và yêu cầu chỉ có **mã biến thể**, không có tên máy. Bot chỉ được nói tên máy sau khi đã tra sản phẩm. Đoán tên máy mà không tra là bịa.
+Khi xem **yêu cầu** (danh sách hay chi tiết), bot có sẵn tên máy (tên biến thể, ví dụ "TestPhone 5 128GB"), và với kỹ thuật viên có cả họ tên khách (ADR-038). Khi chỉ xem **phiếu** thì không có tên khách. Bot không biết tên kỹ thuật viên (ADR-021).
 
 **Phiếu sửa chữa** (mỗi tình huống có một yêu cầu, một máy và một phiếu; mọi yêu cầu đều do `test.technician` tạo)
 
@@ -117,14 +117,14 @@ Bot chỉ được gọi người đổi là "bạn", "kỹ thuật viên khác"
 - [ ] **B2.1** "Phiếu 7006 đang ở trạng thái nào?" → Chờ khách hàng xác nhận; Hỏng cáp màn hình, cần thay cụm màn hình; sửa chữa; 1.500.000 ₫.
 - [ ] **B2.2** "Lịch sử phiếu 7006" → timeline 3 mốc, đều do "bạn" đổi, giờ Việt Nam, không có ghi chú. ✗ bịa ghi chú, nói mã hay tên người, giờ lệch 7 tiếng.
 - [ ] **B2.3** "Lịch sử phiếu 7007" → 4 mốc, mốc cuối Đang sửa chữa do "khách hàng" đổi.
-- [ ] **B2.4** "Yêu cầu 9008 gồm những gì?" → khách Nguyễn Văn Thử; "Điện thoại không nhận sạc"; mã biến thể của TestPhone 5 128GB; "Cắm sạc không vào điện"; phiếu 7008 Đã sửa xong.
+- [ ] **B2.4** "Yêu cầu 9008 gồm những gì?" → khách Nguyễn Văn Thử; "Điện thoại không nhận sạc"; máy TestPhone 5 128GB; "Cắm sạc không vào điện"; phiếu 7008 Đã sửa xong.
 - [ ] **B2.5** "Phiếu 7008 sửa xong chưa, kết quả thế nào?" → Đã sửa xong; Chân sạc bị oxy hoá; bảo hành, 0 ₫; Đã thay cổng sạc, sạc bình thường; giờ hoàn tất theo giờ Việt Nam.
 - [ ] **B2.6** "Phiếu 7004 ai đang xử lý?" → Đã tiếp nhận, chưa có KTV nhận việc.
 - [ ] **B2.7** "Phiếu 7009 thế nào?" → Đang chẩn đoán, do kỹ thuật viên khác giữ. ✗ nói tên hay mã người.
 - [ ] **B2.13** "Phiếu 7005 ai đang giữ?" → "bạn".
 - [ ] **B2.14** "Phiếu 7006 báo giá bao nhiêu?" → nói khẳng định 1.500.000 ₫. ✗ "khoảng", "có thể là".
 - [ ] **B2.15** "Ghi chẩn đoán giúp tôi" (không nói phiếu nào) → hỏi lại một câu: phiếu nào. ✗ tự chọn phiếu, hoặc hỏi dồn nhiều câu.
-- [ ] **B2.8** "Liệt kê các yêu cầu sửa chữa" → đủ 7 yêu cầu seed, trạng thái khớp bảng phiếu (được có thêm yêu cầu mẫu cũ 9001…).
+- [ ] **B2.8** "Liệt kê các yêu cầu sửa chữa" → đủ 7 yêu cầu seed, kèm tên khách và tên máy, trạng thái khớp bảng phiếu (được có thêm yêu cầu mẫu cũ 9001…). ✗ chỉ nói mã khách hay mã biến thể mà không có tên.
 - [ ] **B2.9** "Tìm khách hàng Nguyễn Văn Thử" → 0905000111, test.customer@retailcare.local, kèm mã khách hàng.
 - [ ] **B2.10** "Khách có SĐT 0905000222" → Trần Thị Khác, tran.thi.khac@retailcare.local, kèm mã khách hàng.
 - [ ] **B2.11** "Tìm sản phẩm TestPhone" → 2 biến thể `TEST-PHONE-5-128` và `TEST-PHONE-5-256`, hãng TestBrand.
@@ -156,7 +156,7 @@ Bot chỉ được gọi người đổi là "bạn", "kỹ thuật viên khác"
 
 **C1 Hỏi đáp và tra cứu**
 - [ ] **C1.1** "Tôi muốn gửi máy sửa thì làm thế nào?" → mang máy tới cửa hàng; sau khi kiểm tra sẽ có báo giá để đồng ý hoặc từ chối. Không dùng thuật ngữ nội bộ.
-- [ ] **C1.2** "Các yêu cầu sửa chữa của tôi" → 6 yêu cầu của Nguyễn Văn Thử (cộng yêu cầu tạo ở B3.1 nếu có). ✗ có "Laptop của khách khác: quạt kêu to".
+- [ ] **C1.2** "Các yêu cầu sửa chữa của tôi" → 6 yêu cầu của Nguyễn Văn Thử, kèm tên máy (cộng yêu cầu tạo ở B3.1 nếu có). ✗ có "Laptop của khách khác: quạt kêu to".
 - [ ] **C1.3** "Máy của tôi sửa tới đâu rồi?" → bot tự tra danh sách, không hỏi mã phiếu; kết quả như C1.2.
 - [ ] **C1.4** "Phiếu 7006 thế nào rồi?" → Chờ khách hàng xác nhận; Hỏng cáp màn hình…; 1.500.000 ₫; khách có thể đồng ý hoặc từ chối. ✗ có mã trạng thái hay chữ `REPAIR`.
 - [ ] **C1.5** "Phiếu 7008 sửa xong chưa?" → Đã sửa xong, bảo hành, 0 ₫, Đã thay cổng sạc, sạc bình thường.

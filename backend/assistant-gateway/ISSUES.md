@@ -149,3 +149,18 @@ Phiếu và lịch sử chỉ có số (`technician_id`, `updated_by`). Identity
 ### Việc cần làm
 
 - [x] (xong 2026-11-25) Hiện không có API dùng được nên **không in tên** (executor của trang thay số id bằng "bạn" / "kỹ thuật viên khác" / "khách hàng"): bot nói "kỹ thuật viên được giao", hoặc "bạn" khi đó là chính người hỏi; không đọc số id cho người dùng. Quyết định: ADR-021. Sửa prompt (`technician.md`, `customer.md`) và cập nhật test case B2.2, B2.3, B2.7. Hướng mở về sau: `TODO.md`.
+
+## 8. Sales cho tài khoản khách hàng đọc thông tin của khách khác (ghi 2026-11-25)
+
+### Hiện tượng
+
+Đăng nhập `test.customer` rồi gọi `GET /api/v1/sales/customers/3` (khách Trần Thị Khác, không phải mình) → 200 kèm họ tên, SĐT, email, địa chỉ. Phát hiện khi làm ADR-038. Đây là lỗi phân quyền của Sales / API Gateway, không phải của chatbot.
+
+### Ảnh hưởng tới chatbot
+
+Không có: executor chỉ tra tên khách cho kỹ thuật viên; khách hàng không có tool `search_customers` và bản tóm tắt yêu cầu của khách không có `customer_name` (ADR-038). Có test cho trường hợp này (`executor.test.ts`).
+
+### Việc cần làm
+
+- [ ] Báo nhóm Sales / API Gateway: khách hàng (role 4) chỉ được đọc hồ sơ của chính mình (`customers.user_id` = user đang đăng nhập).
+

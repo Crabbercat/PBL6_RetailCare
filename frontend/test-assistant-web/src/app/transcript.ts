@@ -27,8 +27,9 @@ function line(message: ChatMessage): string {
       return parts.join('\n\n');
     }
     case 'tool_activity': {
+      const substeps = message.substeps?.map((step) => `  - ${step.label} (${step.ok ? 'xong' : 'lỗi'})`);
       const steps = message.display?.steps.map((step) => `  - ${step.label} · ${[step.by, step.at].filter(Boolean).join(' · ')}${step.note ? ` · ${step.note}` : ''}`);
-      return [`_Công cụ: ${message.label} (${message.state})_`, ...(steps ?? [])].join('\n');
+      return [`_Công cụ: ${message.label} (${message.state})_`, ...(substeps ?? []), ...(steps ?? [])].join('\n');
     }
     case 'action_result':
       return `_Thao tác: ${message.summary} (${message.outcome})_`;

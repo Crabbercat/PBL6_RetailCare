@@ -8,6 +8,7 @@ describe('manual test transcript (ADR-036)', () => {
     const text = buildTranscript({ caseId: 'B2.2', username: 'test.technician', role: 'TECHNICIAN', featureLevel: 'GOAL', exportedAt: at, pendingAction: null,
       messages: [
         { id: '1', kind: 'user', text: 'Lịch sử phiếu 7006', createdAt: '' },
+        { id: '2a', kind: 'tool_activity', label: 'Xem yêu cầu #9006', state: 'done', substeps: [{ label: 'Tra tên khách hàng', ok: true }, { label: 'Tra tên máy', ok: false }] },
         { id: '2', kind: 'tool_activity', label: 'Xem lịch sử phiếu #7006', state: 'done',
           display: { kind: 'timeline', steps: [{ label: 'Đã tiếp nhận', by: 'bạn', at: '24/11/2026 23:14', note: null }] } },
         { id: '3', kind: 'assistant', text: 'Phiếu đang chờ khách xác nhận.', streaming: false, createdAt: '', rating: 'up',
@@ -16,6 +17,7 @@ describe('manual test transcript (ADR-036)', () => {
     expect(text).toContain('# Bản ghi test B2.2');
     expect(text).toContain('**Người test:** Lịch sử phiếu 7006');
     expect(text).toContain('  - Đã tiếp nhận · bạn · 24/11/2026 23:14');
+    expect(text).toContain('_Công cụ: Xem yêu cầu #9006 (done)_\n  - Tra tên khách hàng (xong)\n  - Tra tên máy (lỗi)');
     expect(text).toContain('_chữ đầu 1,2 s · tổng 3,4 s · kết thúc: stop · id c-1_');
     expect(text).toContain('_Đánh giá: 👍_');
     expect(text).toContain('```json');

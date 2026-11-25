@@ -97,6 +97,20 @@ describe('what the page shows (ADR-025, ADR-033)', () => {
     expect(answer).toMatchObject({ metrics: { doneReason: 'stop' } });
     expect(answer?.kind === 'assistant' && answer.metrics!.totalMs).toBeGreaterThanOrEqual(0);
   });
+
+  it('shows the name lookups of a tool under it (ADR-038)', async () => {
+    const request = { request_id: 9006, customer_id: 2, description: 'x', created_at: '2026-11-24T16:14:20Z',
+      items: [{ item_id: 1, variant_id: 5, condition: 'y', repair_id: 7006, status: 'RECEIVED' }] };
+    const handler: ApiHandler = (call) => (call.url.includes('/sales/') ? json({ fullname: 'Nguyễn Văn Thử' })
+      : call.url.includes('/product_variants/') ? json({ name: 'TestPhone 5' }) : json(request));
+    const { controller } = setup([
+      { toolCalls: [{ name: 'get_service_request', args: { request_id: 9006 } }] },
+      { text: 'Yêu cầu của Nguyễn Văn Thử.' },
+    ], { handler });
+    await controller.send('Yêu cầu 9006');
+    const activity = controller.getSnapshot().messages.find((m) => m.kind === 'tool_activity');
+    expect(activity).toMatchObject({ state: 'done', substeps: [{ label: 'Tra tên khách hàng', ok: true }, { label: 'Tra tên máy', ok: true }] });
+  });
 });
 
 describe('leak guard (ADR-017)', () => {

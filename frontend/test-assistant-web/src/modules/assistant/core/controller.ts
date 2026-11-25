@@ -163,7 +163,9 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     try {
       const outcome = await executeTool(host, def, args, ctx, { signal: turnAbort?.signal });
       const display = outcome.ok && def.display ? def.display(outcome.data, ctx) : undefined;
-      updateMessage(activityId, (message) => ({ ...message, state: outcome.ok ? 'done' : 'failed', ...(display ? { display } : {}) } as ChatMessage));
+      updateMessage(activityId, (message) => ({
+        ...message, state: outcome.ok ? 'done' : 'failed', ...(display ? { display } : {}), ...(outcome.substeps?.length ? { substeps: outcome.substeps } : {}),
+      } as ChatMessage));
       postEvent(host, { type: 'api_result', conversation_id: conversationId, correlation_id: correlationId, tool: def.name, status: outcome.status });
       return outcome;
     } catch (error) {

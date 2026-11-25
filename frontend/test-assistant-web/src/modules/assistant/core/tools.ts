@@ -27,6 +27,20 @@ export interface ApiRequest {
   body?: Record<string, unknown>;
 }
 
+/** Ids to name: customers in Sales, product variants in the catalog. */
+export interface Lookups {
+  customers: number[];
+  variants: number[];
+}
+
+/** The names found for Lookups; an id that could not be read is simply missing. */
+export interface Names {
+  customers: ReadonlyMap<number, string>;
+  variants: ReadonlyMap<number, string>;
+}
+
+export const NO_NAMES: Names = { customers: new Map(), variants: new Map() };
+
 export interface ActionCard {
   title: string;
   target: string;
@@ -53,8 +67,10 @@ export interface ToolExecutor<A = Record<string, unknown>> {
   /** Read tools may need several requests; summarize then receives the results in the same order. */
   request(args: A, ctx: ToolContext): ApiRequest | ApiRequest[];
   activity(args: A): string;
-  /** Compact the API result before it goes back to the model. */
-  summarize(data: unknown, ctx: ToolContext, args: A): unknown;
+  /** Read tools: ids in the result whose names the executor looks up before summarize (ADR-038). */
+  lookups?(data: unknown, ctx: ToolContext): Lookups;
+  /** Compact the API result before it goes back to the model. `names` holds the names found for `lookups`. */
+  summarize(data: unknown, ctx: ToolContext, args: A, names?: Names): unknown;
   /** Write tools: the confirmation card, built only from structured args. */
   card?(args: A, ctx: ToolContext, currentStatus: RepairStatus | null): ActionCard;
   /** Write tools: the repair record whose current status the card should show. */
@@ -96,14 +112,27 @@ function historySteps(data: unknown, ctx: ToolContext): ToolDisplay['steps'] {
   }));
 }
 
-function summarizeRequest(request: ServiceRequestResult, ctx: ToolContext) {
+/**
+ * Repair only gives ids: the executor looks up the customer's name (Sales, technicians only, since a customer only
+ * sees their own requests) and the device name (catalog), so the model can say them without another tool call
+ * (ADR-038). Staff names have no API, so technicians stay "bạn" / "kỹ thuật viên khác" (ADR-021).
+ */
+function requestLookups(requests: ServiceRequestResult[], ctx: ToolContext): Lookups {
+  return {
+    customers: ctx.role === 'TECHNICIAN' ? requests.map((request) => request.customer_id) : [],
+    variants: requests.flatMap((request) => request.items?.map((item) => item.variant_id) ?? []),
+  };
+}
+
+function summarizeRequest(request: ServiceRequestResult, ctx: ToolContext, names: Names = NO_NAMES) {
   return {
     request_id: request.request_id,
     customer_id: ctx.role === 'TECHNICIAN' ? request.customer_id : undefined,
+    customer_name: ctx.role === 'TECHNICIAN' ? names.customers.get(request.customer_id) : undefined,
     description: request.description,
     created_at: formatTime(request.created_at, ctx.timeZone),
     items: request.items?.map((item) => ({
-      repair_id: item.repair_id, variant_id: item.variant_id, condition: item.condition,
+      repair_id: item.repair_id, variant_id: item.variant_id, device: names.variants.get(item.variant_id), condition: item.condition,
       status_label: statusLabel(item.status),
     })),
   };
@@ -158,6 +187,7 @@ type CatalogProduct = { product_id: number; name: string | null; brand: string |
 type CatalogVariant = { variant_id: number; product_id: number; sku: string | null; name: string | null; status: string | null };
 
 const SEARCH_LIMIT = 10;
+const LIST_LIMIT = 20;
 
 /** Variants whose product name, brand, variant name or SKU contain every word of the keyword. */
 export function matchVariants(products: CatalogProduct[], variants: CatalogVariant[], keyword: string) {
@@ -208,14 +238,16 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     autofill: ['customer_id'],
     request: (_args, ctx) => ({ method: 'GET', path: '/service-requests', query: customerQuery(ctx) }),
     activity: () => 'Xem danh sách yêu cầu sửa chữa',
-    summarize: (data, ctx) => (data as ServiceRequestResult[]).slice(0, 20).map((request) => summarizeRequest(request, ctx)),
+    lookups: (data, ctx) => requestLookups((data as ServiceRequestResult[]).slice(0, LIST_LIMIT), ctx),
+    summarize: (data, ctx, _args, names) => (data as ServiceRequestResult[]).slice(0, LIST_LIMIT).map((request) => summarizeRequest(request, ctx, names)),
   }),
   get_service_request: executor<RequestIdArgs>({
     operationId: 'getServiceRequestById',
     autofill: ['customer_id'],
     request: (args, ctx) => ({ method: 'GET', path: `/service-requests/${args.request_id}`, query: customerQuery(ctx) }),
     activity: (args) => `Xem yêu cầu #${args.request_id}`,
-    summarize: (data, ctx) => summarizeRequest(data as ServiceRequestResult, ctx),
+    lookups: (data, ctx) => requestLookups([data as ServiceRequestResult], ctx),
+    summarize: (data, ctx, _args, names) => summarizeRequest(data as ServiceRequestResult, ctx, names),
   }),
   get_repair_record: executor<RepairIdArgs>({
     operationId: 'getRepairRecordById',

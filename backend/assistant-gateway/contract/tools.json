@@ -61,7 +61,7 @@
         "TECHNICIAN",
         "CUSTOMER"
       ],
-      "description": "Liệt kê yêu cầu sửa chữa (khách hàng: chỉ của mình), kèm mã phiếu và trạng thái từng thiết bị (UC-02, UC-07).",
+      "description": "Liệt kê yêu cầu sửa chữa (khách hàng: chỉ của mình), kèm mã phiếu, tên máy và trạng thái từng thiết bị; với kỹ thuật viên có cả tên khách hàng (UC-02, UC-07).",
       "parameters": {
         "type": "object",
         "properties": {}
@@ -74,7 +74,7 @@
         "TECHNICIAN",
         "CUSTOMER"
       ],
-      "description": "Xem chi tiết một YÊU CẦU sửa chữa theo request_id và các thiết bị trong đó (UC-02, UC-07). Khi người dùng nói \"phiếu <số>\" thì đó là repair_id, dùng get_repair_record.",
+      "description": "Xem chi tiết một YÊU CẦU sửa chữa theo request_id và các thiết bị trong đó, kèm tên máy; với kỹ thuật viên có cả tên khách hàng, không cần tìm khách riêng (UC-02, UC-07). Khi người dùng nói \"phiếu <số>\" thì đó là repair_id, dùng get_repair_record.",
       "parameters": {
         "type": "object",
         "properties": {

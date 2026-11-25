@@ -88,7 +88,8 @@ export type ChatMessage =
   | { id: string; kind: 'user'; text: string; createdAt: string }
   | { id: string; kind: 'assistant'; text: string; streaming: boolean; createdAt: string;
       links?: { label: string; path: string }[]; rating?: 'up' | 'down'; metrics?: TurnMetrics }
-  | { id: string; kind: 'tool_activity'; label: string; state: 'running' | 'done' | 'failed'; display?: ToolDisplay }
+  | { id: string; kind: 'tool_activity'; label: string; state: 'running' | 'done' | 'failed'; display?: ToolDisplay;
+      substeps?: ToolSubstep[] }
   | { id: string; kind: 'action_result'; actionId: string;
       outcome: 'succeeded' | 'failed' | 'cancelled' | 'expired'; summary: string };
 
@@ -108,6 +109,12 @@ export interface TurnMetrics {
   promptTokens?: number;
   outputTokens?: number;
   doneReason?: string;
+}
+
+/** What a tool did besides its main request, e.g. looking up names (ADR-038), shown under the tool on the page. */
+export interface ToolSubstep {
+  label: string;
+  ok: boolean;
 }
 
 /** Structured result a read tool shows itself, instead of the model writing it out (ADR-033). */

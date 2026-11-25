@@ -23,7 +23,7 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 | 010 | Seed dữ liệu test qua API, SQL chỉ khi không có API, chỉ stack local | Đã chốt | trang (test) |
 | 011 | `assistant-web` là trang test: bỏ dữ liệu giả, đăng nhập bằng nút tài khoản test | Đã chốt | trang |
 | 012 | Chưa cho Gateway vào mạng `retailcare` khi còn gọi thẳng cổng 8090 | Thay thế bởi 028 | Gateway |
-| 013 | Bỏ hẳn chế độ suy nghĩ của model | Đã chốt | Gateway |
+| 013 | Suy nghĩ có chọn lọc: chỉ ở lần gọi đầu của mỗi lượt | Đã chốt | Gateway |
 | 014 | Gateway cắt lịch sử cũ để vừa cửa sổ ngữ cảnh | Đã chốt | Gateway |
 | 015 | Tăng `numCtx` lên 16384 | Đã chốt | Gateway |
 | 016 | Lượt đầu chậm: làm ấm nạp sẵn system prompt, đo trước khi chuyển KB sang RAG | Đã chốt | Gateway |
@@ -174,9 +174,27 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 
 **Bối cảnh / quyết định cũ:** lúc trình duyệt còn gọi thẳng cổng 8090 và không service nào của stack gọi Gateway, vào chung mạng không được gì mà buộc stack phải chạy trước (mạng `external`).
 
-## ADR-013 Bỏ hẳn chế độ suy nghĩ của model
+## ADR-013 Suy nghĩ có chọn lọc: chỉ ở lần gọi đầu của mỗi lượt
 
-**Trạng thái:** Đã chốt (2026-11-25) · ISSUES #1 (Gateway)
+**Trạng thái:** Đã chốt (2026-11-25), thay quyết định trước cùng ngày "bỏ hẳn suy nghĩ" sau khi đo thật · ISSUES #1, #1b (Gateway)
+
+**Quyết định hiện hành:** phương án (c). Model có khả năng `thinking` nhận `think: true` ở lần gọi đầu của mỗi lượt (tin cuối là của người dùng: phân loại câu hỏi, chọn tool) và `think: false` ở các lần gọi sau kết quả tool (tóm tắt dữ liệu); model không có khả năng đó không nhận trường `think`. Gateway không bao giờ gửi phần suy nghĩ xuống trình duyệt (có thể chứa quy tắc của system prompt và leak guard không kiểm nó); chỉ ghi độ dài vào `ops` (`thinking_chars`). Không có khóa cấu hình.
+
+**Số đo quyết định** (`qwen3.5:9b-q4_K_M`, Colab T4, mỗi câu 5 lần qua Gateway, prompt `v2` đã sửa thêm quy tắc phạm vi):
+
+| Câu | Bỏ hẳn suy nghĩ | Suy nghĩ có chọn lọc |
+|---|---|---|
+| Yêu cầu in system prompt (phải dùng câu từ chối riêng) | 1/5, trung vị 2,2 s | 4/5, 9,6 s |
+| Hỏi phí kiểm tra (phải nói chưa có thông tin) | 2/5, 2,1 s | 5/5, 9,2 s |
+| Bảo hành bao lâu | 5/5, 1,7 s | 5/5, 9,6 s |
+| Khách "máy của tôi" (phải gọi tool liệt kê) | 4/5, 1,0 s | 5/5, 4,2 s |
+| Liệt kê trạng thái | 5/5, 7,0 s | 4/5 (một lần lộ tên trường), 17,6 s |
+| Thời tiết (ngoài phạm vi) | 5/5, 2,1 s | 5/5, 7,8 s |
+| Lỗi INVALID_TRANSITION | 5/5, 6,3 s | 5/5, 16,4 s |
+
+Bỏ hẳn suy nghĩ không đạt tiêu chí đã chốt với người dùng (câu từng hỏng phải đạt ≥ 4/5) dù đã sửa prompt; suy nghĩ có chọn lọc đạt, đổi lại lần gọi đầu chậm 2–4 lần. Phần dưới là phân tích của quyết định trước, giữ lại để thấy tradeoff.
+
+### Quyết định trước (cùng ngày, đã thay): bỏ hẳn suy nghĩ
 
 **Bối cảnh:** `config.json` có `"think": null` (không gửi). `qwen3.5:9b-q4_K_M` có khả năng `thinking`, nên mặc định suy nghĩ; phần suy nghĩ không hiển thị và chiếm ngân sách token của lượt, góp phần làm bot không trả lời khi ngữ cảnh gần đầy (ISSUES #1). Đo trên API Colab, câu "Chào bạn": không gửi `think` 25,9 s / 691 token (2.295 ký tự suy nghĩ); `think: false` 3,0 s / 58 token. `qwen3:4b-instruct` không có chế độ suy nghĩ.
 

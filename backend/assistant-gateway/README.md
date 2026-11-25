@@ -112,7 +112,7 @@ Gateway bắt đầu nạp model khi người dùng mở khung chat (`GET /confi
 
 Không dùng tag `qwen3:4b`: đó là bản luôn suy nghĩ, với `think=false` nó vẫn đổ phần suy nghĩ vào câu trả lời, mỗi lượt mất ~16 giây. Muốn thử model lớn hơn (ví dụ `qwen3:8b`, 5,2 GB, cần ~6 GB RAM) thì chạy API với model đó và chạy lại `scripts/connect-llm.sh`.
 
-**Không có chế độ suy nghĩ** (`docs/chatbot/ADR.md` ADR-013): Gateway hỏi `/api/show` một lần cho mỗi model; model có khả năng `thinking` luôn nhận `think: false`, model không có thì không nhận trường `think`. Không có khóa cấu hình nào bật lại suy nghĩ.
+**Suy nghĩ có chọn lọc** (`docs/chatbot/ADR.md` ADR-013): Gateway hỏi `/api/show` một lần cho mỗi model; model có khả năng `thinking` chỉ suy nghĩ ở lần gọi đầu của mỗi lượt (`think: true`), các lần gọi sau kết quả tool nhận `think: false`; model không có khả năng đó không nhận trường `think`. Phần suy nghĩ không bao giờ gửi xuống trình duyệt, chỉ ghi độ dài vào `ops`.
 
 Muốn chạy Ollama trong Docker thay vì bản native: `chatbot-api-deploy/local/setup.sh`.
 

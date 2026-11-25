@@ -102,10 +102,11 @@ func WarmUp(client *http.Client, target LlmTarget, keepAlive string, numCtx int,
 	}()
 }
 
-// Thinking decides the `think` field per model (ADR-013): the Gateway never lets a model think. A model with the
-// `thinking` capability (Ollama /api/show) thinks by default, so it gets `think: false`; a model without it gets no
-// `think` field, since some reject it. Each model is asked once; a failed lookup is not remembered (asked again next
-// time) and sends `think: false`.
+// Thinking decides the `think` field per model (ADR-013, selective thinking): a model with the `thinking` capability
+// (Ollama /api/show) thinks only on the first call of a turn, where it must classify the question and pick tools, and
+// not on the calls that answer from tool results. A model without the capability gets no `think` field, since some
+// reject it. Each model is asked once; a failed lookup is not remembered (asked again next time) and sends
+// `think: false`.
 type Thinking struct {
 	client  *http.Client
 	timeout time.Duration
@@ -118,10 +119,14 @@ func NewThinking(client *http.Client, timeout time.Duration) *Thinking {
 	return &Thinking{client: client, timeout: timeout, known: map[string]bool{}}
 }
 
-var thinkOff = false
+var (
+	thinkOff = false
+	thinkOn  = true
+)
 
-// Flag is the `think` value to send to target: false, or nil to leave the field out.
-func (t *Thinking) Flag(ctx context.Context, target LlmTarget) *bool {
+// Flag is the `think` value to send to target: true on the first call of a turn (plan), false otherwise, or nil to
+// leave the field out for a model that cannot think.
+func (t *Thinking) Flag(ctx context.Context, target LlmTarget, plan bool) *bool {
 	key := target.BaseURL + "\x00" + target.Model
 	t.mu.Lock()
 	supports, found := t.known[key]
@@ -136,10 +141,13 @@ func (t *Thinking) Flag(ctx context.Context, target LlmTarget) *bool {
 		t.known[key] = supports
 		t.mu.Unlock()
 	}
-	if supports {
-		return &thinkOff
+	if !supports {
+		return nil
 	}
-	return nil
+	if plan {
+		return &thinkOn
+	}
+	return &thinkOff
 }
 
 func modelCapabilities(ctx context.Context, client *http.Client, target LlmTarget, timeout time.Duration) ([]string, error) {

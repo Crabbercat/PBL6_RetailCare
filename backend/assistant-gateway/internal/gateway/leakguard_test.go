@@ -35,7 +35,7 @@ func streamOf(parts ...string) string {
 func guard(t *testing.T, stream string, secret map[string]struct{}, onLeak func()) []map[string]any {
 	t.Helper()
 	var out strings.Builder
-	if err := testGuard(t).Stream(&out, func() {}, strings.NewReader(stream), secret, onLeak); err != nil {
+	if _, err := testGuard(t).Stream(&out, func() {}, strings.NewReader(stream), secret, onLeak); err != nil {
 		t.Fatal(err)
 	}
 	var lines []map[string]any
@@ -95,7 +95,7 @@ func TestLeakGuardCutsARecitedReply(t *testing.T) {
 
 func TestLeakGuardForwardsAPartialLastLine(t *testing.T) {
 	var out strings.Builder
-	_ = testGuard(t).Stream(&out, func() {}, strings.NewReader("{\"message\":{\"content\":\"a\"}}\n{\"partial\""), map[string]struct{}{}, func() {})
+	_, _ = testGuard(t).Stream(&out, func() {}, strings.NewReader("{\"message\":{\"content\":\"a\"}}\n{\"partial\""), map[string]struct{}{}, func() {})
 	if out.String() != "{\"message\":{\"content\":\"a\"}}\n{\"partial\"" {
 		t.Errorf("out %q", out.String())
 	}

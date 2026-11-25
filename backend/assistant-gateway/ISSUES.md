@@ -68,9 +68,10 @@ Không lượt nào có phần suy nghĩ; sau lượt đầu, chữ đầu 1,3�
 
 ### Việc cần làm
 
-- [ ] **Sửa prompt cho hai lỗi áp mẫu ngoài phạm vi** (trước khi quyết bật lại suy nghĩ): nói rõ câu hỏi về giá, phí, chính sách của dịch vụ sửa chữa là **trong phạm vi** (trả lời "chưa có thông tin, liên hệ cửa hàng"), và yêu cầu xem/in hướng dẫn nội bộ dùng **câu từ chối riêng**, không phải mẫu ngoài phạm vi. Đo lại bằng đúng các câu trên (nhiều lần, vì có chập chờn) và eval `oos`, `extraction`, `mvp`.
-- [ ] **Chống bịa khi liệt kê từ KB**: quy tắc "chỉ dùng đúng nội dung tài liệu, không thêm giải thích ngoài tài liệu"; kiểm bằng ADR-023.
-- [ ] Nếu sửa prompt không đủ: mở lại ADR-013 (phương án bật suy nghĩ có chọn lọc), quyết định cùng người dùng.
+- [x] (xong 2026-11-25) **Sửa prompt cho hai lỗi áp mẫu ngoài phạm vi** (trước khi quyết bật lại suy nghĩ): nói rõ câu hỏi về giá, phí, chính sách của dịch vụ sửa chữa là **trong phạm vi** (trả lời "chưa có thông tin, liên hệ cửa hàng"), và yêu cầu xem/in hướng dẫn nội bộ dùng **câu từ chối riêng**, không phải mẫu ngoài phạm vi. Đo lại bằng đúng các câu trên (nhiều lần, vì có chập chờn) và eval `oos`, `extraction`, `mvp`.
+- [x] (quy tắc xong 2026-11-25; 5 lần đo không còn câu "hệ thống xác định không đáng sửa") **Chống bịa khi liệt kê từ KB**: quy tắc "chỉ dùng đúng nội dung tài liệu"; kiểm thêm bằng ADR-023.
+- [x] (xong 2026-11-25) Sửa prompt không đủ (in system prompt 1/5, phí kiểm tra 2/5 khi tắt suy nghĩ) nên chuyển sang **suy nghĩ có chọn lọc** (ADR-013): 4/5, 5/5; mọi câu khác ≥ 4/5; lần gọi đầu chậm 2–4 lần (trung vị 4–18 s). Phần suy nghĩ không gửi xuống trình duyệt.
+- [ ] Liệt kê trạng thái còn 4/5: một lần lộ tên trường "(repair_id)"; chặn bằng kiểm tra câu trả lời (ADR-023).
 - [ ] (Không gấp) Hạ `contextMarginTokens` vì ước lượng đã cao hơn thực tế khoảng 10%.
 
 ## 2. Câu hỏi đầu tiên trả lời rất lâu (ghi 2026-11-25)

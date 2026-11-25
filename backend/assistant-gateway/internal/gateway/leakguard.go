@@ -133,22 +133,31 @@ type guardLine struct {
 	DoneReason string        `json:"done_reason,omitempty"`
 }
 
-// GuardStream copies an Ollama NDJSON stream to w line by line (flushing after each line) until the accumulated reply
+// Stream copies an Ollama NDJSON stream to w line by line (flushing after each line) until the accumulated reply
 // leaks, then sends the refusal and a final `done` line instead of the rest.
-func (g LeakGuard) Stream(w io.Writer, flush func(), r io.Reader, secret map[string]struct{}, onLeak func()) error {
+//
+// The model's thinking (`message.thinking`, ADR-013) never reaches the client: it may recite the rules and is not
+// checked. It is removed from each line (a line with nothing else is dropped) and only its size is returned.
+func (g LeakGuard) Stream(w io.Writer, flush func(), r io.Reader, secret map[string]struct{}, onLeak func()) (int, error) {
 	lines := bufio.NewReader(r)
 	var reply strings.Builder
+	thinkingChars := 0
 	for {
 		line, readErr := lines.ReadString('\n')
 		if line != "" {
 			if strings.HasSuffix(line, "\n") {
 				var chunk struct {
 					Message *struct {
-						Content string `json:"content"`
+						Content  string `json:"content"`
+						Thinking string `json:"thinking"`
 					} `json:"message"`
 				}
 				if json.Unmarshal([]byte(line), &chunk) == nil && chunk.Message != nil {
 					reply.WriteString(chunk.Message.Content)
+					if chunk.Message.Thinking != "" {
+						thinkingChars += textLength(chunk.Message.Thinking)
+						line = withoutThinking(line)
+					}
 				}
 				if g.Leaks(reply.String(), secret) {
 					onLeak()
@@ -156,19 +165,37 @@ func (g LeakGuard) Stream(w io.Writer, flush func(), r io.Reader, secret map[str
 					done := MarshalLine(guardLine{Message: ndjsonMessage{Role: "assistant"}, Done: true, DoneReason: g.DoneReason})
 					_, err := io.WriteString(w, refusal+done)
 					flush()
-					return err
+					return thinkingChars, err
 				}
 			}
-			if _, err := io.WriteString(w, line); err != nil {
-				return err
+			if line != "" {
+				if _, err := io.WriteString(w, line); err != nil {
+					return thinkingChars, err
+				}
+				flush()
 			}
-			flush()
 		}
 		if readErr == io.EOF {
-			return nil
+			return thinkingChars, nil
 		}
 		if readErr != nil {
-			return readErr
+			return thinkingChars, readErr
 		}
 	}
+}
+
+// withoutThinking removes message.thinking from an NDJSON line; a line left with no content, tool call or `done` is
+// dropped (empty string).
+func withoutThinking(line string) string {
+	var object map[string]any
+	if json.Unmarshal([]byte(line), &object) != nil {
+		return line
+	}
+	message, _ := object["message"].(map[string]any)
+	delete(message, "thinking")
+	content, _ := message["content"].(string)
+	if content == "" && message["tool_calls"] == nil && object["done"] != true {
+		return ""
+	}
+	return MarshalLine(object)
 }

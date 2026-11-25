@@ -229,7 +229,7 @@ func (a *app) config(w http.ResponseWriter, r *http.Request) {
 			target := a.LLM.Current()
 			WarmUp(a.Client, target, a.Config.KeepAlive, a.Config.NumCtx, time.Duration(a.Config.WarmUpTimeoutMs)*time.Millisecond)
 			// Learn whether the model can think before the first turn needs it.
-			go a.thinking.Flag(context.WithoutCancel(r.Context()), target)
+			go a.thinking.Flag(context.WithoutCancel(r.Context()), target, false)
 		}
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -383,8 +383,9 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 			Stream:    true,
 			KeepAlive: config.KeepAlive,
 			Options:   chatOptions{NumCtx: config.NumCtx, NumPredict: config.NumPredict},
-			Think:     a.thinking.Flag(r.Context(), target),
-			Model:     target.Model,
+			// Think only on the first call of a turn (the newest message is the user's), not after tool results.
+			Think: a.thinking.Flag(r.Context(), target, len(kept) > 0 && kept[len(kept)-1].Role == "user"),
+			Model: target.Model,
 		}
 		for _, message := range kept {
 			request.Messages = append(request.Messages, message)
@@ -433,7 +434,7 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		// Cut the reply if it starts reciting the system prompt's rules; keep a copy of what was sent for the logs.
 		var sent bytes.Buffer
 		system := request.Messages[0].(clientMessage).Content
-		streamErr := a.guard.Stream(io.MultiWriter(w, &sent), flusher(w), upstream.Body, a.guard.SecretWindows(system), func() {
+		thinkingChars, streamErr := a.guard.Stream(io.MultiWriter(w, &sent), flusher(w), upstream.Body, a.guard.SecretWindows(system), func() {
 			log.Printf("[guard] %s reply cut: it repeated the system prompt", correlationID)
 			a.Store.LogOps(map[string]any{"kind": "prompt_leak_blocked", "correlation_id": correlationID, "role": who.Role})
 		})
@@ -444,13 +445,19 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		}
 		// The logged conversation is what the model saw (old turns dropped), so a training sample matches it.
 		a.logTurn(who, correlationID, conversationID, try, request, sentMessages, len(messages)-len(sentMessages), retrieved,
-			SummarizeStream(sent.String()), a.Now()-started)
+			withThinking(SummarizeStream(sent.String()), thinkingChars), a.Now()-started)
 		return
 	}
 	a.Store.LogOps(map[string]any{"kind": "llm_call", "correlation_id": correlationID, "role": who.Role, "error": "unavailable",
 		"latency_ms": a.Now() - started})
 	w.Header().Set("Retry-After", strconv.Itoa(config.API.RetryAfterUnavailableSeconds))
 	writeJSON(w, http.StatusServiceUnavailable, errorBody("UNAVAILABLE", a.Prompts.Texts.Errors.Unavailable))
+}
+
+// withThinking adds the size of the thinking the guard kept from the client (it is not in what was sent).
+func withThinking(summary ChatSummary, chars int) ChatSummary {
+	summary.ThinkingChars += chars
+	return summary
 }
 
 func (a *app) logTurn(who caller, correlationID, conversationID string, try attempt, request chatRequest,

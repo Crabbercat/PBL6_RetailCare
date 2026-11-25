@@ -3,7 +3,7 @@ import { metricsLine } from '../modules/assistant/core/metrics';
 
 /**
  * Transcript of a manual test (docs/chatbot/ADR.md ADR-036): what the tester saw, with the case of
- * docs/chatbot/manual-test-cases.md, the numbers of each LLM call and its correlation id, as Markdown with the raw
+ * test-data/chatbot/manual-test-cases.md, the numbers of each LLM call and its correlation id, as Markdown with the raw
  * messages in a JSON block at the end.
  */
 export interface TranscriptInput {

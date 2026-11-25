@@ -15,7 +15,7 @@ const QUICK_REPLIES: Record<UserRole, string[]> = {
 const ROLE_LABEL: Record<UserRole, string> = { TECHNICIAN: 'Kỹ thuật viên', CUSTOMER: 'Khách hàng' };
 const LEVEL_LABEL: Record<FeatureLevel, string> = { OFF: 'Tắt', MVP: 'Hỏi đáp', GOAL_R: 'Tra cứu', GOAL: 'Thao tác' };
 
-/** No sign-in form: this is a test page, it signs in with a test account seeded by test-data/seed.mjs. */
+/** No sign-in form: this is a test page, it signs in with a test account seeded by test-data/chatbot/seed.py (repo root). */
 function AccountPicker({ onLogin }: { onLogin(session: Session): void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -26,7 +26,7 @@ function AccountPicker({ onLogin }: { onLogin(session: Session): void }) {
     try {
       onLogin(await login(account.username, account.password));
     } catch (reason) {
-      setError(`${(reason as Error).message}. Đã chạy \`node test-data/seed.mjs\` chưa?`);
+      setError(`${(reason as Error).message}. Đã chạy \`uv run seed.py\` trong test-data/chatbot chưa?`);
     } finally {
       setBusy(null);
     }
@@ -36,7 +36,7 @@ function AccountPicker({ onLogin }: { onLogin(session: Session): void }) {
     <main className="app-login">
       <div className="app-picker">
         <h1>Trợ lý sửa chữa</h1>
-        <p className="app-muted">Trang test: chọn một tài khoản test (tạo bằng <code>node test-data/seed.mjs</code>).</p>
+        <p className="app-muted">Trang test: chọn một tài khoản test (tạo bằng <code>uv run seed.py</code> trong <code>test-data/chatbot</code>).</p>
         {TEST_ACCOUNTS.map((account) => (
           <button key={account.username} type="button" className="app-btn app-btn--primary" disabled={busy !== null}
             onClick={() => void choose(account)}>
@@ -51,7 +51,7 @@ function AccountPicker({ onLogin }: { onLogin(session: Session): void }) {
 
 type Loaded = { controller: AssistantController; Page: typeof import('../modules/assistant/ui').AssistantPage; role: UserRole };
 
-/** Downloads what the tester saw, for one case of docs/chatbot/manual-test-cases.md (ADR-036). */
+/** Downloads what the tester saw, for one case of test-data/chatbot/manual-test-cases.md (ADR-036). */
 function TranscriptButton({ loaded, session, level }: { loaded: Loaded; session: Session; level: FeatureLevel }) {
   const [caseId, setCaseId] = useState('');
   const download = () => {

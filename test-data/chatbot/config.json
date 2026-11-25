@@ -1,0 +1,10 @@
+{
+  "apiGatewayUrl": "http://localhost:8100",
+  "composeFile": "infrastructure/docker-compose.yml",
+  "envFile": ".env",
+  "identityDb": "identity-db",
+  "salesDb": "sales-db",
+  "inventoryDb": "inventory-db",
+  "repairDb": "postgres",
+  "httpTimeoutSeconds": 30
+}

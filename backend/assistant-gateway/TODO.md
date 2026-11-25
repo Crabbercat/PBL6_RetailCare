@@ -8,7 +8,7 @@ Việc còn lại của Gateway. Lỗi đã thấy nằm ở `ISSUES.md`; việc
 - [ ] **CORS cho domain thật.** `corsOrigins` chỉ có `localhost`; trên server đặt `CORS_ORIGINS` bằng domain của trang (không cần nếu đã đi qua Nginx cùng origin).
 - [ ] **Log ra bind mount.** Quyết định: ADR-029. Đổi `assistant_data` sang `./data:/app/data`, kiểm quyền ghi của user `gateway`.
 - [ ] **Timeout đọc header.** Quyết định: ADR-030. Khóa mới trong `config.json`, dùng `http.Server{ReadHeaderTimeout: ...}`.
-- [ ] **Hướng dẫn "Deploy lên server mới" trong README.** Clone, `.env` (`JWT_SECRET` trùng với stack trên server, `LOG_HASH_SECRET` mới), dựng API model riêng (ADR-001), cài Node để chạy `scripts/connect-llm.sh`, `docker compose up -d --build`, kiểm tra `/healthz`, seed và test theo `docs/chatbot/manual-test-cases.md` (seed chạy trên chính server, ADR-010).
+- [ ] **Hướng dẫn "Deploy lên server mới" trong README.** Clone, `.env` (`JWT_SECRET` trùng với stack trên server, `LOG_HASH_SECRET` mới), dựng API model riêng (ADR-001), cài Node để chạy `scripts/connect-llm.sh`, `docker compose up -d --build`, kiểm tra `/healthz`, seed (`test-data/chatbot/README.md`) và test theo `test-data/chatbot/manual-test-cases.md` (seed chạy trên chính server, ADR-010).
 - [ ] **Kiểm tra `.env.example`** liệt kê đủ `JWT_SECRET`, `LOG_HASH_SECRET` (và `EMBED_API_KEY` tuỳ chọn) với mô tả; file đang có thay đổi chưa commit.
 - [ ] **Image dựng sẵn (tuỳ chọn).** Quyết định: ADR-031. Hỏi trước khi thêm workflow CI chạy test e2e.
 
@@ -24,7 +24,7 @@ Quyết định: ADR-027 (cùng `compose.yaml` đã chốt; container riêng là
 ## Chất lượng câu trả lời và test
 
 - [ ] **Monitoring.** Quyết định: ADR-025 (cả số liệu từng lượt trên trang test và dashboard tổng hợp). Phía Gateway: ghi `load_duration`, `prompt_eval_duration`, `eval_duration`, `done_reason`, có suy nghĩ hay không vào `ops`; nếu `ChatOllama` ở trang không giữ các trường của dòng cuối thì gửi thêm một dòng số liệu sau dòng `done`; dashboard tổng hợp từ `ops` (số lượt, độ trễ trung bình/p95, lỗi, token theo ngày; lệnh `gateway-data` hoặc trang tĩnh). Phía trang: `frontend/test-assistant-web/TODO.md`. Xong khi: nhìn một lượt là biết chậm ở nạp model, xử lý prompt hay sinh chữ.
-- [ ] **Eval chạy thật thao tác ghi.** Quyết định: ADR-026. Trên dữ liệu seed mới mỗi lần (`node test-data/seed.mjs --new`), thực hiện lời gọi ghi qua executor thật như khi người dùng bấm Xác nhận, đọc lại phiếu để kiểm trạng thái, chi phí, người cập nhật; gồm đồng ý, từ chối, nhận việc, ghi chẩn đoán, hoàn tất, trả máy, Không sửa được, sai quyền (403), sai bước (409). Case thủ công tương ứng: `frontend/test-assistant-web/TODO.md`.
+- [ ] **Eval chạy thật thao tác ghi.** Quyết định: ADR-026. Trên dữ liệu seed mới mỗi lần (`uv run seed.py` trong `test-data/chatbot`, mỗi lần chạy là reset về dữ liệu seed), thực hiện lời gọi ghi qua executor thật như khi người dùng bấm Xác nhận, đọc lại phiếu để kiểm trạng thái, chi phí, người cập nhật; gồm đồng ý, từ chối, nhận việc, ghi chẩn đoán, hoàn tất, trả máy, Không sửa được, sai quyền (403), sai bước (409). Case thủ công tương ứng: `frontend/test-assistant-web/TODO.md`.
 - [ ] **Kiểm tra câu trả lời.** Quyết định: ADR-023. Sau khi stream xong: số tiền, mã phiếu/yêu cầu, trạng thái trong câu trả lời phải có trong kết quả tool của lượt đó (chuẩn hoá định dạng số trước khi so); không khớp thì ghi `ops`. Trong lúc stream: chặn mã trạng thái và thuật ngữ nội bộ khi trả lời khách (cùng ADR-018). Xong khi: eval có mẫu bịa số liệu và bắt được.
 - [ ] **Hỏi lại khi câu hỏi mơ hồ.** (quy tắc trong `prompts/v2/common.md` xong 2026-11-25; còn mẫu eval) Quyết định: ADR-024. Quy tắc trong `common.md`; mẫu eval cho cả hỏi lại đúng lúc và không hỏi thừa khi tool tự tra được.
 - [ ] **Lịch sử chat lưu phía server.** Quyết định: ADR-022 (không dùng RAG cho lịch sử). Gateway lưu hội thoại theo `user_ref` (file hoặc DB), có thời hạn, `delete-user` xoá được, áp dụng quy định đồng ý thu thập; API trả lịch sử để trang hiển thị khi đăng nhập lại; model chỉ nhận các lượt gần nhất (ISSUES #1, ADR-014). Phía trang: `frontend/test-assistant-web/TODO.md`.
@@ -33,5 +33,6 @@ Quyết định: ADR-027 (cùng `compose.yaml` đã chốt; container riêng là
 ## Khác
 
 - [x] (xong 2026-11-25) `docs/chatbot/detailed-spec.md`: mục 3.3 còn mô tả chế độ mock (đã bỏ, ADR-011); mục 10 quy định "nhãn – MÃ" cho KTV (ADR-018).
-- [ ] `docs/chatbot/manual-test-checklist.md` và `TEST_ACCOUNTS.md` (gốc repo) trùng với `docs/chatbot/manual-test-cases.md` + seed: quyết định xoá hay gộp.
-- [ ] Script seed (`frontend/test-assistant-web/test-data/seed.mjs`) chỉ chạy với stack local (ADR-010). Để seed một server, chạy script trên chính server đó, cần repo, Node và Docker.
+- [x] (xong 2026-11-25) `docs/chatbot/manual-test-checklist.md` trùng với `manual-test-cases.md`: đã xoá; test case và seed nay ở `test-data/chatbot/`.
+- [ ] `TEST_ACCOUNTS.md` (gốc repo) trùng với seed: quyết định xoá hay gộp.
+- [ ] Script seed (`test-data/chatbot/seed.py`) chỉ chạy với stack local (ADR-010). Để seed một server, chạy script trên chính server đó, cần repo, uv và Docker.

@@ -1,6 +1,5 @@
 /// <reference types="vitest/config" />
 import { existsSync, readFileSync } from 'node:fs';
-import { configDefaults } from 'vitest/config';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { parseTestAccounts, type TestAccount } from './src/app/testAccounts';
@@ -9,7 +8,7 @@ import { parseTestAccounts, type TestAccount } from './src/app/testAccounts';
  * Settings of the page come from config.json (an env var overrides a key when set: apiGatewayUrl -> API_GATEWAY_URL).
  * Nothing has a default in code: dev server and build refuse to start without every key. The page reads them as
  * the compile-time constant __APP_CONFIG__. testAccountsFile names the seed file whose test accounts the page signs in
- * with (local test data, see test-data/seed.mjs); there is no other secret, so no .env.
+ * with (local test data, see test-data/chatbot/ at the repo root); there is no other secret, so no .env.
  */
 const URL_KEYS = ['apiGatewayUrl', 'assistantUrl', 'mainWebUrl'] as const;
 const KEYS = [...URL_KEYS, 'timeZone', 'imageHosts', 'testAccountsFile'] as const;
@@ -82,6 +81,5 @@ export default defineConfig(({ mode }) => ({
   server: { port: 5174 },
   // Unit tests never read the page settings; dev server and build must have all of them.
   define: mode === 'test' ? {} : { __APP_CONFIG__: JSON.stringify(loadAppConfig()) },
-  // test-data/ has its own node:test suite (npm test runs both).
-  test: { environment: 'node', exclude: [...configDefaults.exclude, 'test-data/**'] },
+  test: { environment: 'node' },
 }));

@@ -280,7 +280,7 @@ Ràng buộc bắt buộc với mọi hiện thực giao diện: nội dung th�
 ### 3.3. Kiểm thử khi chưa có giao diện
 
 - Lõi được kiểm thử trực tiếp qua `AssistantController` bằng test tự động và một trang thử nghiệm tối giản chỉ dùng trong môi trường dev (không import vào app).
-- (Đã bỏ 2026-11-25, `docs/chatbot/ADR.md` ADR-011.) Trước đây giao diện phát triển với `createMockAssistant()`, một hiện thực giả phát lại kịch bản cố định. Nay trang `frontend/test-assistant-web` là trang test chạy với backend thật và tài khoản seed (`test-data/seed.mjs`).
+- (Đã bỏ 2026-11-25, `docs/chatbot/ADR.md` ADR-011.) Trước đây giao diện phát triển với `createMockAssistant()`, một hiện thực giả phát lại kịch bản cố định. Nay trang `frontend/test-assistant-web` là trang test chạy với backend thật và tài khoản seed (`test-data/chatbot/seed.py`).
 - Tiêu chí tích hợp: giao diện chỉ phụ thuộc `AssistantController` (contract), nên gắn vào `frontend/web` mà không phải sửa mã giao diện.
 
 ---
@@ -904,7 +904,7 @@ Chatbot chưa đưa được vào `frontend/web/`, nên chạy ở một app Vit
 | Điểm | Quy định |
 |---|---|
 | Truy cập trang | Trang là file tĩnh do Vite dựng. **Không cần endpoint backend để mở trang.** Backend chỉ được gọi cho đăng nhập (đã có), chat (Assistant Gateway) và nghiệp vụ (API Repair, đã có). |
-| Chạy với dữ liệu test | Trang chọn tài khoản test (seed bằng `test-data/seed.mjs`) và chạy với backend thật; chế độ dữ liệu giả `createMockAssistant()` đã bỏ (ADR-011). |
+| Chạy với dữ liệu test | Trang chọn tài khoản test (seed bằng `test-data/chatbot/seed.py`) và chạy với backend thật; chế độ dữ liệu giả `createMockAssistant()` đã bỏ (ADR-011). |
 | Đăng nhập | App chạy ở cổng khác (ví dụ 5174) nên không dùng chung `localStorage` với frontend gốc. App có form đăng nhập riêng gọi API đăng nhập của Identity qua API Gateway và lưu phiên dưới khoá `assistant:session`. CORS của API Gateway đã cho phép mọi cổng `localhost`. |
 | `AssistantHost` của trang riêng | `apiFetch` tự gắn token và làm mới phiên (viết lại theo cách của `authFetch`, không import từ frontend gốc); `customerId` tra từ API khách hàng của Sales; `navigate` mở đường dẫn của frontend gốc ở tab mới. |
 | Định tuyến | Một trang chính. Các trang phụ của Goal dự phòng (đồng ý cấp quyền, xác nhận ngoài luồng, quản lý kết nối) là route phía client; khi triển khai thật máy chủ file tĩnh phải trả `index.html` cho mọi đường dẫn. |

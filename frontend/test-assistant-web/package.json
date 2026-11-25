@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --port 5174",
     "build": "tsc && vite build",
-    "test": "vitest run && node --test test-data/",
+    "test": "vitest run",
     "preview": "vite preview --port 5174"
   },
   "dependencies": {

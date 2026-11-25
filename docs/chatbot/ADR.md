@@ -47,6 +47,7 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 | 034 | Lưu UTC, hiển thị giờ Việt Nam ở executor của trang | Đã chốt | trang |
 | 035 | Trang báo lỗi khi câu trả lời rỗng | Đã chốt | trang |
 | 036 | Xuất bản ghi hội thoại khi test tay | Đã chốt | trang |
+| 037 | Seed chatbot ở `test-data/chatbot/`, mỗi lần chạy reset về dữ liệu seed | Đã chốt | test |
 
 ---
 
@@ -154,7 +155,7 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 
 **Phương án:** chỉ SQL; chỉ API; API + SQL tối thiểu.
 
-**Quyết định:** `frontend/test-assistant-web/test-data/seed.mjs` đi qua API Gateway cho đăng ký, khách hàng, catalog, yêu cầu sửa chữa và mọi bước đổi trạng thái phiếu; SQL (qua `docker compose exec`) chỉ cho role STAFF (Identity) và gắn khách Sales với tài khoản. Chạy lại không tạo trùng; `--new` tạo bộ kịch bản mới; từ chối nếu API không phải localhost. Bộ kịch bản riêng (mỗi trạng thái một phiếu), không dựa vào dữ liệu mẫu 9001/7001.
+**Quyết định:** script seed (nay là `test-data/chatbot/seed.py`, ADR-037) đi qua API Gateway cho đăng ký, khách hàng, catalog, yêu cầu sửa chữa và mọi bước đổi trạng thái phiếu; SQL (qua `docker compose exec`) chỉ cho role STAFF (Identity) và gắn khách Sales với tài khoản. Từ chối nếu API không phải localhost. (Phần "chạy lại không tạo trùng; `--new` tạo bộ mới" đã thay bằng reset mỗi lần chạy, ADR-037.) Bộ kịch bản riêng (mỗi trạng thái một phiếu), không dựa vào dữ liệu mẫu 9001/7001.
 
 **Tradeoff:** được: dữ liệu qua kiểm tra nghiệp vụ như thật; không tự băm mật khẩu; không đụng sequence. Mất: phải có stack đang chạy; hai câu SQL phụ thuộc tên bảng (`users`, `customers`); muốn seed server phải chạy trên chính server đó.
 
@@ -164,7 +165,7 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 
 **Bối cảnh:** Chế độ "Dữ liệu giả" phát lại câu soạn sẵn khiến người test tưởng là bot thật.
 
-**Quyết định:** bỏ chế độ dữ liệu giả và form đăng nhập; màn đầu là các nút tài khoản test, đăng nhập thật qua Identity; danh sách tài khoản đọc từ `test-data/seed-data.json` (khóa `testAccountsFile`) để mật khẩu chỉ nằm một chỗ.
+**Quyết định:** bỏ chế độ dữ liệu giả và form đăng nhập; màn đầu là các nút tài khoản test, đăng nhập thật qua Identity; danh sách tài khoản đọc từ `test-data/chatbot/seed-data.json` (khóa `testAccountsFile`) để mật khẩu chỉ nằm một chỗ.
 
 **Tradeoff:** được: không thể nhầm với bot thật; một bước là vào test. Mất: không thử được giao diện khi không có backend; mật khẩu test nằm trong bundle (chỉ dùng với stack local); spec mục 3.3 còn mô tả mock, cần cập nhật.
 
@@ -353,7 +354,7 @@ Bỏ hẳn suy nghĩ không đạt tiêu chí đã chốt với người dùng (
 
 **Bối cảnh:** Eval có các mẫu thao tác ghi nhưng chỉ chấm model đề xuất đúng tool và tham số, không bấm Xác nhận; `manual-test-cases.md` đã có case ghi (B3, B4, B5.3–5.4, C2, D4) nhưng chưa phủ mọi bước chuyển và nhánh lỗi.
 
-**Quyết định:** (1) eval đầu cuối: trên dữ liệu seed (`seed.mjs --new` cho mỗi lần chạy), thực hiện lời gọi ghi đã được xác nhận qua executor thật, rồi đọc lại phiếu để kiểm trạng thái, chi phí, người cập nhật; gồm cả từ chối, sai quyền (403), sai bước (409). (2) Thêm case thủ công cho mọi bước chuyển và nhánh lỗi.
+**Quyết định:** (1) eval đầu cuối: trên dữ liệu seed (chạy `seed.py` trước mỗi lần, ADR-037), thực hiện lời gọi ghi đã được xác nhận qua executor thật, rồi đọc lại phiếu để kiểm trạng thái, chi phí, người cập nhật; gồm cả từ chối, sai quyền (403), sai bước (409). (2) Thêm case thủ công cho mọi bước chuyển và nhánh lỗi.
 
 **Tradeoff:** được: biết thao tác ghi thật sự đúng, không chỉ đề xuất đúng. Mất: eval cần stack đang chạy và làm thay đổi dữ liệu (phải seed mới mỗi lần), chạy lâu hơn; không chạy được trong CI nếu CI không dựng stack (thêm workflow e2e phải hỏi trước).
 
@@ -462,3 +463,15 @@ Bỏ hẳn suy nghĩ không đạt tiêu chí đã chốt với người dùng (
 **Quyết định:** (b) cho test tay; (a) vẫn dùng được khi cần dữ liệu phía server.
 
 **Tradeoff:** (b) được: một thao tác, đúng những gì người test thấy, không phụ thuộc đồng ý thu thập. Mất: chỉ có ở trang test; bản ghi nằm ở máy người test (có thể chứa dữ liệu khách test).
+
+## ADR-037 Seed chatbot ở `test-data/chatbot/`, mỗi lần chạy reset về dữ liệu seed
+
+**Trạng thái:** Đã chốt (2026-11-25)
+
+**Bối cảnh:** Script seed nằm trong `frontend/test-assistant-web` dù nó ghi vào cả 4 service; chạy lại không đưa phiếu về trạng thái ban đầu nên sau khi test (đồng ý, trả máy…) dữ liệu lệch khỏi test case, và `--new` sinh mã mới khiến mã trong test case không dùng được.
+
+**Phương án:** (1) giữ nguyên, dùng `--new`; (2) `docker compose down -v` rồi seed (xoá cả dữ liệu không phải test); (3) script tự xoá đúng dữ liệu nó đã seed bằng SQL rồi seed lại qua API.
+
+**Quyết định:** (3). `test-data/chatbot/` ở gốc repo gồm `seed.py` (Python thư viện chuẩn, uv quản lý), `seed-data.json`, `config.json` (stack), `manual-test-cases.md`, README. Mỗi lần chạy: xoá các yêu cầu của khách test, do tài khoản test tạo hoặc cho thiết bị test (kể cả yêu cầu tạo lúc test), khách test, catalog test, tài khoản test (token và thông báo xoá theo); đặt bộ đếm mã về số lớn nhất còn lại + 1; rồi seed lại qua API (ADR-010). Nhờ vậy phiếu luôn là 7004–7010 trên stack chỉ có dữ liệu mẫu, và test case ghi được mã cụ thể. Không có file test riêng: kiểm chứng bằng chạy thật trên stack local (người dùng chọn).
+
+**Tradeoff:** được: dữ liệu và mã luôn khớp test case; không đụng dữ liệu không phải test; seed không phụ thuộc trang test. Mất: lệnh xoá phụ thuộc tên bảng và cột của 4 service (đổi schema thì phải sửa script); đặt lại bộ đếm chỉ cho mã cũ nếu không ai tạo dữ liệu sau dữ liệu test; người test khác cần uv; không có test tự động cho script.

@@ -56,7 +56,7 @@ type RateLimitConfig struct {
 	WindowMs int
 }
 
-// APIConfig is the HTTP contract with the web page (frontend/assistant-web must use the same values).
+// APIConfig is the HTTP contract with the web page (frontend/test-assistant-web must use the same values).
 type APIConfig struct {
 	BasePath        string
 	ContractVersion int

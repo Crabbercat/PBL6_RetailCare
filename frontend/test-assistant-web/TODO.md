@@ -1,4 +1,4 @@
-# TODO – trang trợ lý (assistant-web)
+# TODO – trang trợ lý (test-assistant-web)
 
 Cải tiến phía trang. Lỗi đã thấy ở `ISSUES.md`; việc phía Gateway ở `backend/assistant-gateway/TODO.md`; quyết định và tradeoff ở `docs/chatbot/ADR.md`. Ghi 2026-11-25.
 

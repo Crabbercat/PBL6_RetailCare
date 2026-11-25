@@ -3,7 +3,7 @@
 Quyết định kiến trúc của Repair Assistant (Assistant Gateway, trang trợ lý, các script đi kèm), mỗi mục ghi bối cảnh, các phương án, quyết định và tradeoff. Việc cần làm nằm ở:
 
 - `backend/assistant-gateway/ISSUES.md`, `backend/assistant-gateway/TODO.md`
-- `frontend/assistant-web/ISSUES.md`, `frontend/assistant-web/TODO.md`
+- `frontend/test-assistant-web/ISSUES.md`, `frontend/test-assistant-web/TODO.md`
 
 Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ ghi ở đây.
 
@@ -21,7 +21,7 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 | 008 | Cấu hình JSON; mọi giá trị ở `config.json`, mọi câu chữ ở `prompts/` | Đã chốt | Gateway |
 | 009 | Leak guard so cửa sổ N từ liên tiếp trên luồng trả lời | Đã chốt (đang xem lại ở 017) | Gateway |
 | 010 | Seed dữ liệu test qua API, SQL chỉ khi không có API, chỉ stack local | Đã chốt | trang (test) |
-| 011 | `assistant-web` là trang test: bỏ dữ liệu giả, đăng nhập bằng nút tài khoản test | Đã chốt | trang |
+| 011 | `test-assistant-web` là trang test: bỏ dữ liệu giả, đăng nhập bằng nút tài khoản test | Đã chốt | trang |
 | 012 | Chưa cho Gateway vào mạng `retailcare` khi còn gọi thẳng cổng 8090 | Thay thế bởi 028 | Gateway |
 | 013 | Suy nghĩ có chọn lọc: chỉ ở lần gọi đầu của mỗi lượt | Đã chốt | Gateway |
 | 014 | Gateway cắt lịch sử cũ để vừa cửa sổ ngữ cảnh | Đã chốt | Gateway |
@@ -154,11 +154,11 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 
 **Phương án:** chỉ SQL; chỉ API; API + SQL tối thiểu.
 
-**Quyết định:** `frontend/assistant-web/test-data/seed.mjs` đi qua API Gateway cho đăng ký, khách hàng, catalog, yêu cầu sửa chữa và mọi bước đổi trạng thái phiếu; SQL (qua `docker compose exec`) chỉ cho role STAFF (Identity) và gắn khách Sales với tài khoản. Chạy lại không tạo trùng; `--new` tạo bộ kịch bản mới; từ chối nếu API không phải localhost. Bộ kịch bản riêng (mỗi trạng thái một phiếu), không dựa vào dữ liệu mẫu 9001/7001.
+**Quyết định:** `frontend/test-assistant-web/test-data/seed.mjs` đi qua API Gateway cho đăng ký, khách hàng, catalog, yêu cầu sửa chữa và mọi bước đổi trạng thái phiếu; SQL (qua `docker compose exec`) chỉ cho role STAFF (Identity) và gắn khách Sales với tài khoản. Chạy lại không tạo trùng; `--new` tạo bộ kịch bản mới; từ chối nếu API không phải localhost. Bộ kịch bản riêng (mỗi trạng thái một phiếu), không dựa vào dữ liệu mẫu 9001/7001.
 
 **Tradeoff:** được: dữ liệu qua kiểm tra nghiệp vụ như thật; không tự băm mật khẩu; không đụng sequence. Mất: phải có stack đang chạy; hai câu SQL phụ thuộc tên bảng (`users`, `customers`); muốn seed server phải chạy trên chính server đó.
 
-## ADR-011 `assistant-web` là trang test
+## ADR-011 `test-assistant-web` là trang test
 
 **Trạng thái:** Đã chốt (2026-11-24)
 

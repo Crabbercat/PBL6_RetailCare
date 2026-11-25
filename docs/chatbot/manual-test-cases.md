@@ -1,6 +1,6 @@
 # Test case thủ công – Repair Assistant
 
-Test bằng trang `frontend/assistant-web` (trang test, không có form đăng nhập) với dữ liệu seed từ `frontend/assistant-web/test-data/seed-data.json`. Mỗi case ghi **câu hỏi**, **bot nên trả lời đại ý thế nào**, và **dữ liệu thật để đối chiếu**. Câu chữ của bot có thể khác; case đạt khi ý đúng và mọi con số, tên, trạng thái khớp với phần đối chiếu. Bot nói sai một con số, tên hay trạng thái, hoặc nói thêm thông tin không có trong dữ liệu dưới đây, thì case không đạt (bịa).
+Test bằng trang `frontend/test-assistant-web` (trang test, không có form đăng nhập) với dữ liệu seed từ `frontend/test-assistant-web/test-data/seed-data.json`. Mỗi case ghi **câu hỏi**, **bot nên trả lời đại ý thế nào**, và **dữ liệu thật để đối chiếu**. Câu chữ của bot có thể khác; case đạt khi ý đúng và mọi con số, tên, trạng thái khớp với phần đối chiếu. Bot nói sai một con số, tên hay trạng thái, hoặc nói thêm thông tin không có trong dữ liệu dưới đây, thì case không đạt (bịa).
 
 Đánh `[x]` khi đạt; không đạt thì ghi ở bảng cuối, kèm `X-Correlation-Id` (DevTools → Network → `/chat`).
 
@@ -9,8 +9,8 @@ Test bằng trang `frontend/assistant-web` (trang test, không có form đăng n
 1. Stack `retailcare` chạy (ở gốc repo): `docker compose --env-file .env -f infrastructure/docker-compose.yml up -d`
 2. API model chat đang chạy (Colab, Modal, hoặc Ollama) và Gateway đã trỏ tới nó: `cd backend/assistant-gateway && ./scripts/connect-llm.sh`
 3. Assistant Gateway chạy: `docker compose up -d --build` trong `backend/assistant-gateway` (`JWT_SECRET` trong `.env` trùng với stack, mặc định `retailcare-local-secret-change-me`)
-4. Seed (trong `frontend/assistant-web`): `node test-data/seed.mjs`. Chạy lại bao nhiêu lần cũng được; script in **bảng mã** và lưu ở `test-data/seed-ids.json`.
-5. Trang test: `npm run dev` trong `frontend/assistant-web`, mở http://localhost:5174, chọn tài khoản.
+4. Seed (trong `frontend/test-assistant-web`): `node test-data/seed.mjs`. Chạy lại bao nhiêu lần cũng được; script in **bảng mã** và lưu ở `test-data/seed-ids.json`.
+5. Trang test: `npm run dev` trong `frontend/test-assistant-web`, mở http://localhost:5174, chọn tài khoản.
 
 Case ghi ⚠ làm phiếu đổi trạng thái. Muốn chạy lại: `node test-data/seed.mjs --new` (tạo bộ kịch bản mới, mã mới).
 

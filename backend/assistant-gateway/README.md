@@ -26,7 +26,7 @@ eval/                                   # (TypeScript) đánh giá với model t
 
 ## API (`/api/assistant/v1`, đều cần `Authorization: Bearer <access token>`)
 
-Đường dẫn, phiên bản hợp đồng, tên header, giá trị tắt tool, loại sự kiện, CORS và `Retry-After` nằm ở `api` của `config.json`; bảng `role_id` → vai trò và `type` của token ở `auth`. Trang `frontend/assistant-web` dùng cùng các giá trị (đường dẫn, header, bảng vai trò trong `core/roles.ts`): đổi bên này thì đổi cả bên đó.
+Đường dẫn, phiên bản hợp đồng, tên header, giá trị tắt tool, loại sự kiện, CORS và `Retry-After` nằm ở `api` của `config.json`; bảng `role_id` → vai trò và `type` của token ở `auth`. Trang `frontend/test-assistant-web` dùng cùng các giá trị (đường dẫn, header, bảng vai trò trong `core/roles.ts`): đổi bên này thì đổi cả bên đó.
 
 | Endpoint | Mô tả |
 |---|---|
@@ -158,15 +158,15 @@ Lưu ý: seed của Identity chỉ có hash mật khẩu giả, tài khoản tro
 
 Dùng `qwen3:8b` (5,2 GB, cần khoảng 5,7 GB RAM/VRAM khi chạy) nếu muốn bật Goal. Lần đo này có trước khi Gateway tự nạp model lúc mở khung chat và trước khi `firstByteTimeoutMs` lên 90 giây.
 
-Frontend (`frontend/assistant-web`) trỏ tới Gateway bằng `assistantUrl` trong `config.json` của nó.
+Frontend (`frontend/test-assistant-web`) trỏ tới Gateway bằng `assistantUrl` trong `config.json` của nó.
 
 ## Hợp đồng tool
 
 `contract/tools.json` (đường dẫn: `toolsFile` trong `config.json`) do Gateway sở hữu: mỗi tool có `name`, `kind` (`read` | `write`), `roles`, `description` và `parameters` (JSON Schema). Gateway đọc file lúc khởi động, sai thì dừng với khung đỏ liệt kê mọi lỗi; sửa file thì khởi động lại.
 
 - Model nhận tool từ Gateway: `GOAL_R` chỉ tool đọc, `GOAL` thêm tool ghi, dưới đó không có tool.
-- Trình duyệt (`frontend/assistant-web`) lấy cùng định nghĩa qua `GET /config`, kiểm tra tham số theo `parameters` (cắt khoảng trắng, bỏ khóa không khai báo như `created_by`) rồi mới gọi API. Nó chỉ giữ phần **chạy** tool (request, tóm tắt kết quả, thẻ xác nhận), theo tên tool. Tool trong hợp đồng mà frontend không có executor thì không được chạy.
-- Thêm hay sửa tool: sửa `contract/tools.json`, thêm executor cùng tên trong `frontend/assistant-web/src/modules/assistant/core/tools.ts`. Test của frontend đọc file này để bắt lệch (tool không có executor, tham số khác OpenAPI của Repair).
+- Trình duyệt (`frontend/test-assistant-web`) lấy cùng định nghĩa qua `GET /config`, kiểm tra tham số theo `parameters` (cắt khoảng trắng, bỏ khóa không khai báo như `created_by`) rồi mới gọi API. Nó chỉ giữ phần **chạy** tool (request, tóm tắt kết quả, thẻ xác nhận), theo tên tool. Tool trong hợp đồng mà frontend không có executor thì không được chạy.
+- Thêm hay sửa tool: sửa `contract/tools.json`, thêm executor cùng tên trong `frontend/test-assistant-web/src/modules/assistant/core/tools.ts`. Test của frontend đọc file này để bắt lệch (tool không có executor, tham số khác OpenAPI của Repair).
 - Đây là ranh giới chất lượng, không phải bảo mật: REST API vẫn tự kiểm tra quyền.
 
 ## Knowledge base và prompt
@@ -240,6 +240,6 @@ Eval build Gateway Go rồi chạy hai bản (mức MVP và GOAL) trên cổng t
 ## Ghi chú so với spec
 
 - `featureLevel` đang là `GOAL`: Repair Service đã lấy danh tính từ header tin cậy (P1) và kiểm tra quyền sở hữu khách hàng qua Sales.
-- Ánh xạ vai trò (P2, còn mở): ADMIN, MANAGER, STAFF → Kỹ thuật viên; CUSTOMER → Khách hàng. Giống bảng ở `frontend/assistant-web/src/modules/assistant/core/repair.ts`.
+- Ánh xạ vai trò (P2, còn mở): ADMIN, MANAGER, STAFF → Kỹ thuật viên; CUSTOMER → Khách hàng. Giống bảng ở `frontend/test-assistant-web/src/modules/assistant/core/repair.ts`.
 - Sức khoẻ model chính (spec 9.4): `GET /api/tags` mỗi `health.intervalMs` (2 phút), **chỉ khi có người dùng trong `health.activeWindowMs`** (10 phút) để không đánh thức hay giữ sống container Modal lúc không ai dùng; kết quả từng lượt chat cũng cập nhật trạng thái. Model chính lỗi mà có `fallbackLlm` thì `GET /config` trả `feature_level: MVP` (kèm `configured_feature_level`, `llm_status: degraded`) và chat đi thẳng tới model dự phòng trong `health.retryAfterMs` (1 phút) thay vì chờ timeout mỗi lượt; model chính hồi phục thì tự trở lại mức đã cấu hình. Không có model dự phòng thì vẫn thử model chính và trả `503` khi lỗi.
 - Ngân sách GPU: log `ops` ghi `gpu_ms` (thời lượng stream trên model chính) cho mỗi lượt; cộng theo ngày bằng `go run ./cmd/data usage` (mục Log).

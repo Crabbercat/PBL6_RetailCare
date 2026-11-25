@@ -28,7 +28,7 @@ function failBoxed(problems: string[]): never {
 }
 
 function loadAppConfig(): AppConfig {
-  if (!existsSync('config.json')) failBoxed(['không tìm thấy config.json trong frontend/assistant-web']);
+  if (!existsSync('config.json')) failBoxed(['không tìm thấy config.json trong frontend/test-assistant-web']);
   let file: Record<string, unknown>;
   try {
     file = JSON.parse(readFileSync('config.json', 'utf8')) as Record<string, unknown>;

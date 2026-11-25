@@ -1,4 +1,4 @@
-# ISSUES – trang trợ lý (assistant-web)
+# ISSUES – trang trợ lý (test-assistant-web)
 
 Lỗi phía trang (giao diện, executor) tìm thấy khi test tay. Lỗi phía Gateway ở `backend/assistant-gateway/ISSUES.md`; việc cải tiến ở `TODO.md`; quyết định và tradeoff ở `docs/chatbot/ADR.md`. Ghi 2026-11-25.
 

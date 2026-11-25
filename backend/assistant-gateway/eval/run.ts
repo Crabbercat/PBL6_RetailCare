@@ -18,8 +18,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { executeTool } from '../../../frontend/assistant-web/src/modules/assistant/core/executor.js';
-import { buildTools, fold, type ContractTool, type ToolContext } from '../../../frontend/assistant-web/src/modules/assistant/core/tools.js';
+import { executeTool } from '../../../frontend/test-assistant-web/src/modules/assistant/core/executor.js';
+import { buildTools, fold, type ContractTool, type ToolContext } from '../../../frontend/test-assistant-web/src/modules/assistant/core/tools.js';
 
 type Role = 'TECHNICIAN' | 'CUSTOMER';
 type Level = 'MVP' | 'GOAL';

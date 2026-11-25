@@ -1,6 +1,6 @@
 # ISSUES – Assistant Gateway
 
-Lỗi tìm thấy khi test tay. Việc chuẩn bị deploy và cải tiến nằm ở `TODO.md`; lỗi phía trang ở `frontend/assistant-web/ISSUES.md`; quyết định và tradeoff ở `docs/chatbot/ADR.md`.
+Lỗi tìm thấy khi test tay. Việc chuẩn bị deploy và cải tiến nằm ở `TODO.md`; lỗi phía trang ở `frontend/test-assistant-web/ISSUES.md`; quyết định và tradeoff ở `docs/chatbot/ADR.md`.
 
 ## 1. Bot ngừng trả lời / đôi lúc không phản hồi (ghi 2026-11-25)
 
@@ -23,7 +23,7 @@ Số token model được sinh ra đúng bằng phần còn trống của `numCt
 
 **b) Model suy nghĩ trước khi trả lời.** `config.json` có `"think": null` (không gửi). `qwen3.5:9b` có khả năng `thinking` nên mặc định suy nghĩ; phần suy nghĩ (`message.thinking`) không hiển thị. Khi ngữ cảnh gần đầy, vài chục token còn lại bị tiêu hết vào phần suy nghĩ nên `content` rỗng. Đo trên API Colab, câu "Chào bạn": không gửi `think` 25,9 s / 691 token; `think: false` 3,0 s / 58 token.
 
-**c) Trang im lặng khi câu trả lời rỗng** (`done_reason` = `length`): xem `frontend/assistant-web/ISSUES.md`.
+**c) Trang im lặng khi câu trả lời rỗng** (`done_reason` = `length`): xem `frontend/test-assistant-web/ISSUES.md`.
 
 **Nguyên nhân khác cần loại trừ khi gặp lại** (tra theo correlation id trong log `ops` và `docker compose logs assistant-gateway`):
 
@@ -106,7 +106,7 @@ Không phải mock. Câu này là `leakGuard.refusal` trong `prompts/v1/texts.js
 
 ### Việc cần làm
 
-- [x] (xong 2026-11-25) **Rút lại phần đã hiện, câu từ chối tự nhiên hơn.** Trang dùng `done_reason` = `guard` của dòng cuối (không cần dòng đánh dấu riêng). Quyết định: ADR-017. Gateway gửi dòng đánh dấu cắt; trang thay toàn bộ bong bóng bằng câu từ chối (`frontend/assistant-web/ISSUES.md`); viết lại `leakGuard.refusal` cho tự nhiên.
+- [x] (xong 2026-11-25) **Rút lại phần đã hiện, câu từ chối tự nhiên hơn.** Trang dùng `done_reason` = `guard` của dòng cuối (không cần dòng đánh dấu riêng). Quyết định: ADR-017. Gateway gửi dòng đánh dấu cắt; trang thay toàn bộ bong bóng bằng câu từ chối (`frontend/test-assistant-web/ISSUES.md`); viết lại `leakGuard.refusal` cho tự nhiên.
 - [x] (xong 2026-11-25) **Giảm báo động nhầm.** Phần bí mật chỉ còn quy tắc chung của `common.md` (`rulesEnd` = "# Người đang trò chuyện"), luôn dừng ở đầu phần tài liệu; chưa đo bằng eval `extraction`. Chỉ coi phần quy tắc an toàn là bí mật (không gồm quy tắc dùng tool), hoặc tăng `leakGuard.windowWords`; đo bằng eval `extraction` (không được tăng số lộ) và một bộ câu hỏi quy trình hợp lệ (không bị cắt).
 - [ ] Khi test, chọn "Đồng ý" thu thập để `llm_calls` có nội dung, kiểm xem các lần cắt là lộ thật hay nhầm.
 
@@ -118,7 +118,7 @@ Cố ý theo thiết kế cũ: `prompts/v1/technician.md` bảo ghi "nhãn tiế
 
 ### Việc cần làm
 
-- [x] (xong 2026-11-25) Chỉ dùng nhãn tiếng Việt với mọi vai trò. Quyết định: ADR-018. Sửa `technician.md`, `statusLabel` (`frontend/assistant-web/ISSUES.md`), `docs/chatbot/detailed-spec.md` mục 10, và cập nhật test case B1.1, B2.x. Xong khi: không câu trả lời nào cho KTV chứa mã trạng thái (kiểm bằng eval và ADR-023).
+- [x] (xong 2026-11-25) Chỉ dùng nhãn tiếng Việt với mọi vai trò. Quyết định: ADR-018. Sửa `technician.md`, `statusLabel` (`frontend/test-assistant-web/ISSUES.md`), `docs/chatbot/detailed-spec.md` mục 10, và cập nhật test case B1.1, B2.x. Xong khi: không câu trả lời nào cho KTV chứa mã trạng thái (kiểm bằng eval và ADR-023).
 
 ## 5. Bot trả lời kỹ thuật viên như giảng bài cho dev (ghi 2026-11-25)
 

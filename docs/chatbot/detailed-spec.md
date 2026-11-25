@@ -280,7 +280,7 @@ Ràng buộc bắt buộc với mọi hiện thực giao diện: nội dung th�
 ### 3.3. Kiểm thử khi chưa có giao diện
 
 - Lõi được kiểm thử trực tiếp qua `AssistantController` bằng test tự động và một trang thử nghiệm tối giản chỉ dùng trong môi trường dev (không import vào app).
-- (Đã bỏ 2026-11-25, `docs/chatbot/ADR.md` ADR-011.) Trước đây giao diện phát triển với `createMockAssistant()`, một hiện thực giả phát lại kịch bản cố định. Nay trang `frontend/assistant-web` là trang test chạy với backend thật và tài khoản seed (`test-data/seed.mjs`).
+- (Đã bỏ 2026-11-25, `docs/chatbot/ADR.md` ADR-011.) Trước đây giao diện phát triển với `createMockAssistant()`, một hiện thực giả phát lại kịch bản cố định. Nay trang `frontend/test-assistant-web` là trang test chạy với backend thật và tài khoản seed (`test-data/seed.mjs`).
 - Tiêu chí tích hợp: giao diện chỉ phụ thuộc `AssistantController` (contract), nên gắn vào `frontend/web` mà không phải sửa mã giao diện.
 
 ---
@@ -899,7 +899,7 @@ Frontend không chạy logic MCP nào; các phần trên chỉ hiển thị và 
 
 ## 15. Trang chatbot riêng
 
-Chatbot chưa đưa được vào `frontend/web/`, nên chạy ở một app Vite nhỏ đặt tại `frontend/assistant-web/`, không sửa file nào của frontend gốc. App này dùng đúng hợp đồng ở mục 3.2; khi gắn vào frontend gốc sau này chỉ cần viết một `AssistantHost` khác.
+Chatbot chưa đưa được vào `frontend/web/`, nên chạy ở một app Vite nhỏ đặt tại `frontend/test-assistant-web/`, không sửa file nào của frontend gốc. App này dùng đúng hợp đồng ở mục 3.2; khi gắn vào frontend gốc sau này chỉ cần viết một `AssistantHost` khác.
 
 | Điểm | Quy định |
 |---|---|

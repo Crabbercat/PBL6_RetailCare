@@ -62,7 +62,7 @@ API trên Modal ngủ khi nhàn rỗi: lần gọi đầu phải chờ khởi đ
 Code không có giá trị mặc định nào. Gateway chỉ đọc:
 
 - **`config.json`** (commit vào git, luôn có trong thư mục chạy): mọi thiết lập không bí mật. Thiếu khóa, sai kiểu hay khóa lạ thì Gateway không khởi động. Đường dẫn tương đối tính từ thư mục chạy (trong Docker là `/app`).
-- **Biến môi trường ghi đè bất kỳ khóa nào** khi được đặt, tên là đường dẫn khóa viết `UPPER_SNAKE_CASE`: `embed.baseUrl` → `EMBED_BASE_URL`, `featureLevel.CUSTOMER` → `FEATURE_LEVEL_CUSTOMER`, `rag.minScore` → `RAG_MIN_SCORE`, `corsOrigins` → `CORS_ORIGINS` (phân tách bằng dấu phẩy), `fallbackLlm` / `think` nhận JSON. `compose.yaml` dùng cách này để trỏ `EMBED_BASE_URL` tới Ollama trên máy host.
+- **Biến môi trường ghi đè bất kỳ khóa nào** khi được đặt, tên là đường dẫn khóa viết `UPPER_SNAKE_CASE`: `embed.baseUrl` → `EMBED_BASE_URL`, `featureLevel.CUSTOMER` → `FEATURE_LEVEL_CUSTOMER`, `rag.minScore` → `RAG_MIN_SCORE`, `corsOrigins` → `CORS_ORIGINS` (phân tách bằng dấu phẩy), `fallbackLlm` nhận JSON. `compose.yaml` dùng cách này để trỏ `EMBED_BASE_URL` tới Ollama trên máy host.
 - **`llm-api/config.json`** (không commit): chỉ model chat (`llm.baseUrl`, `llm.apiKey`, `llm.model`), do `scripts/connect-llm.sh` ghi; `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` ghi đè khi được đặt. Trong Docker, `compose.yaml` mount thư mục `llm-api/` chỉ đọc. Đừng để `LLM_API_KEY` trong `.env`: nó sẽ ghi đè khoá trong file này.
 - **`.env`** (không commit): **chỉ bí mật**. Gateway tự đọc `.env` trong thư mục chạy; trong Docker, compose truyền cùng file qua `env_file`.
 
@@ -90,13 +90,14 @@ Giá trị trong `config.json` hiện tại:
 
 | Khóa | Giá trị | Ý nghĩa |
 |---|---|---|
-| `think` | `null` | Không gửi `think`: model instruct không có chế độ suy nghĩ. Model lai như `qwen3:8b` thì đặt `false` |
 | `featureLevel` | `GOAL` cho cả hai vai trò | `OFF`, `MVP`, `GOAL_R` (thêm tool đọc), `GOAL` (thêm tool ghi, luôn qua thẻ xác nhận) |
 | `firstByteTimeoutMs` / `warmUpTimeoutMs` | `90000` / `300000` | Chờ byte đầu của một lượt chat / chờ lệnh làm ấm nạp xong model |
 | `fallbackLlm` | `null` | `{ "baseUrl": ..., "model": ... }` để bật model CPU dự phòng |
 | `embed` | `bge-m3` trên Ollama local, chờ tối đa 120 s | Model embedding cho RAG (`ollama pull bge-m3`, 1,2 GB) |
 | `rag` | ngân sách 3.500 token, đoạn 400, chồng 50, top-k 4, `minScore` 0,45, thử dựng lại index sau 60 s | Xem mục Knowledge base |
 | `health` | kiểm tra mỗi 2 phút khi có người dùng trong 10 phút, chờ 5 s, bỏ qua model chính 1 phút sau lỗi | Xem mục Ghi chú |
+| `numCtx` / `numPredict` / `contextMarginTokens` | `16384` / `1024` / `2048` | Cửa sổ ngữ cảnh / tối đa token trả lời / phần chừa cho sai số ước lượng (~3 ký tự/token). System prompt + tool + hội thoại vượt `numCtx − numPredict − contextMarginTokens` thì bỏ các lượt cũ nhất, luôn giữ lượt mới nhất (ADR-014); log `ops` ghi `dropped_messages` |
+| `maxMessages` | `60` | Số tin tối đa gửi cho model; trang gửi cả hội thoại, phần cũ hơn bị bỏ theo lượt chứ không từ chối |
 | `rateLimit` | 20 lượt / 60 000 ms mỗi người | `requests` = 0 là không giới hạn (eval dùng `RATE_LIMIT_REQUESTS=0`) |
 | `leakGuard.windowWords` | `8` | Trả lời lặp lại chừng này từ liên tiếp của phần quy tắc thì bị cắt |
 | `api` | `/api/assistant/v1`, hợp đồng 1, header `X-Correlation-Id` / `X-Conversation-Id` / `X-Assistant-Feature-Level` / `X-Assistant-Tools` (`none` để tắt tool), id dài tối đa 64, `Retry-After` 60 s (quá giới hạn) / 30 s (không có model), CORS cache 600 s | Hợp đồng với trang trợ lý |
@@ -109,7 +110,9 @@ Mọi câu chữ nằm trong `prompts/<promptVersion>/`: `common.md`, `technicia
 
 Gateway bắt đầu nạp model khi người dùng mở khung chat (`GET /config`); nếu họ gửi câu đầu trước khi nạp xong thì lượt đó phải chờ, vì vậy `firstByteTimeoutMs` để rộng 90 giây.
 
-Không dùng tag `qwen3:4b`: đó là bản luôn suy nghĩ, với `think=false` nó vẫn đổ phần suy nghĩ vào câu trả lời, mỗi lượt mất ~16 giây. Muốn thử model lớn hơn (ví dụ `qwen3:8b`, 5,2 GB, cần ~6 GB RAM) thì chạy API với model đó, chạy lại `scripts/connect-llm.sh`, và đặt `"think": false`.
+Không dùng tag `qwen3:4b`: đó là bản luôn suy nghĩ, với `think=false` nó vẫn đổ phần suy nghĩ vào câu trả lời, mỗi lượt mất ~16 giây. Muốn thử model lớn hơn (ví dụ `qwen3:8b`, 5,2 GB, cần ~6 GB RAM) thì chạy API với model đó và chạy lại `scripts/connect-llm.sh`.
+
+**Không có chế độ suy nghĩ** (`docs/chatbot/ADR.md` ADR-013): Gateway hỏi `/api/show` một lần cho mỗi model; model có khả năng `thinking` luôn nhận `think: false`, model không có thì không nhận trường `think`. Không có khóa cấu hình nào bật lại suy nghĩ.
 
 Muốn chạy Ollama trong Docker thay vì bản native: `chatbot-api-deploy/local/setup.sh`.
 

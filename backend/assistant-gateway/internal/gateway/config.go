@@ -172,12 +172,12 @@ type Config struct {
 	Health          HealthOptions
 	NumCtx          int
 	NumPredict      int
-	KeepAlive       string
-	// Sent as Ollama `think`; null in config.json means it is not sent.
-	Think         *bool
-	PromptVersion string
-	PromptsDir    string
-	KBDir         string
+	// Tokens left free in numCtx for the error of the prompt size estimate when old turns are dropped (ADR-014).
+	ContextMarginTokens int
+	KeepAlive           string
+	PromptVersion       string
+	PromptsDir          string
+	KBDir               string
 	// The tool contract (contract/tools.json): what the model may call, owned by the Gateway.
 	ToolsFile            string
 	Data                 DataConfig
@@ -221,9 +221,8 @@ var schema = slices.Concat(
 			leaves("num", "minScore"), leaves("int", "retryMs", "embedBatch"))},
 		{key: "health", children: leaves("int", "intervalMs", "timeoutMs", "activeWindowMs", "retryAfterMs")},
 	},
-	leaves("int", "firstByteTimeoutMs", "warmUpTimeoutMs", "numCtx", "numPredict"),
+	leaves("int", "firstByteTimeoutMs", "warmUpTimeoutMs", "numCtx", "numPredict", "contextMarginTokens"),
 	leaves("str", "keepAlive"),
-	leaves("json", "think"),
 	leaves("str", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir"),
 	[]schemaNode{{key: "featureLevel", children: leaves("str", "TECHNICIAN", "CUSTOMER")}},
 	[]schemaNode{
@@ -264,7 +263,7 @@ var schema = slices.Concat(
 
 var topKeys = []string{
 	"port", "fallbackLlm", "embed", "rag", "health", "firstByteTimeoutMs", "warmUpTimeoutMs", "numCtx", "numPredict",
-	"keepAlive", "think", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir", "featureLevel", "rateLimit",
+	"contextMarginTokens", "keepAlive", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir", "featureLevel", "rateLimit",
 	"leakGuard", "api", "auth", "data", "corsOrigins", "consentNoticeVersion", "retentionDays", "maxMessages", "maxMessageChars", "maxBodyBytes",
 }
 
@@ -753,15 +752,6 @@ func LoadConfig(env map[string]string, file any) (*Config, error) {
 	healthValue, healthPresent := get(root, "health")
 	health := r.object(healthValue, healthPresent, "health", []string{"intervalMs", "timeoutMs", "activeWindowMs", "retryAfterMs"})
 
-	var think *bool
-	thinkValue, thinkPresent := get(root, "think")
-	if !thinkPresent {
-		r.add(`%s: thiếu "think" (true, false hoặc null)`, ConfigFile)
-	} else if value, isBool := thinkValue.(bool); isBool {
-		think = &value
-	} else if thinkValue != nil {
-		r.add(`%s: "think" phải là true, false hoặc null`, ConfigFile)
-	}
 	fallbackValue, fallbackPresent := get(root, "fallbackLlm")
 	if !fallbackPresent {
 		r.add(`%s: thiếu "fallbackLlm" (object hoặc null)`, ConfigFile)
@@ -818,8 +808,11 @@ func LoadConfig(env map[string]string, file any) (*Config, error) {
 	}
 	config.NumCtx = r.integer(root, "numCtx", "")
 	config.NumPredict = r.integer(root, "numPredict", "")
+	config.ContextMarginTokens = r.integer(root, "contextMarginTokens", "")
+	if config.NumPredict+config.ContextMarginTokens >= config.NumCtx && config.NumCtx > 0 {
+		r.add(`%s: "numPredict" + "contextMarginTokens" phải nhỏ hơn "numCtx"`, ConfigFile)
+	}
 	config.KeepAlive = r.str(root, "keepAlive", "")
-	config.Think = think
 	config.PromptVersion = r.str(root, "promptVersion", "")
 	config.PromptsDir = r.str(root, "promptsDir", "")
 	config.KBDir = r.str(root, "kbDir", "")

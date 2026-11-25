@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -101,6 +102,71 @@ func WarmUp(client *http.Client, target LlmTarget, keepAlive string, numCtx int,
 	}()
 }
 
+// Thinking decides the `think` field per model (ADR-013): the Gateway never lets a model think. A model with the
+// `thinking` capability (Ollama /api/show) thinks by default, so it gets `think: false`; a model without it gets no
+// `think` field, since some reject it. Each model is asked once; a failed lookup is not remembered (asked again next
+// time) and sends `think: false`.
+type Thinking struct {
+	client  *http.Client
+	timeout time.Duration
+	mu      sync.Mutex
+	known   map[string]bool
+}
+
+// NewThinking creates the lookup; timeout bounds each /api/show call.
+func NewThinking(client *http.Client, timeout time.Duration) *Thinking {
+	return &Thinking{client: client, timeout: timeout, known: map[string]bool{}}
+}
+
+var thinkOff = false
+
+// Flag is the `think` value to send to target: false, or nil to leave the field out.
+func (t *Thinking) Flag(ctx context.Context, target LlmTarget) *bool {
+	key := target.BaseURL + "\x00" + target.Model
+	t.mu.Lock()
+	supports, found := t.known[key]
+	t.mu.Unlock()
+	if !found {
+		capabilities, err := modelCapabilities(ctx, t.client, target, t.timeout)
+		if err != nil {
+			return &thinkOff
+		}
+		supports = slices.Contains(capabilities, "thinking")
+		t.mu.Lock()
+		t.known[key] = supports
+		t.mu.Unlock()
+	}
+	if supports {
+		return &thinkOff
+	}
+	return nil
+}
+
+func modelCapabilities(ctx context.Context, client *http.Client, target LlmTarget, timeout time.Duration) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target.BaseURL+"/api/show", bytes.NewReader(Marshal(map[string]any{"model": target.Model})))
+	if err != nil {
+		return nil, err
+	}
+	setAuth(request, target.APIKey)
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return nil, fmt.Errorf("/api/show responded %d", response.StatusCode)
+	}
+	var body struct {
+		Capabilities []string `json:"capabilities"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+		return nil, err
+	}
+	return body.Capabilities, nil
+}
+
 // Embed calls Ollama /api/embed: one vector per input.
 func Embed(ctx context.Context, client *http.Client, target EmbedTarget, inputs []string) ([][]float64, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(target.TimeoutMs)*time.Millisecond)
@@ -128,13 +194,19 @@ func Embed(ctx context.Context, client *http.Client, target EmbedTarget, inputs 
 	return body.Embeddings, nil
 }
 
-// ChatSummary is the final assistant message rebuilt from an Ollama NDJSON stream, for logging.
+// ChatSummary is the final assistant message rebuilt from an Ollama NDJSON stream, for logging; the timings come from
+// Ollama's last line (nanoseconds there, milliseconds here).
 type ChatSummary struct {
-	Content      string
-	ToolCalls    []json.RawMessage
-	PromptTokens *int
-	OutputTokens *int
-	Error        string
+	Content       string
+	ToolCalls     []json.RawMessage
+	PromptTokens  *int
+	OutputTokens  *int
+	DoneReason    string
+	LoadMs        *int64
+	PromptEvalMs  *int64
+	EvalMs        *int64
+	ThinkingChars int
+	Error         string
 }
 
 // SummarizeStream rebuilds the final assistant message from an Ollama NDJSON stream.
@@ -147,11 +219,16 @@ func SummarizeStream(text string) ChatSummary {
 		var chunk struct {
 			Message *struct {
 				Content   string            `json:"content"`
+				Thinking  string            `json:"thinking"`
 				ToolCalls []json.RawMessage `json:"tool_calls"`
 			} `json:"message"`
-			PromptEvalCount *int   `json:"prompt_eval_count"`
-			EvalCount       *int   `json:"eval_count"`
-			Error           string `json:"error"`
+			PromptEvalCount    *int   `json:"prompt_eval_count"`
+			EvalCount          *int   `json:"eval_count"`
+			DoneReason         string `json:"done_reason"`
+			LoadDuration       *int64 `json:"load_duration"`
+			PromptEvalDuration *int64 `json:"prompt_eval_duration"`
+			EvalDuration       *int64 `json:"eval_duration"`
+			Error              string `json:"error"`
 		}
 		if err := json.Unmarshal([]byte(line), &chunk); err != nil {
 			summary.Error = "unparseable chunk"
@@ -159,7 +236,20 @@ func SummarizeStream(text string) ChatSummary {
 		}
 		if chunk.Message != nil {
 			summary.Content += chunk.Message.Content
+			summary.ThinkingChars += textLength(chunk.Message.Thinking)
 			summary.ToolCalls = append(summary.ToolCalls, chunk.Message.ToolCalls...)
+		}
+		if chunk.DoneReason != "" {
+			summary.DoneReason = chunk.DoneReason
+		}
+		for _, timing := range []struct {
+			from *int64
+			to   **int64
+		}{{chunk.LoadDuration, &summary.LoadMs}, {chunk.PromptEvalDuration, &summary.PromptEvalMs}, {chunk.EvalDuration, &summary.EvalMs}} {
+			if timing.from != nil {
+				ms := *timing.from / 1_000_000
+				*timing.to = &ms
+			}
 		}
 		if chunk.PromptEvalCount != nil {
 			summary.PromptTokens = chunk.PromptEvalCount

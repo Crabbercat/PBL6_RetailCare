@@ -112,7 +112,7 @@ export interface ActionField {
 }
 
 export interface AssistantError {
-  code: 'UNAVAILABLE' | 'AUTH_EXPIRED' | 'RATE_LIMITED' | 'LOOP_LIMIT' | 'INTERNAL';
+  code: 'UNAVAILABLE' | 'AUTH_EXPIRED' | 'RATE_LIMITED' | 'LOOP_LIMIT' | 'EMPTY_REPLY' | 'INTERNAL';
   message: string;                    // ready to show to the user
   retryable: boolean;
 }

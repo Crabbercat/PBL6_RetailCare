@@ -18,7 +18,7 @@ Lỗi phía trang (giao diện, executor) tìm thấy khi test tay. Lỗi phía 
 
 **Nguyên nhân:** khi model trả `content` rỗng (ví dụ ngữ cảnh đầy, `done_reason` = `length`; chi tiết ở `backend/assistant-gateway/ISSUES.md` #1), trang không hiện gì, người dùng tưởng bot treo.
 
-- [ ] Lượt kết thúc mà không có chữ và không có lời gọi tool thì hiện thông báo theo nguyên nhân ("hội thoại quá dài, hãy bắt đầu hội thoại mới" khi `length`). Quyết định: ADR-035. Xong khi: test controller với một luồng rỗng `done_reason` = `length` hiện đúng thông báo; lượt chỉ gọi tool không bị báo nhầm.
+- [x] (xong 2026-11-25) Lượt kết thúc mà không có chữ và không có lời gọi tool thì hiện thông báo theo nguyên nhân ("hội thoại quá dài, hãy bắt đầu hội thoại mới" khi `length`). Quyết định: ADR-035. Xong khi: test controller với một luồng rỗng `done_reason` = `length` hiện đúng thông báo; lượt chỉ gọi tool không bị báo nhầm.
 
 ## 4. Đoạn đã lộ vẫn nằm lại khi leak guard cắt
 

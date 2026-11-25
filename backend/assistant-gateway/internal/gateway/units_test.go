@@ -205,7 +205,7 @@ func TestConfigLoadsTheCommittedFile(t *testing.T) {
 	if config.LlmAPIFile != "llm-api/config.json" {
 		t.Errorf("llmApiFile %q", config.LlmAPIFile)
 	}
-	if config.FeatureLevel[Technician] != LevelGoal || config.FeatureLevel[Customer] != LevelGoal || config.Think != nil || config.FallbackLLM != nil {
+	if config.FeatureLevel[Technician] != LevelGoal || config.FeatureLevel[Customer] != LevelGoal || config.FallbackLLM != nil {
 		t.Errorf("config %+v", config)
 	}
 }
@@ -310,13 +310,13 @@ func TestConfigErrorBoxStandsOut(t *testing.T) {
 
 func TestConfigEnvOverridesAnyKeyNamedAfterItsPath(t *testing.T) {
 	config, err := load(t, withEnv(map[string]string{
-		"PORT": "9000", "LLM_API_FILE": "elsewhere.json", "THINK": "false", "FEATURE_LEVEL_CUSTOMER": "MVP", "RAG_MIN_SCORE": "0.6",
+		"PORT": "9000", "LLM_API_FILE": "elsewhere.json", "FEATURE_LEVEL_CUSTOMER": "MVP", "RAG_MIN_SCORE": "0.6",
 		"CORS_ORIGINS": "https://a.example, https://b.example", "FALLBACK_LLM": `{"baseUrl":"http://cpu:11434","model":"qwen3:1.7b"}`,
 	}), fileConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config.Port != 9000 || config.LlmAPIFile != "elsewhere.json" || config.Think == nil || *config.Think || config.FeatureLevel[Customer] != LevelMVP ||
+	if config.Port != 9000 || config.LlmAPIFile != "elsewhere.json" || config.FeatureLevel[Customer] != LevelMVP ||
 		config.FeatureLevel[Technician] != LevelGoal || config.Rag.MinScore != 0.6 ||
 		!slices.Equal(config.CorsOrigins, []string{"https://a.example", "https://b.example"}) ||
 		config.FallbackLLM == nil || *config.FallbackLLM != (LlmTarget{BaseURL: "http://cpu:11434", Model: "qwen3:1.7b"}) {

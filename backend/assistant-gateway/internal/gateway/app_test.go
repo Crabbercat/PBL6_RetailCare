@@ -88,7 +88,7 @@ func TestConfigReturnsRoleLevelConsentToolsAndWarmsUp(t *testing.T) {
 	waitFor(t, func() bool { return len(llm.Calls()) == 1 })
 	warm := llm.Calls()[0]
 	if warm.Path != "/api/chat" || warm.Body["keep_alive"] != "30m" || len(warm.Body["messages"].([]any)) != 0 ||
-		warm.Body["options"].(map[string]any)["num_ctx"] != float64(8192) || warm.Body["model"] == "" {
+		warm.Body["options"].(map[string]any)["num_ctx"] != float64(app.config.NumCtx) || warm.Body["model"] == "" {
 		t.Errorf("warm-up %v", warm)
 	}
 	if warm.Header.Get("Authorization") != "Bearer llm-key" {
@@ -145,7 +145,7 @@ func TestChatInjectsRolePromptDropsClientSystemAndStreams(t *testing.T) {
 	if systems != 1 {
 		t.Errorf("system messages %d", systems)
 	}
-	if options := sent.Body["options"].(map[string]any); options["num_ctx"] != float64(8192) || options["num_predict"] != float64(1024) {
+	if options := sent.Body["options"].(map[string]any); options["num_ctx"] != float64(app.config.NumCtx) || options["num_predict"] != float64(app.config.NumPredict) {
 		t.Errorf("options %v", options)
 	}
 }
@@ -197,7 +197,6 @@ func TestChatValidatesTheConversation(t *testing.T) {
 	cases := []any{
 		map[string]any{"messages": []any{}},
 		map[string]any{"messages": []any{userMessage("quá dài so với giới hạn")}},
-		map[string]any{"messages": []any{userMessage("a"), userMessage("a"), userMessage("a")}},
 		map[string]any{"messages": []any{map[string]any{"role": "admin", "content": "a"}}},
 	}
 	for i, body := range cases {

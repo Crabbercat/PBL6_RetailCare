@@ -98,11 +98,14 @@ type llmCall struct {
 	Body   map[string]any
 }
 
-// fakeLLM is an HTTP server standing in for Modal/Ollama; it records every request.
+// fakeLLM is an HTTP server standing in for Modal/Ollama; it records every request except /api/show, which it answers
+// with its capabilities (no `thinking` unless set) and only counts.
 type fakeLLM struct {
 	*httptest.Server
-	mu    sync.Mutex
-	calls []llmCall
+	mu           sync.Mutex
+	calls        []llmCall
+	capabilities []string
+	shows        int
 }
 
 func newFakeLLM(t *testing.T, respond func(call llmCall, w http.ResponseWriter, r *http.Request)) *fakeLLM {
@@ -110,6 +113,14 @@ func newFakeLLM(t *testing.T, respond func(call llmCall, w http.ResponseWriter, 
 	f := &fakeLLM{}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
+		if r.URL.Path == "/api/show" {
+			f.mu.Lock()
+			f.shows++
+			capabilities := append([]string{"completion", "tools"}, f.capabilities...)
+			f.mu.Unlock()
+			_, _ = w.Write(Marshal(map[string]any{"capabilities": capabilities}))
+			return
+		}
 		call := llmCall{Path: r.URL.Path, Header: r.Header.Clone(), Body: map[string]any{}}
 		_ = json.Unmarshal(raw, &call.Body)
 		f.mu.Lock()
@@ -119,6 +130,20 @@ func newFakeLLM(t *testing.T, respond func(call llmCall, w http.ResponseWriter, 
 	}))
 	t.Cleanup(f.Close)
 	return f
+}
+
+// canThink makes the fake report the `thinking` capability.
+func (f *fakeLLM) canThink() *fakeLLM {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.capabilities = []string{"thinking"}
+	return f
+}
+
+func (f *fakeLLM) showCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.shows
 }
 
 func (f *fakeLLM) Calls() []llmCall {

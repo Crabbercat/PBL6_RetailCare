@@ -50,6 +50,33 @@ describe('MVP answers', () => {
   });
 });
 
+describe('empty replies (ADR-035)', () => {
+  it('says the conversation is too long when the model ran out of tokens', async () => {
+    const { controller } = setup([{ text: '', doneReason: 'length' }]);
+    await controller.send('Lịch sử phiếu 7007');
+    const { status, error, messages } = controller.getSnapshot();
+    expect(status).toBe('idle');
+    expect(error).toMatchObject({ code: 'EMPTY_REPLY', retryable: false });
+    expect(error?.message).toContain('hội thoại quá dài');
+    expect(messages.map((m) => m.kind)).toEqual(['user']);
+  });
+
+  it('asks to try again for any other empty reply', async () => {
+    const { controller } = setup([{ text: '', doneReason: 'stop' }]);
+    await controller.send('alo alo?');
+    expect(controller.getSnapshot().error).toMatchObject({ code: 'EMPTY_REPLY', retryable: true });
+  });
+
+  it('does not treat a turn that only calls a tool as empty', async () => {
+    const { controller } = setup([
+      { toolCalls: [{ name: 'get_repair_record', args: { repair_id: 9001 } }] },
+      { text: 'Phiếu 9001 đang Đang chẩn đoán.' },
+    ]);
+    await controller.send('Phiếu 9001 sao rồi?');
+    expect(controller.getSnapshot().error).toBeNull();
+  });
+});
+
 describe('read tools', () => {
   it('run without confirmation and feed the result back to the model', async () => {
     const { controller, model, calls } = setup([

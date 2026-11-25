@@ -38,11 +38,13 @@ Số token model được sinh ra đúng bằng phần còn trống của `numCt
 
 ### Việc cần làm
 
-- [ ] **Bỏ hẳn chế độ suy nghĩ.** Quyết định: ADR-013 (tradeoff ghi ở đó). Xoá khóa `think` khỏi `config.json`; Gateway hỏi `/api/show` một lần cho mỗi model (khởi động, khi `llm-api/config.json` đổi model, cả `fallbackLlm`) và gửi `think: false` khi model có `thinking`, không gửi gì với model không có; eval bỏ `--think`. Xong khi: test với model giả có và không có `thinking`; với `qwen3.5:9b` trên Colab, "Chào bạn" trả lời trong vài giây, không có phần suy nghĩ.
-- [ ] **Gateway cắt lịch sử cũ.** Quyết định: ADR-014. Ước lượng token của system prompt + hội thoại; vượt `numCtx − numPredict` thì bỏ các lượt cũ nhất theo cặp hỏi–đáp (không tách lời gọi tool khỏi kết quả tool), luôn giữ tin mới nhất của người dùng, ghi số lượt bị bỏ vào `ops`. Xong khi: test hội thoại dài vẫn có trả lời; tin mới nhất không bao giờ bị bỏ.
-- [ ] **Tăng `numCtx` lên 16384.** Quyết định: ADR-015. Đo lại thời gian trả lời; chỉnh `rag.promptBudgetTokens` nếu cần.
-- [ ] **Ghi `done_reason` vào `ops`** để biết lượt nào bị cắt vì `length` (dùng cho ADR-035 và monitoring ADR-025).
+- [x] **Bỏ hẳn chế độ suy nghĩ.** (xong 2026-11-25; chưa kiểm với model thật vì API Colab đã tắt) Quyết định: ADR-013 (tradeoff ghi ở đó). Xoá khóa `think` khỏi `config.json`; Gateway hỏi `/api/show` một lần cho mỗi model (khởi động, khi `llm-api/config.json` đổi model, cả `fallbackLlm`) và gửi `think: false` khi model có `thinking`, không gửi gì với model không có; eval bỏ `--think`. Xong khi: test với model giả có và không có `thinking`; với `qwen3.5:9b` trên Colab, "Chào bạn" trả lời trong vài giây, không có phần suy nghĩ.
+- [x] **Gateway cắt lịch sử cũ.** (xong 2026-11-25; khóa mới `contextMarginTokens`) Quyết định: ADR-014. Ước lượng token của system prompt + hội thoại; vượt `numCtx − numPredict` thì bỏ các lượt cũ nhất theo cặp hỏi–đáp (không tách lời gọi tool khỏi kết quả tool), luôn giữ tin mới nhất của người dùng, ghi số lượt bị bỏ vào `ops`. Xong khi: test hội thoại dài vẫn có trả lời; tin mới nhất không bao giờ bị bỏ.
+- [x] **Tăng `numCtx` lên 16384.** (xong 2026-11-25; chưa đo thời gian trả lời với model thật) Quyết định: ADR-015. Đo lại thời gian trả lời; chỉnh `rag.promptBudgetTokens` nếu cần.
+- [x] **Ghi `done_reason` vào `ops`** (xong 2026-11-25, kèm `load_ms`, `prompt_eval_ms`, `eval_ms`, `thinking_chars`, `dropped_messages`) để biết lượt nào bị cắt vì `length` (dùng cho ADR-035 và monitoring ADR-025).
 - [ ] Chạy eval với model đang dùng sau khi bỏ suy nghĩ; nếu `tools`/`authz` giảm rõ thì mở lại ADR-013.
+- [x] **Quá `maxMessages` thì cắt, không từ chối** (tìm thấy khi làm, xong 2026-11-25). Trước đây hội thoại vượt 60 tin (kể cả tin của tool) làm mọi lượt sau trả 422 "too many messages". Giờ Gateway giữ tối đa `maxMessages` tin mới nhất, cắt ở đầu một lượt (ADR-014).
+- [ ] **Đo lại ước lượng token với model thật.** Ước lượng ~3 ký tự/token (`EstimateTokens`, cũng dùng để chia đoạn RAG) chưa được so với tokenizer thật; vì vậy `contextMarginTokens` đặt rộng (2048 trên 16384). Khi có API model chạy: gửi system prompt + tool + một câu hỏi với `num_predict` = 1, so `prompt_eval_count` với ước lượng, rồi chỉnh `contextMarginTokens` (hoặc đưa tỉ lệ ký tự/token vào `config.json`).
 
 ## 2. Câu hỏi đầu tiên trả lời rất lâu (ghi 2026-11-25)
 

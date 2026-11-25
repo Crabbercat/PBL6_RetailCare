@@ -50,8 +50,9 @@ type Deps struct {
 
 type app struct {
 	Deps
-	limiter *RateLimiter
-	guard   LeakGuard
+	limiter  *RateLimiter
+	guard    LeakGuard
+	thinking *Thinking
 }
 
 // clientMessage is a message the client sent, with unknown fields and `system` messages dropped.
@@ -136,10 +137,8 @@ func sanitizeMessages(raw json.RawMessage, config *Config) ([]clientMessage, str
 	if len(messages) == 0 {
 		return nil, "messages must contain a user message"
 	}
-	if len(messages) > config.MaxMessages {
-		return nil, "too many messages"
-	}
-	return messages, ""
+	// The page sends the whole conversation: keep the newest maxMessages (whole turns) instead of refusing (ADR-014).
+	return lastTurns(messages, config.MaxMessages), ""
 }
 
 // jsString prints a value like String(value) in JavaScript, for error messages.
@@ -154,7 +153,7 @@ func jsString(value any) string {
 func NewHandler(deps Deps) http.Handler {
 	config := deps.Config
 	a := &app{Deps: deps, limiter: NewRateLimiter(config.RateLimit.Requests, config.RateLimit.WindowMs, deps.Now),
-		guard: NewLeakGuard(config, deps.Prompts.Texts)}
+		guard: NewLeakGuard(config, deps.Prompts.Texts), thinking: NewThinking(deps.Client, time.Duration(config.Health.TimeoutMs)*time.Millisecond)}
 	base := config.API.BasePath
 	api := http.NewServeMux()
 	api.HandleFunc("GET "+base+"/config", a.config)
@@ -227,7 +226,10 @@ func (a *app) config(w http.ResponseWriter, r *http.Request) {
 	if configured != LevelOff {
 		a.Health.Touch()
 		if !a.Health.SkipPrimary() {
-			WarmUp(a.Client, a.LLM.Current(), a.Config.KeepAlive, a.Config.NumCtx, time.Duration(a.Config.WarmUpTimeoutMs)*time.Millisecond)
+			target := a.LLM.Current()
+			WarmUp(a.Client, target, a.Config.KeepAlive, a.Config.NumCtx, time.Duration(a.Config.WarmUpTimeoutMs)*time.Millisecond)
+			// Learn whether the model can think before the first turn needs it.
+			go a.thinking.Flag(context.WithoutCancel(r.Context()), target)
 		}
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -363,28 +365,32 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	buildRequest := func(effective FeatureLevel, model string) (chatRequest, error) {
+	// Returns the request and the client messages it carries, after dropping old turns to fit numCtx (ADR-014).
+	buildRequest := func(effective FeatureLevel, target LlmTarget) (chatRequest, []clientMessage, error) {
 		system, err := a.Prompts.Build(who.Role, effective, retrieved)
 		if err != nil {
-			return chatRequest{}, err
+			return chatRequest{}, nil, err
 		}
+		var tools []OllamaTool
+		if !toolsOff {
+			for _, tool := range ToolsFor(a.Tools, who.Role, effective) {
+				tools = append(tools, ToOllamaTool(tool))
+			}
+		}
+		kept, _ := fitContext(system, tools, messages, config.NumCtx-config.NumPredict-config.ContextMarginTokens)
 		request := chatRequest{
 			Messages:  []any{clientMessage{Role: "system", Content: system}},
 			Stream:    true,
 			KeepAlive: config.KeepAlive,
 			Options:   chatOptions{NumCtx: config.NumCtx, NumPredict: config.NumPredict},
-			Think:     config.Think,
-			Model:     model,
+			Think:     a.thinking.Flag(r.Context(), target),
+			Model:     target.Model,
 		}
-		for _, message := range messages {
+		for _, message := range kept {
 			request.Messages = append(request.Messages, message)
 		}
-		if !toolsOff {
-			for _, tool := range ToolsFor(a.Tools, who.Role, effective) {
-				request.Tools = append(request.Tools, ToOllamaTool(tool))
-			}
-		}
-		return request, nil
+		request.Tools = tools
+		return request, kept, nil
 	}
 
 	a.Health.Touch()
@@ -399,7 +405,7 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 
 	started := a.Now()
 	for _, try := range attempts {
-		request, err := buildRequest(try.level, try.target.Model)
+		request, sentMessages, err := buildRequest(try.level, try.target)
 		if err != nil {
 			log.Printf("[chat] %s prompt: %v", correlationID, err)
 			writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL", "prompt files unreadable"))
@@ -436,7 +442,9 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		if streamErr != nil {
 			log.Printf("[chat] %s stream ended early: %v", correlationID, streamErr)
 		}
-		a.logTurn(who, correlationID, conversationID, try, request, messages, retrieved, SummarizeStream(sent.String()), a.Now()-started)
+		// The logged conversation is what the model saw (old turns dropped), so a training sample matches it.
+		a.logTurn(who, correlationID, conversationID, try, request, sentMessages, len(messages)-len(sentMessages), retrieved,
+			SummarizeStream(sent.String()), a.Now()-started)
 		return
 	}
 	a.Store.LogOps(map[string]any{"kind": "llm_call", "correlation_id": correlationID, "role": who.Role, "error": "unavailable",
@@ -446,7 +454,7 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) logTurn(who caller, correlationID, conversationID string, try attempt, request chatRequest,
-	messages []clientMessage, retrieved []ScoredChunk, summary ChatSummary, latencyMs int64) {
+	messages []clientMessage, dropped int, retrieved []ScoredChunk, summary ChatSummary, latencyMs int64) {
 	// Rough GPU time for budget tracking (detailed-spec 9.4.2): the main model works for the whole stream.
 	var gpuMs int64
 	if try.primary {
@@ -464,6 +472,20 @@ func (a *app) logTurn(who caller, correlationID, conversationID string, try atte
 	}
 	if summary.Error != "" {
 		ops["error"] = summary.Error
+	}
+	if summary.DoneReason != "" {
+		ops["done_reason"] = summary.DoneReason
+	}
+	for key, value := range map[string]*int64{"load_ms": summary.LoadMs, "prompt_eval_ms": summary.PromptEvalMs, "eval_ms": summary.EvalMs} {
+		if value != nil {
+			ops[key] = *value
+		}
+	}
+	if summary.ThinkingChars > 0 {
+		ops["thinking_chars"] = summary.ThinkingChars
+	}
+	if dropped > 0 {
+		ops["dropped_messages"] = dropped
 	}
 	a.Store.LogOps(ops)
 	if who.Consent == nil || !*who.Consent {

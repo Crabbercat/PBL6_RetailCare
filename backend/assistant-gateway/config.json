@@ -14,10 +14,10 @@
     "activeWindowMs": 600000,
     "retryAfterMs": 60000
   },
-  "numCtx": 8192,
+  "numCtx": 16384,
   "numPredict": 1024,
+  "contextMarginTokens": 2048,
   "keepAlive": "30m",
-  "think": null,
   "llmApiFile": "llm-api/config.json",
   "promptVersion": "v1",
   "promptsDir": "prompts",

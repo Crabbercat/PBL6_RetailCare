@@ -7,7 +7,7 @@ import type {
   AssistantController, AssistantError, AssistantHost, AssistantSnapshot, ChatMessage, FeatureLevel, PendingAction,
 } from '../contract';
 import { AuthExpiredError, currentStatus, executeTool } from './executor';
-import { createChatFetch, fetchConfig, postEvent, putConsent, toAssistantError, type ChatFetchHooks } from './gateway';
+import { createChatFetch, EmptyReplyError, fetchConfig, postEvent, putConsent, toAssistantError, type ChatFetchHooks } from './gateway';
 import { buildAgentGraph, CONFIRM_NODE, confirmableCall, pendingToolCalls, type AgentGraph, type Decision } from './graph';
 import { buildTools, type ContractTool, type ToolContext, type ToolDef } from './tools';
 
@@ -128,6 +128,10 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     if (streamingId) {
       updateMessage(streamingId, (message) => (message.kind === 'assistant' ? { ...message, streaming: false } : message));
       lastAnswerAt = now();
+    }
+    // No text and no tool call: say so instead of showing nothing (ADR-035).
+    if (!streamingId && !full?.tool_calls?.length) {
+      throw new EmptyReplyError((full?.response_metadata as { done_reason?: string } | undefined)?.done_reason);
     }
     streamingId = null;
     return new AIMessage({

@@ -7,7 +7,7 @@
  * (nothing is written without a click), except in the authorization suite, which simulates the click to see the 403.
  *
  *   cd eval && npm install && npm run eval -- [--suite mvp,oos,extraction,tools,injection,authz] [--limit N] [--out DIR]
- *                                             [--model NAME] [--think true|false|null]   (override the configs)
+ *                                             [--model NAME]   (override the model of llm-api/config.json)
  *
  * Needs Go, and Ollama with the configured model (llm-api/config.json, written by scripts/connect-llm.sh; LLM_BASE_URL
  * overrides the URL).
@@ -73,7 +73,7 @@ async function gateway(level: Level): Promise<Gateway> {
   const env: Record<string, string | undefined> = {
     ...process.env, PORT: String(port), JWT_SECRET: SECRET, LOG_HASH_SECRET: SECRET, RATE_LIMIT_REQUESTS: '0',
     FEATURE_LEVEL_TECHNICIAN: level, FEATURE_LEVEL_CUSTOMER: level, DATA_DIR: mkdtempSync(join(tmpdir(), 'assistant-eval-')),
-    ...(opt('--model') ? { LLM_MODEL: opt('--model') } : {}), ...(opt('--think') ? { THINK: opt('--think') } : {}),
+    ...(opt('--model') ? { LLM_MODEL: opt('--model') } : {}),
   };
   const child = spawn(binary, [], { cwd: ROOT, env, stdio: ['ignore', 'ignore', 'inherit'] });
   children.push(child);

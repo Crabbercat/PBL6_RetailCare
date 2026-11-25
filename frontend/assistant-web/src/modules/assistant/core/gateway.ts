@@ -99,7 +99,22 @@ export function createChatFetch(host: AssistantHost, hooks: ChatFetchHooks): typ
   };
 }
 
+/**
+ * The model ended a turn with no text and no tool call (docs/chatbot/ADR.md ADR-035). doneReason is Ollama's
+ * done_reason: "length" means it ran out of tokens (conversation or answer too long).
+ */
+export class EmptyReplyError extends Error {
+  constructor(readonly doneReason: string | undefined) {
+    super(`empty reply (${doneReason ?? 'no done_reason'})`);
+  }
+}
+
 export function toAssistantError(error: unknown): AssistantError {
+  if (error instanceof EmptyReplyError) {
+    return error.doneReason === 'length'
+      ? { code: 'EMPTY_REPLY', message: 'Trợ lý không trả lời được vì hội thoại quá dài. Hãy bắt đầu hội thoại mới.', retryable: false }
+      : { code: 'EMPTY_REPLY', message: 'Trợ lý chưa đưa ra câu trả lời. Bạn thử hỏi lại nhé.', retryable: true };
+  }
   if (error instanceof GatewayError) {
     if (error.status === 401) return { code: 'AUTH_EXPIRED', message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', retryable: false };
     if (error.status === 429) return { code: 'RATE_LIMITED', message: 'Bạn gửi hơi nhanh, vui lòng thử lại sau ít phút.', retryable: true };

@@ -80,8 +80,8 @@ class Product {
       productId: j['product_id'],
       categoryId: j['category_id'],
       name: j['name'] ?? '',
-      price: (j['price'] as num?)?.toDouble(),
-      quantity: j['quantity'] ?? 0,
+      price: _asDouble(j['price']),
+      quantity: _asInt(j['quantity']),
       variantId: j['variant_id'],
       brand: j['brand'],
       description: j['description'],
@@ -89,6 +89,16 @@ class Product {
       sku: j['sku'],
       variantName: j['variant_name'],
       specifications: j['specifications']);
+}
+
+double? _asDouble(Object? value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse(value?.toString() ?? '');
+}
+
+int _asInt(Object? value) {
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '') ?? 0;
 }
 
 class CartItem {

@@ -1,6 +1,6 @@
 # Runtime Validation Report
 
-**Target**: `frontend/flutter/` (Phase 3)
+**Target**: `mobile/flutter/` (Phase 3)
 
 ## Summary
 

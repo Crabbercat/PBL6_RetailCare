@@ -1,0 +1,10 @@
+{
+  "name": "RetailCare",
+  "short_name": "RetailCare",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "description": "RetailCare mobile application",
+  "orientation": "portrait-primary"
+}

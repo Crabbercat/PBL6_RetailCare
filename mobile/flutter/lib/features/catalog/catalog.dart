@@ -34,6 +34,21 @@ class CatalogRepository {
     final stock = (responses[3].data as List)
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
+    final now = DateTime.now().toUtc();
+    final activePrices = prices.where((x) {
+      final start = DateTime.tryParse(x['start_at']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+      final end = DateTime.tryParse(x['end_at']?.toString() ?? '') ??
+          DateTime.utc(9999, 12, 31);
+      return !now.isBefore(start) && now.isBefore(end);
+    }).toList()
+      ..sort((a, b) {
+        final left = DateTime.tryParse(a['start_at']?.toString() ?? '') ??
+            DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+        final right = DateTime.tryParse(b['start_at']?.toString() ?? '') ??
+            DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+        return right.compareTo(left);
+      });
     final result = <Product>[];
     for (final raw in (responses[0].data as List)) {
       final p = Map<String, dynamic>.from(raw);
@@ -43,18 +58,32 @@ class CatalogRepository {
         continue;
       }
       for (final v in pv) {
-        final price = prices
-            .where((x) => x['variant_id'] == v['variant_id'])
+        final price = activePrices
+            .where(
+                (x) => x['variant_id'].toString() == v['variant_id'].toString())
             .cast<Map<String, dynamic>>()
             .firstOrNull;
         final q = stock
-            .where((x) => x['variant_id'] == v['variant_id'])
-            .fold<int>(0, (sum, x) => sum + (x['quantity'] as int? ?? 0));
+            .where(
+                (x) => x['variant_id'].toString() == v['variant_id'].toString())
+            .fold<int>(
+                0,
+                (sum, x) =>
+                    sum +
+                    (x['quantity'] is num
+                        ? (x['quantity'] as num).toInt()
+                        : int.tryParse(x['quantity']?.toString() ?? '') ?? 0));
+        final rawImage = v['image_url']?.toString();
         result.add(Product.fromJson({
           ...p,
           ...v,
           'price': price?['price'],
           'quantity': q,
+          'image': rawImage == null || rawImage.isEmpty
+              ? null
+              : rawImage.startsWith('/products/')
+                  ? 'assets$rawImage'
+                  : rawImage,
           'id': v['variant_id']
         }));
       }

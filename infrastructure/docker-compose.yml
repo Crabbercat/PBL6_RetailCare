@@ -83,6 +83,31 @@ services:
     networks:
       - retailcare
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-retailcare}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-retailcare}
+    ports:
+      - '${RABBITMQ_PORT:-5672}:5672'
+      - '${RABBITMQ_MANAGEMENT_PORT:-15672}:15672'
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    networks:
+      - retailcare
+
+  zipkin:
+    image: openzipkin/zipkin:3.5
+    ports:
+      - '${ZIPKIN_PORT:-9411}:9411'
+    restart: unless-stopped
+    networks:
+      - retailcare
+
   identity-service:
     build:
       context: ../backend/identity-service
@@ -96,6 +121,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-retailcare-local-secret-change-me}
       AUTH_EXPOSE_DEV_TOKENS: ${AUTH_EXPOSE_DEV_TOKENS:-true}
       NOTIFICATION_INTERNAL_TOKEN: ${NOTIFICATION_INTERNAL_TOKEN:-}
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: '1.0'
     depends_on:
       identity-db:
         condition: service_healthy
@@ -115,8 +143,16 @@ services:
       DB_URL: ${INVENTORY_DB_URL:?Set INVENTORY_DB_URL in .env}
       DB_USERNAME: ${INVENTORY_DB_USERNAME:?Set INVENTORY_DB_USERNAME in .env}
       DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-retailcare}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-retailcare}
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: '1.0'
     depends_on:
       inventory-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     ports:
       - '${INVENTORY_SERVICE_PORT:-8102}:8082'
@@ -136,8 +172,16 @@ services:
       DB_PASSWORD: ${SALES_DB_PASSWORD:?Set SALES_DB_PASSWORD in .env}
       INVENTORY_SERVICE_URL: http://inventory-service:8082
       SQL_INIT_MODE: always
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-retailcare}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-retailcare}
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: '1.0'
     depends_on:
       sales-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     ports:
       - '${SALES_SERVICE_PORT:-8103}:8084'
@@ -158,6 +202,9 @@ services:
       IDENTITY_SERVICE_URL: http://identity-service:8081
       REPAIR_NOTIFICATIONS_ENABLED: 'true'
       NOTIFICATION_INTERNAL_TOKEN: ${NOTIFICATION_INTERNAL_TOKEN:-}
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: '1.0'
     depends_on:
       postgres:
         condition: service_healthy
@@ -179,10 +226,16 @@ services:
       CATALOG_SERVICE_URL: http://inventory-service:8082
       PROCUREMENT_SERVICE_URL: http://inventory-service:8082
       SALES_SERVICE_URL: http://sales-service:8084
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-retailcare}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-retailcare}
       REPAIR_SERVICE_URL: http://service-repair:20052
       JWT_SECRET: ${JWT_SECRET:-retailcare-local-secret-change-me}
       GATEWAY_AUTH_REQUIRED: ${GATEWAY_AUTH_REQUIRED:-true}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:*,http://127.0.0.1:*}
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: '1.0'
     depends_on:
       identity-service:
         condition: service_healthy
@@ -195,6 +248,57 @@ services:
     ports:
       - '${API_GATEWAY_PORT:-8100}:8083'
     restart: unless-stopped
+    networks:
+      - retailcare
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+    ports:
+      - '${PROMETHEUS_PORT:-9090}:9090'
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - retailcare
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    ports:
+      - '${GRAFANA_PORT:-3001}:3000'
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+      - loki
+    networks:
+      - retailcare
+
+  loki:
+    image: grafana/loki:3.5.5
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - '${LOKI_PORT:-3100}:3100'
+    volumes:
+      - loki_data:/loki
+      - ./monitoring/loki/local-config.yaml:/etc/loki/local-config.yaml:ro
+    networks:
+      - retailcare
+
+  promtail:
+    image: grafana/promtail:3.5.5
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./monitoring/promtail/config.yml:/etc/promtail/config.yml:ro
+    depends_on:
+      - loki
     networks:
       - retailcare
 
@@ -225,6 +329,9 @@ volumes:
     name: retailcare_inventory_postgres_data
   sales_postgres_data:
     name: retailcare_sales_postgres_data
+  prometheus_data:
+  grafana_data:
+  loki_data:
 
 networks:
   retailcare:

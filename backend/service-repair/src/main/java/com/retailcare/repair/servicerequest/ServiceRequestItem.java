@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Column;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -30,6 +31,15 @@ public class ServiceRequestItem {
     private ServiceRequest request;
 
     private Long variantId;
+    private Long unitId;
+
+    @Column(length = 100)
+    private String serialNumber;
+
+    @Column(length = 20)
+    private String warrantyStatus;
+
+    private Boolean warrantyCovered;
 
     private String condition;
 
@@ -38,8 +48,21 @@ public class ServiceRequestItem {
     private RepairRecord repairRecord;
 
     ServiceRequestItem(ServiceRequest request, Long variantId, String condition, Long receivedBy) {
+        this(request, variantId, null, null, null, null, condition, receivedBy);
+    }
+
+    ServiceRequestItem(ServiceRequest request, Long variantId, Long unitId, String condition, Long receivedBy) {
+        this(request, variantId, unitId, null, null, null, condition, receivedBy);
+    }
+
+    ServiceRequestItem(ServiceRequest request, Long variantId, Long unitId, String serialNumber,
+            String warrantyStatus, Boolean warrantyCovered, String condition, Long receivedBy) {
         this.request = request;
+        this.unitId = unitId;
         this.variantId = variantId;
+        this.serialNumber = serialNumber;
+        this.warrantyStatus = warrantyStatus;
+        this.warrantyCovered = warrantyCovered;
         this.condition = condition;
         this.repairRecord = new RepairRecord(this, receivedBy);
     }

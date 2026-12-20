@@ -59,6 +59,8 @@ logging:
     org.zalando.logbook.Logbook: TRACE
 
 repair:
+  sales:
+    url: ${REPAIR_SALES_URL:http://localhost:8084}
   notifications:
     url: ${IDENTITY_SERVICE_URL:}
     enabled: ${REPAIR_NOTIFICATIONS_ENABLED:false}

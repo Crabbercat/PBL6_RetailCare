@@ -3,6 +3,7 @@ package com.retailcare.repair.payment;
 import com.retailcare.repair.common.ApiException;
 import com.retailcare.repair.repairrecord.RepairRecord;
 import com.retailcare.repair.repairrecord.RepairRecordRepository;
+import com.retailcare.repair.servicerequest.SalesDeviceClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +18,7 @@ import java.util.UUID;
 public class RepairPaymentService {
     private final RepairPaymentRepository payments;
     private final RepairRecordRepository records;
+    private final SalesDeviceClient salesDevices;
 
     @Transactional
     public RepairPaymentResponse pay(Long repairId, RepairPaymentRequest request, String idempotencyKey) {
@@ -25,6 +27,7 @@ public class RepairPaymentService {
         }
         RepairRecord record = records.findById(repairId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy phiếu sửa chữa"));
+        salesDevices.requireCustomerOwnership(record.getCustomerId());
         if (!request.customerId().equals(record.getCustomerId())) {
             throw ApiException.forbidden("Khách hàng không sở hữu phiếu sửa chữa này");
         }
@@ -47,6 +50,7 @@ public class RepairPaymentService {
     public List<RepairPaymentResponse> list(Long repairId, Long customerId) {
         RepairRecord record = records.findById(repairId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy phiếu sửa chữa"));
+        salesDevices.requireCustomerOwnership(record.getCustomerId());
         if (customerId != null && !customerId.equals(record.getCustomerId())) {
             throw ApiException.forbidden("Khách hàng không sở hữu phiếu sửa chữa này");
         }

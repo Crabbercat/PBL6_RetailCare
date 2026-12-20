@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Repair Service API v1",
-    "description": "Kiểm thử API Repair Service theo docs/services/repair-service/DetailedSpecification.docx và openapi/v1/openapi-v1.yaml.\n\nChạy tuần tự toàn bộ collection (Collection Runner hoặc newman) trên CSDL bất kỳ: mỗi lần chạy tạo yêu cầu mới và sinh Idempotency-Key mới, các request sau dùng lại request_id / repair_id lưu ở collection variables.\n\nbaseUrl mặc định http://localhost:20052/api/repair-service/v1 (port của service-repair trong infrastructure/docker-compose.yml).\n\nMọi response được kiểm tra contract ở cấp collection (schema payload/result trong openapi-v1.yaml).",
+    "description": "Kiểm thử API Repair Service theo docs/services/repair-service/DetailedSpecification.docx và openapi/v1/openapi-v1.yaml.\n\nChạy tuần tự toàn bộ collection (Collection Runner hoặc newman) trên CSDL bất kỳ: mỗi lần chạy tạo yêu cầu mới và sinh Idempotency-Key mới, các request sau dùng lại request_id / repair_id lưu ở collection variables.\n\nbaseUrl mặc định http://localhost:20052/api/repair-service/v1 (port của service-repair trong infrastructure/docker-compose.yml).\n\nCần cấu hình unit_id/unit_id_2 và serial_number/serial_number_2 trỏ tới thiết bị Sales đã đăng ký thuộc customer_id tương ứng; thiết bị không có bảo hành ACTIVE vẫn được tiếp nhận và được đánh dấu ngoài bảo hành.\n\nMọi response được kiểm tra contract ở cấp collection (schema payload/result trong openapi-v1.yaml).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -17,7 +17,7 @@
           "const status = { type: 'string', enum: STATUS };",
           "const obj = (properties, required) => ({ type: 'object', required: required || Object.keys(properties), properties });",
           "",
-          "const ServiceRequestItemResult = obj({ item_id: int, variant_id: int, condition: { type: 'string' }, repair_id: int, status });",
+          "const ServiceRequestItemResult = obj({ item_id: int, unit_id: { type: ['integer', 'null'] }, serial_number: nStr, warranty_status: nStr, warranty_covered: { type: ['boolean', 'null'] }, variant_id: int, condition: { type: 'string' }, repair_id: int, status });",
           "const ServiceRequestResult = obj({ request_id: int, customer_id: int, created_by: int, description: { type: 'string' }, created_at: { type: 'string' }, items: { type: 'array', items: ServiceRequestItemResult } });",
           "const recordProps = { repair_id: int, item_id: int, technician_id: nInt, status, diagnosis: nStr, type: { type: ['string', 'null'], enum: ['WARRANTY', 'REPAIR', null] }, cost: { type: ['number', 'null'], minimum: 0 }, repair_result: nStr, completed_at: nStr };",
           "const RepairRecordDetailResult = obj(recordProps);",
@@ -77,6 +77,22 @@
     {
       "key": "variant_id_2",
       "value": "1504"
+    },
+    {
+      "key": "unit_id",
+      "value": "9000"
+    },
+    {
+      "key": "unit_id_2",
+      "value": "9001"
+    },
+    {
+      "key": "serial_number",
+      "value": "SN-9000"
+    },
+    {
+      "key": "serial_number_2",
+      "value": "SN-9001"
     },
     {
       "key": "missing_id",
@@ -165,7 +181,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -222,7 +238,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -263,7 +279,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Mô tả khác lần đầu\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Mô tả khác lần đầu\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -2189,7 +2205,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy sạc không vào pin\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Cổng sạc lỏng\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy sạc không vào pin\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id_2}},\n      \"serial_number\": \"{{serial_number_2}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Cổng sạc lỏng\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -2542,7 +2558,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Hai máy hỏng sau khi rơi nước\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Không lên nguồn\"\n    },\n    {\n      \"variant_id\": {{variant_id_2}},\n      \"condition\": \"Màn hình sọc\"\n    }\n  ]\n}"
+              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Hai máy hỏng sau khi rơi nước\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Không lên nguồn\"\n    },\n    {\n      \"unit_id\": {{unit_id_2}},\n      \"serial_number\": \"{{serial_number_2}}\",\n      \"variant_id\": {{variant_id_2}},\n      \"condition\": \"Màn hình sọc\"\n    }\n  ]\n}"
             }
           },
           "event": [

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'dart:math';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth.dart';
 import '../account/account.dart';
@@ -35,7 +37,8 @@ class _RepairState extends ConsumerState<RepairScreen> {
         throw Exception('No customer profile is linked to this account.');
       }
       units = await repo.units(customer!.id);
-      final response = await api.get('/api/repair-service/v1/service-requests',
+      final response = await api.get(
+          '/api/repair/api/repair-service/v1/service-requests',
           query: {'customer_id': customer!.id});
       requests = response.data as List;
       if (mounted) setState(() => loading = false);
@@ -56,19 +59,29 @@ class _RepairState extends ConsumerState<RepairScreen> {
     setState(() => saving = true);
     try {
       final u = ref.read(authProvider).session!.user;
-      await api.post('/api/repair-service/v1/service-requests', data: {
-        'createdBy': u.userId,
-        'customerId': customer!.id,
-        'description': description.text.trim(),
-        'items': [
-          {
-            'variantId': units.firstWhere((x) => x.id == unit).variantId,
-            'condition': 'Device is not working properly'
-          }
-        ],
-        'idempotencyKey':
-            'mobile-repair-${DateTime.now().millisecondsSinceEpoch}'
-      });
+      final random = Random.secure();
+      final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+      bytes[6] = (bytes[6] & 15) | 64;
+      bytes[8] = (bytes[8] & 63) | 128;
+      final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      final key =
+          '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+      final selectedUnit = units.firstWhere((x) => x.id == unit);
+      await api.dio.post('/api/repair/api/repair-service/v1/service-requests',
+          options: Options(headers: {'Idempotency-Key': key}),
+          data: {
+            'created_by': u.userId,
+            'customer_id': customer!.id,
+            'description': description.text.trim(),
+            'items': [
+              {
+                'unit_id': unit,
+                'serial_number': selectedUnit.serial,
+                'variant_id': selectedUnit.variantId,
+                'condition': 'Device is not working properly'
+              }
+            ]
+          });
       description.clear();
       unit = null;
       await _load();
@@ -85,10 +98,10 @@ class _RepairState extends ConsumerState<RepairScreen> {
     if (id == null || customer == null) return;
     try {
       final values = await Future.wait<dynamic>([
-        api.get('/api/repair-service/v1/repair-records/$id',
+        api.get('/api/repair/api/repair-service/v1/repair-records/$id',
             query: {'customer_id': customer!.id}),
-        api.get('/api/repair-service/v1/repair-records/$id/history'),
-        api.get('/api/repair-service/v1/repair-records/$id/payments',
+        api.get('/api/repair/api/repair-service/v1/repair-records/$id/history'),
+        api.get('/api/repair/api/repair-service/v1/repair-records/$id/payments',
             query: {'customerId': customer!.id})
       ]);
       if (mounted) {

@@ -19,7 +19,7 @@ server:
   port: ${SERVER_PORT:8081}
 
 security:
-  jwt-secret: ${JWT_SECRET:retailcare-local-secret-change-me}
+  jwt-secret: ${JWT_SECRET}
   access-token-minutes: ${ACCESS_TOKEN_MINUTES:15}
   refresh-token-days: ${REFRESH_TOKEN_DAYS:7}
   expose-dev-tokens: ${AUTH_EXPOSE_DEV_TOKENS:false}

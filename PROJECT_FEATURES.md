@@ -317,7 +317,7 @@ Các cổng local được tài liệu hóa: Nginx `8080`, Gateway `8081`, Ident
 
 **Mục đích dự kiến:** Cung cấp trải nghiệm RetailCare trên mobile.
 
-**Trạng thái:** `mobile/flutter/lib/main.dart` hiện mới render scaffold. Chưa có bằng chứng về login, catalog, cart, order, warranty hoặc repair flow trên mobile.
+**Trạng thái:** App mobile hiện đã có các module login, catalog, cart, checkout, account, admin và repair trong `mobile/flutter/lib/`.
 
 **Yêu cầu tương lai:**
 

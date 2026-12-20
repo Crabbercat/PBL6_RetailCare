@@ -81,6 +81,9 @@ It includes PostgreSQL, all four domain services, the API Gateway, and Nginx.
 Default host ports are Nginx `8080`, Gateway `8100`, Identity `8101`, Inventory
 `8102`, Sales `8103`, and Repair `8104`.
 
+Set `JWT_SECRET` for Compose and a separate `CHECKOUT_GATEWAY_TOKEN` to
+enable the customer Checkout API. See [deployment configuration](./docs/deployment/README.md).
+
 ```bash
 if [ ! -f .env ]; then cp .env.example .env; fi
 docker compose -f infrastructure/docker-compose.yml up -d --build
@@ -136,13 +139,102 @@ not send requests for those unsupported features. `npm run db:init` remains an
 optional local database initializer for the Sales schema; it is not an API
 server and is not required when the backend database has already been prepared.
 
-### Mobile app (scaffold)
+### Mobile app
 
 ```bash
 cd mobile/flutter
 flutter pub get
-flutter run
+flutter run -d edge --web-port 5353 --dart-define=API_GATEWAY_URL=http://localhost:8081
 ```
+
+## Mobile architecture
+
+The mobile application is located in [`mobile/flutter`](./mobile/flutter) and is
+the canonical Flutter client for Android, Windows, and Flutter Web. Its internal
+design follows a **feature-first architecture** with an incremental
+**MVVM + Repository** approach. The structure keeps each business capability
+isolated while avoiding unnecessary Clean Architecture boilerplate for the MVP.
+
+### Mobile source layout
+
+```text
+mobile/flutter/lib/
+├── app/
+│   ├── app.dart              # application shell, routes, shared page layout
+│   └── theme.dart            # Material 3 theme, typography, and colors
+├── core/
+│   ├── config/               # environment and application configuration
+│   ├── network/              # shared HTTP client and API configuration
+│   └── storage/              # session and local storage adapters
+├── features/
+│   ├── account/
+│   │   ├── data/             # AccountRepository and remote data access
+│   │   └── presentation/     # screens, state panels, and feature UI
+│   ├── admin/
+│   ├── auth/
+│   ├── cart/
+│   ├── catalog/
+│   ├── checkout/
+│   └── repair/
+└── shared/
+    ├── models/               # models shared by multiple features
+    └── widgets/              # reusable cross-feature widgets
+```
+
+### Responsibilities and data flow
+
+Each feature follows this dependency direction:
+
+```text
+Screen / Widget
+      │ reads state and sends user actions
+      ▼
+ViewModel / Riverpod provider
+      │ coordinates UI state and feature operations
+      ▼
+Repository
+      │ calls the shared API client
+      ▼
+Backend API Gateway and domain services
+```
+
+- **Screens** compose the page and render loading, data, empty, and error
+  states. They should not contain raw HTTP calls.
+- **Widgets** are presentational and reusable within a feature or across the
+  application.
+- **ViewModels** own presentation state, form validation, loading states, and
+  user actions. Riverpod providers are used for dependency injection and state
+  observation.
+- **Repositories** translate API responses into Dart models and hide endpoint
+  details from the UI. For example, the Account repository is implemented in
+  [`account_repository.dart`](./mobile/flutter/lib/features/account/data/account_repository.dart).
+- **Models** represent application data and are kept independent from widget
+  layout.
+- **Core** contains infrastructure that is not specific to one business
+  feature, such as the API client, configuration, and session storage.
+
+### Refactoring convention
+
+The current Account feature is the reference implementation. Its barrel file
+[`account.dart`](./mobile/flutter/lib/features/account/account.dart) exposes the
+feature public API, while the repository, screens, and shared state widget are
+kept in separate folders. As the feature grows, screen-local state is moved to
+`presentation/viewmodels/` and feature-specific models are moved to
+`data/models/` or `domain/` only when the business rules justify that extra
+layer.
+
+New mobile features should follow these rules:
+
+1. Keep API access in `data/` repositories, never directly in widgets.
+2. Keep screens focused on composition and rendering.
+3. Keep asynchronous state and user actions in a ViewModel/Riverpod notifier.
+4. Keep reusable UI in `presentation/widgets/`.
+5. Expose only stable public classes through the feature barrel file.
+6. Add focused tests for repositories, ViewModels, and critical screens.
+
+This is an incremental architecture: simple features may use a repository and
+provider directly, while complex features can add use cases and domain objects
+without forcing every MVP feature to adopt the same amount of ceremony.
 
 ## Git workflow
 

@@ -10,6 +10,7 @@ import com.retailcare.repair.api.model.UpdateRepairStatusCommand;
 import com.retailcare.repair.common.ApiException;
 import com.retailcare.repair.idempotency.IdempotencyService;
 import com.retailcare.repair.notification.RepairNotificationPublisher;
+import com.retailcare.repair.servicerequest.SalesDeviceClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,22 +40,24 @@ public class RepairRecordService {
     private final RepairRecordMapper mapper;
     private final IdempotencyService idempotency;
     private final RepairNotificationPublisher notifications;
+    private final SalesDeviceClient salesDevices;
 
     @Autowired
     public RepairRecordService(RepairRecordRepository records, RepairHistoryRepository histories,
                                RepairRecordMapper mapper, IdempotencyService idempotency,
-                               RepairNotificationPublisher notifications) {
+                               RepairNotificationPublisher notifications, SalesDeviceClient salesDevices) {
         this.records = records;
         this.histories = histories;
         this.mapper = mapper;
         this.idempotency = idempotency;
         this.notifications = notifications;
+        this.salesDevices = salesDevices;
     }
 
     /** Backwards-compatible constructor for isolated unit tests and internal callers. */
     public RepairRecordService(RepairRecordRepository records, RepairHistoryRepository histories,
                                RepairRecordMapper mapper, IdempotencyService idempotency) {
-        this(records, histories, mapper, idempotency, null);
+        this(records, histories, mapper, idempotency, null, null);
     }
 
     /** UC-04: RECEIVED -> DIAGNOSING (takes the job), DIAGNOSING / REPAIRING -> UNREPAIRABLE, ... -> RETURNED. */
@@ -108,6 +111,7 @@ public class RepairRecordService {
     /** UC-09: WAITING_FOR_CUSTOMER_APPROVAL -> REPAIRING (APPROVE) or CANCELLED (REJECT), by the owning customer. */
     @Transactional
     public RepairRecordResult submitDecision(Long repairId, UUID idempotencyKey, CustomerDecisionCommand command) {
+        if (salesDevices != null) salesDevices.requireCustomerOwnership(command.getCustomerId());
         return execute(repairId, command.getRepairId(), idempotencyKey, command.getCustomerId(), command, () -> {
             RepairStatus to = command.getDecision() == CustomerDecisionCommand.DecisionEnum.APPROVE
                     ? RepairStatus.REPAIRING : RepairStatus.CANCELLED;
@@ -120,15 +124,15 @@ public class RepairRecordService {
     /** UC-07, UC-08. When customerId is given (caller is a Customer), it must own the request. */
     public RepairRecordDetailResult get(Long repairId, Long customerId) {
         RepairRecord record = records.findById(repairId).orElseThrow(() -> ApiException.notFound(NOT_FOUND));
+        if (salesDevices != null) salesDevices.requireCustomerOwnership(record.getCustomerId());
         requireOwner(record, customerId);
         return mapper.toDetail(record);
     }
 
     /** UC-06: status changes in chronological order. */
     public List<RepairHistoryResult> history(Long repairId) {
-        if (!records.existsById(repairId)) {
-            throw ApiException.notFound(NOT_FOUND);
-        }
+        RepairRecord record = records.findById(repairId).orElseThrow(() -> ApiException.notFound(NOT_FOUND));
+        if (salesDevices != null) salesDevices.requireCustomerOwnership(record.getCustomerId());
         return mapper.toResults(histories.findByRepairRecordRepairIdOrderByCreatedAtAscHistoryIdAsc(repairId));
     }
 

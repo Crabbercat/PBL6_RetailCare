@@ -1,9 +1,22 @@
 title: CreateServiceRequestItemCommand
 type: object
+anyOf:
+  - required: [unit_id]
+  - required: [serial_number]
 required:
   - variant_id
   - condition
 properties:
+  unit_id:
+    type: integer
+    format: int64
+    minimum: 1
+    description: Sold device ID from Sales.
+  serial_number:
+    type: string
+    minLength: 1
+    maxLength: 100
+    description: Device serial number from Sales; may be supplied instead of or alongside unit_id.
   variant_id:
     type: integer
     format: int64

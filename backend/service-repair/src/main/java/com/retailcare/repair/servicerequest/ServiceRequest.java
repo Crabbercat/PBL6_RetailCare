@@ -50,4 +50,19 @@ public class ServiceRequest {
     public void addItem(Long variantId, String condition) {
         items.add(new ServiceRequestItem(this, variantId, condition, createdBy));
     }
+
+    public void addItem(Long variantId, Long unitId, String condition) {
+        addItem(variantId, unitId, null, null, null, condition);
+    }
+
+    public void addItem(
+            Long variantId,
+            Long unitId,
+            String serialNumber,
+            String warrantyStatus,
+            Boolean warrantyCovered,
+            String condition) {
+        items.add(new ServiceRequestItem(this, variantId, unitId, serialNumber,
+                warrantyStatus, warrantyCovered, condition, createdBy));
+    }
 }

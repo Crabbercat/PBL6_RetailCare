@@ -4,6 +4,17 @@ import { authFetch } from './authFetch';
 
 type ApiRecord = Record<string, unknown>;
 
+export type OutboxMonitoring = {
+	statuses: Array<{ status: string; count: number }>;
+	retryAttempts: number;
+	staleFailedSeconds: number;
+	staleFailed: Array<{ operationId: number; orderId: number; caseId: number | null; attempts: number; lastError: string | null; updatedAt: string }>;
+};
+
+export function getOutboxMonitoring() {
+	return request<OutboxMonitoring>('/outbox/monitoring');
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
 	const response = await authFetch(salesApiUrl(path), {
 		...init,

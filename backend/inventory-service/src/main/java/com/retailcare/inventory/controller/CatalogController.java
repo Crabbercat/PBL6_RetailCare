@@ -1,5 +1,8 @@
 package com.retailcare.inventory.controller;
 
+import com.retailcare.inventory.catalog.CatalogRepository;
+import java.math.BigDecimal;
+
 import com.retailcare.inventory.service.ResourceCrudService;
 import com.retailcare.inventory.service.ResourceCrudService.Resource;
 import org.springframework.http.HttpStatus;
@@ -15,8 +18,16 @@ public class CatalogController {
 
     private final ResourceCrudService crudService;
 
-    public CatalogController(ResourceCrudService crudService) {
+    private final CatalogRepository catalogRepository;
+
+    public CatalogController(ResourceCrudService crudService, CatalogRepository catalogRepository) {
         this.crudService = crudService;
+        this.catalogRepository = catalogRepository;
+    }
+
+    @GetMapping("/product_variants/{id}/current-price")
+    public ResponseEntity<BigDecimal> currentPrice(@PathVariable int id) {
+        return ResponseEntity.of(catalogRepository.currentPrice(id));
     }
 
     @GetMapping("/categories")

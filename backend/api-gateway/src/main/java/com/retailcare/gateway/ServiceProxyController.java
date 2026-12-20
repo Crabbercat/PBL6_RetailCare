@@ -30,7 +30,7 @@ public class ServiceProxyController {
     private static final Logger log = LoggerFactory.getLogger(ServiceProxyController.class);
     private static final Set<String> HOP_BY_HOP_HEADERS = Set.of(
             "connection", "host", "content-length", "transfer-encoding",
-            "x-retailcare-user-id", "x-retailcare-role-id"
+            "x-retailcare-user-id", "x-retailcare-role-id", "x-retailcare-checkout-token"
     );
 
     private final RestClient client;

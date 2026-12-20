@@ -1,10 +1,10 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listCustomers, listProductUnits, type ProductUnit } from '../../api/sales';
 import { createServiceRequest, getRepairHistory, getRepairRecord, listRepairPayments, listServiceRequests, payRepair, submitCustomerDecision, type RepairHistory, type RepairPayment, type RepairRecord, type ServiceRequest } from '../../api/repair';
 import { useAuth } from '../../auth/AuthContext';
 
-const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
+const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
 
 export default function Repair() {
   const { user } = useAuth();
@@ -22,6 +22,7 @@ export default function Repair() {
   const [error, setError] = useState('');
   const [detailError, setDetailError] = useState('');
   const [message, setMessage] = useState('');
+  const pendingRequest = useRef<{ payload: string; key: string } | null>(null);
 
   const loadRequests = (id: number) => listServiceRequests(id).then((next) => { setItems(next); if (!selectedRepairId) setSelectedRepairId(next[0]?.items[0]?.repairId ?? null); });
 
@@ -55,7 +56,24 @@ export default function Repair() {
     const selectedUnit = units.find((unit) => String(unit.unitId) === variantId);
     if (!user || !customerId || !selectedUnit?.variantId || !description.trim()) { setError('Select one of your registered devices and describe the issue.'); return; }
     setSaving(true); setError(''); setMessage('');
-    try { await createServiceRequest({ createdBy: user.userId, customerId, description: description.trim(), items: [{ variantId: selectedUnit.variantId, condition: condition.trim() }] }); setVariantId(''); setDescription(''); setMessage('Repair request submitted.'); await loadRequests(customerId); }
+    const command = {
+      createdBy: user.userId,
+      customerId,
+      description: description.trim(),
+      items: [{ unitId: selectedUnit.unitId, variantId: selectedUnit.variantId, condition: condition.trim() }],
+    };
+    const payload = JSON.stringify(command);
+    try {
+      if (pendingRequest.current?.payload !== payload) {
+        pendingRequest.current = { payload, key: crypto.randomUUID() };
+      }
+      await createServiceRequest(command, pendingRequest.current.key);
+      pendingRequest.current = null;
+      setVariantId('');
+      setDescription('');
+      setMessage('Repair request submitted.');
+      await loadRequests(customerId);
+    }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to submit repair request'); }
     finally { setSaving(false); }
   };

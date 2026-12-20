@@ -33,6 +33,12 @@ class CustomerControllerTests {
 	@MockBean
 	private RabbitTemplate rabbitTemplate;
 
+	@MockBean
+	private InventoryOutboxMonitoring inventoryOutboxMonitoring;
+
+	@MockBean
+	private OwnershipGuard ownershipGuard;
+
 	@Test
 	void getCustomersReturnsCustomerList() throws Exception {
 		when(salesService.getCustomers("Nguyen", 1, 20))

@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
@@ -40,6 +41,13 @@ public class GatewayExceptionHandler {
     public ResponseEntity<Map<String, Object>> upstreamFailure(RestClientException exception) {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
                 .body(error("UPSTREAM_FAILURE", "Upstream service is unavailable"));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> routeFailure(ResponseStatusException exception) {
+        String code = exception.getStatusCode().value() == 404 ? "NOT_FOUND" : "VALIDATION_ERROR";
+        String message = exception.getReason() == null ? "Invalid route" : exception.getReason();
+        return ResponseEntity.status(exception.getStatusCode()).body(error(code, message));
     }
 
     private Map<String, Object> error(String code, String message) {

@@ -43,6 +43,26 @@ public class InventoryService {
         Integer variantId = request.getVariantId();
         int quantity = request.getQuantity();
         String type = request.getType().getValue();
+        String idempotencyKey = request.getIdempotencyKey() == null
+                ? null
+                : request.getIdempotencyKey().trim();
+
+        if (idempotencyKey != null && !idempotencyKey.isEmpty()) {
+            var existing = transactionRepository.findByIdempotencyKey(idempotencyKey);
+            if (existing.isPresent()) {
+                var transaction = existing.get();
+                if (!warehouseId.equals(transaction.getWarehouseId())
+                        || !variantId.equals(transaction.getVariantId())
+                        || !Integer.valueOf(quantity).equals(transaction.getQuantity())
+                        || !type.equals(transaction.getType())) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT, "Idempotency key was already used for a different transaction.");
+                }
+                return;
+            }
+        } else {
+            idempotencyKey = null;
+        }
 
         InventoryEntity inventory = inventoryRepository
                 .findFirstByWarehouseIdAndVariantIdOrderByInventoryId(warehouseId, variantId)
@@ -65,7 +85,7 @@ public class InventoryService {
 
         inventoryRepository.save(inventory);
         transactionRepository.save(new InventoryTransactionEntity(
-                warehouseId, variantId, quantity, type));
+                warehouseId, variantId, quantity, type, idempotencyKey));
     }
 
     @Transactional(readOnly = true)

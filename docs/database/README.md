@@ -19,6 +19,13 @@ creates separate databases for Sales, Identity, and Inventory.
 
 ## Docker initialization
 
+Sales creates `sales_checkouts` at application startup through
+[SalesSchemaInitializer](../../backend/sales-service/src/main/java/com/example/test_db/SalesSchemaInitializer.java).
+The additive table stores a fingerprint and persistent Checkout UUID scoped to
+the customer, a unique order reference, the payment method, reservation expiry,
+and a reconciliation flag. It also applies to existing databases; no volume
+reset or reseed is required.
+
 The Compose PostgreSQL services mount their schema files into
 `/docker-entrypoint-initdb.d`. PostgreSQL executes those files only when the
 database data directory is initialized for the first time. Existing named

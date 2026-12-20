@@ -1,6 +1,23 @@
 title: ServiceRequestItemResult
 type: object
 properties:
+  unit_id:
+    type: integer
+    format: int64
+    nullable: true
+    description: Verified sold device ID.
+  serial_number:
+    type: string
+    nullable: true
+    description: Verified device serial number.
+  warranty_status:
+    type: string
+    nullable: true
+    description: Warranty state at intake, or NONE when no warranty is registered.
+  warranty_covered:
+    type: boolean
+    nullable: true
+    description: Whether the warranty was active and in date at intake.
   item_id:
     type: integer
     format: int64

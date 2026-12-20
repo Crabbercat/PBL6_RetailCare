@@ -74,11 +74,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static ErrorResult error(CodeEnum code) {
         String message = switch (code) {
+            case UNAUTHORIZED -> "Chưa xác thực";
             case FORBIDDEN -> "Không có quyền truy cập";
             case NOT_FOUND -> "Không tìm thấy tài nguyên";
             case INVALID_TRANSITION -> "Trạng thái hiện tại không cho phép thao tác này";
             case VALIDATION_ERROR, IDEMPOTENCY_KEY_MISMATCH -> "Dữ liệu không hợp lệ";
-            case INTERNAL_ERROR -> "Lỗi hệ thống";
+            case INTERNAL_ERROR, UPSTREAM_ERROR -> "Lỗi hệ thống";
         };
         return new ErrorResult(code, message).details(List.of());
     }

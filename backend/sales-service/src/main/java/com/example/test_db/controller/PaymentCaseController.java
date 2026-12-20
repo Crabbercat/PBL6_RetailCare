@@ -18,6 +18,7 @@ import java.util.List;
 import com.example.test_db.dto.PaymentCaseApprovalRequest;
 import com.example.test_db.dto.PaymentCaseRequest;
 import com.example.test_db.dto.PaymentCaseResponse;
+import com.example.test_db.dto.InventoryOperationResponse;
 import com.example.test_db.service.SalesManagementService;
 
 @Validated
@@ -54,5 +55,15 @@ public class PaymentCaseController {
     public PaymentCaseResponse approve(@PathVariable @Min(1) Integer caseId,
             @Valid @RequestBody PaymentCaseApprovalRequest request) {
         return salesService.approvePaymentCase(caseId, request.approved(), request.decisionReason());
+    }
+
+    @GetMapping("/{caseId}/inventory-operations")
+    public List<InventoryOperationResponse> getInventoryOperations(@PathVariable @Min(1) Integer caseId) {
+        return salesService.getPaymentCaseInventoryOperations(caseId);
+    }
+
+    @PostMapping("/{caseId}/inventory-operations/retry")
+    public List<InventoryOperationResponse> retryInventoryOperations(@PathVariable @Min(1) Integer caseId) {
+        return salesService.retryPaymentCaseInventoryOperations(caseId);
     }
 }

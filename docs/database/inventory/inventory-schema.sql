@@ -62,8 +62,11 @@ CREATE TABLE inventory_transactions (
   variant_id      INT,
   quantity        INT,
   type            VARCHAR(50),
-  created_by      INT
+  created_by      INT,
+  idempotency_key VARCHAR(150)
 );
+CREATE UNIQUE INDEX ux_inventory_transactions_idempotency
+  ON inventory_transactions (idempotency_key);
 
 CREATE TABLE inventory_reservations (
   reservation_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

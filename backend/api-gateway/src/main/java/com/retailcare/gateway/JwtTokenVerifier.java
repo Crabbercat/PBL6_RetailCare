@@ -17,7 +17,11 @@ import java.util.Map;
 public class JwtTokenVerifier {
     private final ObjectMapper mapper;
     private final byte[] secret;
-    public JwtTokenVerifier(ObjectMapper mapper, @Value("${security.jwt-secret:retailcare-local-secret-change-me}") String secret) {
+    public JwtTokenVerifier(ObjectMapper mapper, @Value("${security.jwt-secret}") String secret) {
+        if (secret == null || secret.isBlank() || secret.length() < 32
+                || secret.contains("retailcare-local-secret") || secret.contains("change-me")) {
+            throw new IllegalArgumentException("security.jwt-secret must be a strong non-local secret of at least 32 characters");
+        }
         this.mapper = mapper; this.secret = secret.getBytes(StandardCharsets.UTF_8);
     }
     public Map<String, Object> verifyAccess(String token) {

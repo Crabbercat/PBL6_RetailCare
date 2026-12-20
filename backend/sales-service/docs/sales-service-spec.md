@@ -20,9 +20,8 @@ Service chạy mặc định tại `http://localhost:8084`, với tiền tố AP
 
 ### Ngoài phạm vi hiện tại
 
-- Sales Service không cung cấp API danh mục, sản phẩm, biến thể hoặc giá. Các API đó thuộc Catalog Service tại `http://localhost:8082` theo snapshot được cung cấp.
-- Sales Service hiện không gọi Catalog Service để xác thực `variantId`, SKU hoặc giá. `variantId` và `unitPrice` trong yêu cầu tạo đơn được xem là dữ liệu do caller cung cấp; tổng đơn do backend tính lại.
-- Xác thực người dùng, phân quyền và audit actor chưa được thể hiện trong mã nguồn hiện tại.
+- Inventory sở hữu biến thể và giá. Sales gọi `GET /api/product_variants/{id}/current-price` để lấy giá hiệu lực của sản phẩm/biến thể đang hoạt động, rồi lưu snapshot theo dòng đơn.
+- Checkout yêu cầu access token qua Gateway, hồ sơ Sales liên kết với tài khoản khách hàng và xác thực Gateway bằng token nội bộ riêng. Các API quản trị và API cũ không dùng cùng chính sách xác thực nội bộ của Checkout.
 
 ## 2. Tác nhân và luồng chính
 
@@ -32,17 +31,17 @@ Service chạy mặc định tại `http://localhost:8084`, với tiền tố AP
 | Nhân viên bán hàng | Quản lý khách hàng, đơn hàng, serial và bảo hành |
 | Nhân viên xử lý thanh toán | Xác nhận trạng thái thanh toán, duyệt hoàn/đổi |
 | Inventory Service | Nhận yêu cầu giữ, giải phóng, commit và nhập lại hàng |
-| Catalog Service | Cung cấp thông tin biến thể/giá ở phía hệ thống; chưa có tích hợp runtime trong service hiện tại |
+| Inventory Catalog | Cung cấp thông tin biến thể và giá hiện hành cho Sales |
 
 Luồng bán hàng chuẩn:
 
-1. Tạo hoặc chọn khách hàng.
-2. Tạo đơn với ít nhất một mặt hàng; backend gộp các dòng trùng `variantId` và tính tổng.
-3. Chuyển đơn từ `PENDING` sang `CONFIRMED`; nếu Inventory Service được bật, service giữ tồn kho.
-4. Tạo payment ở trạng thái `PENDING`.
-5. Nhận webhook mock hợp lệ để chuyển payment sang `SUCCESS` hoặc cập nhật trạng thái thất bại/hủy.
-6. Chuyển đơn sang `PROCESSING`, sau đó `COMPLETED` khi có payment thành công hoặc đã hoàn tiền.
-7. Đăng ký serial sản phẩm, sau đó tạo và kích hoạt bảo hành.
+1. Web/Flutter gọi `POST /api/v1/sales/checkout` qua Gateway. Request chứa các dòng `variantId`/`quantity`, `paymentMethod` và UUID trong header `Idempotency-Key`; không gửi giá hay chọn khách hàng.
+2. Sales tra giá, lưu snapshot và ghi đơn cùng `ORDER_RESERVE` trong một transaction. Trả `202` khi đang giữ/chốt hàng; client theo dõi bằng `GET /api/v1/sales/checkout/{orderId}`.
+3. Online giữ hàng thành công mới tạo payment `PENDING`; webhook MOCK hợp lệ yêu cầu chốt tồn. COD chốt tồn trước khi tạo payment `PENDING`; nhân viên xác nhận thu tiền khi đơn đang xử lý.
+4. Chỉ cho xử lý giao hàng sau khi chốt tồn. Khách có thể hủy Checkout chưa thu tiền và còn đủ điều kiện; Outbox giải phóng hàng đang giữ hoặc nhập bù COD đã chốt.
+5. Checkout online chưa trả tiền hết hạn được hủy; callback thành công đến muộn được ghi nhận để đối soát, không mở lại đơn.
+
+Hợp đồng chi tiết: [OpenAPI Sales](../../../docs/api/openapi/sales-service.yaml). Các API tạo đơn, chuyển trạng thái và payment riêng bên dưới là hợp đồng cũ; client Checkout không dùng chúng để điều phối.
 
 ## 3. Quy ước chung
 
@@ -86,17 +85,22 @@ Mọi lỗi được chuẩn hóa thành object:
 | Warranty | `warrantyId`, product unit, `type`, `startDate`, `endDate`, `status` |
 | PaymentCase | case/order/payment, `type`, `status`, `amount`, lý do, quyết định, thời điểm restock |
 | OrderStatusHistory | order, trạng thái cũ/mới, lý do, thời điểm |
+| InventoryOperation | thao tác reserve/commit/release cho order và nhập bù theo payment case/variant, số lượng, idempotency key, trạng thái, số lần thử, thời điểm thử tiếp theo và lỗi gần nhất |
+| PaymentWebhookEvent | event ID, payment, trạng thái event; event ID được lưu duy nhất để chống phát lại |
 
 ### 4.2 Trạng thái đơn hàng
 
-`PENDING → CONFIRMED → PROCESSING → COMPLETED`
+`PENDING → RESERVING → CONFIRMED → PROCESSING → COMMITTING → COMPLETED`
 
-- `PENDING → CANCELLED`
-- `CONFIRMED → CANCELLED`
+- `PENDING|CONFIRMED → CANCELLING → CANCELLED`
 - Không cho phép bỏ qua trạng thái hoặc quay lui.
-- `CONFIRMED` kích hoạt reserve inventory.
-- `CANCELLED` yêu cầu không còn payment `PENDING`, `SUCCESS`/`PAID`; sau đó release inventory.
-- `COMPLETED` yêu cầu payment `SUCCESS`, `PAID` hoặc `REFUNDED`; sau đó commit inventory.
+- `RESERVING`, `COMMITTING` và `CANCELLING` biểu thị thao tác Inventory đang chạy hoặc được retry.
+- Trước khi gọi Inventory, Sales lưu thao tác vào outbox trong cùng giao dịch với thay đổi trạng thái. Timeout/lỗi để lại trạng thái `RETRY`; retry dùng backoff tăng dần, tối đa 5 phút giữa các lần thử.
+- Lỗi HTTP 4xx được ghi `FAILED`, không retry nền vô hạn; nếu reserve bị từ chối, đơn trở về `PENDING`. Gửi lại cùng yêu cầu sau khi xử lý nguyên nhân sẽ dùng lại operation đã lưu.
+- `CONFIRMED` chỉ được ghi sau khi reserve hoàn tất. `CANCELLED` chỉ được ghi sau khi release hoàn tất.
+- `CANCELLED` yêu cầu không còn payment `PENDING`, `SUCCESS`/`PAID`.
+- `COMPLETED` yêu cầu payment `SUCCESS`, `PAID` hoặc `REFUNDED`; trạng thái chỉ hoàn tất sau khi commit được Inventory xác nhận.
+- Các thao tác reserve/commit/release của Inventory được gửi lại an toàn: reserve cùng nội dung, commit và release được xử lý lặp không làm trừ tồn hai lần.
 
 ### 4.3 Trạng thái thanh toán
 
@@ -180,7 +184,7 @@ Quy tắc:
 
 - `customerId` bắt buộc; `warehouseId` mặc định `1`.
 - `items` phải có ít nhất một phần tử; variant và quantity dương; unit price không âm.
-- Các dòng cùng `variantId` được gộp quantity; subtotal = quantity × unit price.
+- Các dòng cùng `variantId` được gộp quantity; `unitPrice` trong request cũ vẫn phải hợp lệ để tương thích, nhưng subtotal dùng giá hiện hành lấy từ Inventory.
 - `totalAmount` luôn được tính từ các dòng ở backend.
 - Nếu idempotency key đã tồn tại cho cùng customer, trả lại đơn cũ; nếu thuộc customer khác, trả `409`.
 - Đơn mới có status `PENDING`.
@@ -197,7 +201,11 @@ Trả lịch sử theo thời gian tăng dần, gồm `historyId`, `orderId`, `f
 
 #### `PATCH /api/orders/{orderId}/status`
 
-Body: `{"status":"CONFIRMED"}`. Thực hiện state transition và side effect inventory theo mục 4.2. Response `200` là `OrderResponse`.
+Body: `{"status":"CONFIRMED"}`. Thao tác reserve/commit/release được ghi bền vững trước khi gọi Inventory. Response thành công trả `OrderResponse`; nếu Inventory lỗi/timeout thì trả `409`, thao tác vẫn được lưu để retry và trạng thái đơn là `RESERVING`, `COMMITTING` hoặc `CANCELLING`. Gửi lại cùng yêu cầu là an toàn.
+
+#### `GET /api/orders/{orderId}/inventory-operations`
+
+Trả danh sách thao tác Inventory đã lưu cho đơn, gồm loại thao tác, trạng thái (`PENDING`, `PROCESSING`, `RETRY`, `SUCCEEDED`, `FAILED`), số lần thử, thời điểm thử tiếp theo và lỗi gần nhất. Dùng endpoint này để theo dõi/đối soát khi request timeout hoặc trả `409`.
 
 #### `GET /api/orders/{orderId}/payments`
 
@@ -228,7 +236,7 @@ Trả payment; status `PAID` legacy được chuẩn hóa thành `SUCCESS`.
 Body: `{"status":"FAILED"}`, hoặc khi hoàn tiền `{"status":"REFUNDED","refundConfirmed":true}`.
 
 - Không cho client tự chuyển sang `SUCCESS`.
-- `FAILED` hoặc `CANCELLED` gọi release inventory best-effort.
+- `FAILED` hoặc `CANCELLED` ghi thao tác release vào Outbox khi tồn chưa chốt; COD đã chốt được nhập bù qua nghiệp vụ hủy Checkout, không release reservation đã commit.
 - `SUCCESS` ghi `paidAt`, provider mock và transaction id mock, đồng thời commit inventory.
 - Vi phạm transition trả `409`; thiếu xác nhận provider/refund trả `400`.
 
@@ -263,10 +271,25 @@ Body: `{"approved":true,"decisionReason":"Approved after review"}`.
 - Case chỉ được quyết định một lần.
 - Refund được duyệt không được vượt tổng amount đã thanh toán sau khi cộng các refund đã duyệt khác.
 - Case `REFUND` được duyệt trên payment `SUCCESS` chuyển payment sang `REFUNDED` và release inventory.
-- Case `RETURN`/`REFUND` được duyệt trên payment đã thành công/hoàn tiền sẽ restock order items tối đa một lần; `restockedAt` ghi nhận kết quả.
+- Case `RETURN`/`REFUND` được duyệt trên payment đã thành công/hoàn tiền tạo các thao tác restock bền vững theo từng biến thể; `restockedAt` chỉ được ghi sau khi tất cả thao tác đã hoàn tất.
+- Mỗi dòng restock dùng idempotency key theo payment case và variant. Timeout được retry; HTTP 4xx chuyển thao tác sang `FAILED`.
 - `DISPUTE` được lưu quyết định nhưng không tự động refund/restock theo logic hiện tại.
 
+#### `GET /api/payment-cases/{caseId}/inventory-operations`
+
+Trả trạng thái từng thao tác nhập bù của case.
+
+#### `POST /api/payment-cases/{caseId}/inventory-operations/retry`
+
+Đưa các thao tác `FAILED` về hàng đợi và thử lại ngay. Chỉ áp dụng cho case `APPROVED` có thao tác thất bại.
+
 ### 5.6 Product unit API — `/api/product-units`
+
+Outbox operations: `GET /api/outbox/monitoring` (staff only) returns status counts,
+cumulative retry attempts and FAILED operations older than the configured threshold.
+Public Gateway alias: `/api/v1/sales/outbox/monitoring`. See
+[outbox reconciliation](../../../docs/operations/outbox-reconciliation.md) for
+alerting and manual recovery.
 
 #### `POST /api/product-units`
 
@@ -312,17 +335,18 @@ Body: `{"status":"ACTIVE"}`. Áp dụng state machine ở mục 4.5; nếu cùng
 
 ## 6. Tích hợp Inventory Service
 
-Khi `INVENTORY_SERVICE_URL` rỗng, các thao tác inventory được bỏ qua để hỗ trợ local/test. Khi bật:
+Sales cần `INVENTORY_SERVICE_URL` để tra giá và thực hiện các thao tác tồn. Không bỏ qua Inventory khi thiếu cấu hình.
 
 | Sự kiện Sales | HTTP gọi Inventory |
 |---|---|
-| Confirm order | `POST /api/inventory/reservations` cho từng item, body `orderId`, `warehouseId`, `variantId`, `quantity` |
-| Reservation lỗi | `DELETE /api/inventory/reservations/{orderId}` để release best-effort rồi trả `409` |
-| Payment success hoặc order completed | `POST /api/inventory/reservations/{orderId}/commit` |
+| Tra giá | `GET /api/product_variants/{id}/current-price` |
+| Checkout hoặc xác nhận đơn cũ | `POST /api/inventory/reservations/batch` để giữ các dòng trong một transaction Inventory |
+| Giữ hàng bị Inventory từ chối | Outbox đánh dấu `FAILED`; Checkout hiển thị `INVENTORY_FAILED` và không tạo payment |
+| Payment online thành công, giữ hàng COD thành công hoặc hoàn tất đơn cũ | `POST /api/inventory/reservations/{orderId}/commit` |
 | Order cancelled hoặc payment failed/cancelled | `DELETE /api/inventory/reservations/{orderId}` |
-| Duyệt return/refund | `POST /api/inventory/transactions` cho từng item, body `warehouseId`, `variantId`, `quantity`, `type=IN` |
+| Nhập bù do hủy COD hoặc duyệt return/refund đủ điều kiện | `POST /api/v1/inventory/transactions` cho từng variant với `type=IN` và khóa idempotency ổn định |
 
-Timeout mặc định: connect 2 giây, read 5 giây. Release sau failure là best-effort; commit/reserve/restock failure làm nghiệp vụ bị từ chối với `409`.
+Timeout HTTP mặc định: connect 2 giây, read 5 giây. Outbox ghi bền vững thao tác reserve/commit/release/restock, retry lỗi tạm thời có backoff và đánh dấu lỗi nghiệp vụ bị từ chối là `FAILED`.
 
 ## 7. Yêu cầu chức năng
 
@@ -346,9 +370,9 @@ Timeout mặc định: connect 2 giây, read 5 giây. Release sau failure là be
 
 ### Scenario A — Checkout thành công
 
-**Given** customer tồn tại, item có quantity 2 và unit price 125.50  
-**When** tạo order, confirm order, tạo payment và nhận webhook success hợp lệ  
-**Then** order có total 251.00, status tiến tới `CONFIRMED`, payment là `SUCCESS`, và inventory nhận reserve/commit tương ứng.
+- **Given** tài khoản khách có hồ sơ Sales và Inventory bán variant với giá 125.50.
+- **When** khách Checkout online với quantity 2, Inventory giữ hàng và Sales nhận webhook MOCK thành công.
+- **Then** đơn có snapshot tổng 251.00, payment là `SUCCESS` và chỉ được chuyển sang xử lý giao hàng sau khi Outbox chốt tồn thành công.
 
 ### Scenario B — Idempotent retry
 
@@ -397,11 +421,11 @@ Timeout mặc định: connect 2 giây, read 5 giây. Release sau failure là be
 - 100% refund được duyệt có tổng lũy kế không vượt amount payment.
 - 100% serial trùng hoặc vượt quantity item bị từ chối với `409`.
 - 100% lỗi API thuộc các nhóm validation, not-found, conflict trả đúng mã `400`, `404`, `409` tương ứng.
-- Trong điều kiện Inventory Service phản hồi trong timeout, thao tác checkout phải hoàn tất hoặc trả kết quả lỗi trong tối đa tổng timeout cấu hình của các lần gọi liên quan; không có retry vô hạn.
+- Timeout HTTP áp dụng theo từng lần gọi Inventory, không phải thời hạn hoàn tất Checkout. Client có thể nhận `202` và theo dõi trạng thái; Outbox tiếp tục retry lỗi hạ tầng với backoff.
 
 ## 11. Giả định và điểm cần chốt
 
-1. `unitPrice` trong create order là giá snapshot do caller gửi. Nếu nghiệp vụ yêu cầu giá luôn lấy từ Catalog Service, cần bổ sung client/contract và quy tắc xử lý khi giá thay đổi.
+1. Giá lấy từ Inventory tại thời điểm tạo đơn. Nếu không có giá hợp lệ, Sales không tạo Checkout; thay đổi giá sau đó không định giá lại đơn cũ.
 2. `createdBy` chưa được nhận từ API và hiện để null; cần chốt nguồn identity nếu service được bảo vệ bởi authentication.
 3. Các API danh sách hiện trả mảng thuần, không có `totalElements`, `totalPages` hoặc cursor; nếu frontend cần điều hướng phân trang đầy đủ, cần mở rộng response contract.
 4. `DELETE customer` có thể bị database từ chối nếu còn dữ liệu phụ thuộc; cần chốt giữa hard delete, soft delete hoặc cascade.

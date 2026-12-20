@@ -1,11 +1,16 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { createPaymentCase, getOrder, getOrderStatusHistory, listOrderPayments, listPaymentCases, type Order, type OrderStatusHistory, type Payment, type PaymentCase } from '../../api/sales';
+import { cancelCheckout, createPaymentCase, getCheckout, getOrder, getOrderStatusHistory, listOrderPayments, listPaymentCases, type CheckoutResult, type Order, type OrderStatusHistory, type Payment, type PaymentCase } from '../../api/sales';
+import { useAuth } from '../../auth/AuthContext';
 
-const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
+const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
 
 export default function OrderDetail() {
   const { orderId } = useParams();
+  const { user } = useAuth();
+  const isCustomer = user?.roleId === 4;
+  const [checkout, setCheckout] = useState<CheckoutResult | null>(null);
+  const [cancelError, setCancelError] = useState('');
   const [order, setOrder] = useState<Order | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [history, setHistory] = useState<OrderStatusHistory[]>([]);
@@ -22,10 +27,31 @@ export default function OrderDetail() {
   useEffect(() => {
     const id = Number(orderId);
     if (!Number.isInteger(id) || id < 1) { setError('Invalid order ID.'); return; }
-    Promise.all([getOrder(id), listOrderPayments(id), getOrderStatusHistory(id), loadCases(id)])
+    Promise.all([getOrder(id), listOrderPayments(id), getOrderStatusHistory(id), isCustomer ? undefined : loadCases(id)])
       .then(([nextOrder, nextPayments, nextHistory]) => { setOrder(nextOrder); setPayments(nextPayments); setHistory(nextHistory); setCaseAmount(String(nextPayments[0]?.amount ?? nextOrder.totalAmount)); })
       .catch((reasonValue) => setError(reasonValue instanceof Error ? reasonValue.message : 'Unable to load order'));
-  }, [orderId]);
+  }, [orderId, isCustomer]);
+
+  useEffect(() => {
+    setCheckout(null);
+    if (!isCustomer || !orderId) return;
+    let active = true;
+    const refresh = () => getCheckout(Number(orderId))
+      .then((next) => { if (active) setCheckout(next); })
+      .catch(() => { /* Legacy orders do not have checkout status. */ });
+    void refresh();
+    const interval = setInterval(refresh, 4000);
+    return () => { active = false; clearInterval(interval); };
+  }, [orderId, isCustomer]);
+
+  const cancel = async () => {
+    if (!checkout || submitting) return;
+    setSubmitting(true);
+    setCancelError('');
+    try { setCheckout(await cancelCheckout(checkout.orderId)); }
+    catch (reasonValue) { setCancelError(reasonValue instanceof Error ? reasonValue.message : 'Unable to cancel order'); }
+    finally { setSubmitting(false); }
+  };
 
   const submitCase = async (event: FormEvent) => {
     event.preventDefault();
@@ -47,12 +73,19 @@ export default function OrderDetail() {
     <div className="account-panels">
       <section className="account-panel"><h2>Order information</h2><p>Created: {new Date(order.createdAt).toLocaleString('en-US')}</p><p>Status: <span className="status-pill">{order.status}</span></p><p className="order-total">Total: <strong>{money(Number(order.totalAmount))}</strong></p></section>
       <section className="account-panel"><h2>Payment</h2>{payments.length ? payments.map((payment) => <div className="data-row" key={payment.paymentId}><div><strong>{payment.method}</strong><small>{payment.paidAt ? new Date(payment.paidAt).toLocaleString('en-US') : 'Not completed'}</small></div><span className="status-pill">{payment.status}</span></div>) : <p>No payment transactions yet.</p>}</section>
-      <section className="account-panel"><h2>Status history</h2>{history.length ? <ol className="timeline">{history.map((item) => <li key={item.historyId}><strong>{item.status}</strong><span>{new Date(item.changedAt).toLocaleString('en-US')}</span></li>)}</ol> : <p>No status history yet.</p>}</section>
+      <section className="account-panel"><h2>Status history</h2>{history.length ? <ol className="timeline">{history.map((item) => <li key={item.historyId}><strong>{item.toStatus}</strong><span>{new Date(item.createdAt).toLocaleString('en-US')}{item.reason ? ` · ${item.reason}` : ''}</span></li>)}</ol> : <p>No status history yet.</p>}</section>
     </div>
-    <section className="account-section"><h2>Returns, refunds &amp; disputes</h2><p>Requests are recorded for review. Approval, policy eligibility and any refund remain controlled by the backend.</p>
+    {checkout && <section className="account-section">
+      <p role="status">Checkout: {checkout.checkoutStatus} · Payment: {checkout.paymentStatus ?? 'Not initialized'}</p>
+      {['PENDING', 'CONFIRMED'].includes(checkout.orderStatus) &&
+        (!checkout.paymentStatus || ['PENDING', 'FAILED', 'CANCELLED'].includes(checkout.paymentStatus)) &&
+        <button className="btn btn--ghost" disabled={submitting} onClick={() => void cancel()}>Cancel order</button>}
+      {cancelError && <p className="form-error" role="alert">{cancelError}</p>}
+    </section>}
+    {!isCustomer && <section className="account-section"><h2>Returns, refunds &amp; disputes</h2><p>Requests are recorded for review. Approval, policy eligibility and any refund remain controlled by the backend.</p>
       {caseError && <p className="form-error" role="alert">{caseError}</p>}
       {cases.length ? <div className="data-list">{cases.map((item) => <article className="data-row" key={item.caseId}><div><strong>{item.type} · {money(Number(item.amount))}</strong><small>{item.reason} · {new Date(item.createdAt).toLocaleString('en-US')}</small>{item.decisionReason && <small>Decision: {item.decisionReason}</small>}</div><span className="status-pill">{item.status}</span></article>)}</div> : <p>No requests yet.</p>}
       <form className="profile-form" onSubmit={(event) => void submitCase(event)}><label>Request type<select value={caseType} onChange={(event) => setCaseType(event.target.value as PaymentCase['type'])}><option value="RETURN">Return</option><option value="REFUND">Refund</option><option value="DISPUTE">Dispute</option></select></label><label>Amount<input type="number" min="0.01" step="0.01" value={caseAmount} onChange={(event) => setCaseAmount(event.target.value)} required /></label><label>Reason<textarea value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} required rows={3} /></label><button className="btn btn--primary" disabled={submitting || !payments.length}>{submitting ? 'Submitting...' : 'Submit request'}</button></form>
-    </section>
+    </section>}
   </div>;
 }

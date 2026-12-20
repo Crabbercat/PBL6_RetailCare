@@ -76,6 +76,9 @@ The system follows a domain-oriented SOA architecture. Each domain service is de
 
 ### Start infrastructure dependencies
 
+Set `JWT_SECRET` for Compose and a separate `CHECKOUT_GATEWAY_TOKEN` to
+enable the customer Checkout API. See [deployment configuration](./docs/deployment/README.md).
+
 ```bash
 cd infrastructure
 docker compose up -d

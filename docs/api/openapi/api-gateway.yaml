@@ -10,6 +10,8 @@ paths:
     $ref: './sales-service.yaml#/paths/~1api~1checkout'
   /api/v1/sales/checkout/{orderId}:
     $ref: './sales-service.yaml#/paths/~1api~1checkout~1{orderId}'
+  /api/v1/sales/orders/{orderId}/items:
+    $ref: './sales-service.yaml#/paths/~1api~1orders~1{orderId}~1items'
   /api/v1/sales/orders/{orderId}/cancel:
     $ref: './sales-service.yaml#/paths/~1api~1orders~1{orderId}~1cancel'
   /api/v1/identity/auth/login:

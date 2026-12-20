@@ -1,0 +1,77 @@
+openapi: 3.0.3
+info:
+  title: RetailCare Gateway API
+  version: 1.0.0
+  description: Public v1 aliases; legacy /api/{service} routes remain for compatibility.
+servers:
+  - url: http://localhost:8081
+paths:
+  /api/v1/sales/checkout:
+    $ref: './sales-service.yaml#/paths/~1api~1checkout'
+  /api/v1/sales/checkout/{orderId}:
+    $ref: './sales-service.yaml#/paths/~1api~1checkout~1{orderId}'
+  /api/v1/sales/orders/{orderId}/cancel:
+    $ref: './sales-service.yaml#/paths/~1api~1orders~1{orderId}~1cancel'
+  /api/v1/identity/auth/login:
+    post:
+      summary: Sign in (proxied to Identity /auth/login)
+      responses:
+        '200': { description: Identity response }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/catalog/products:
+    get:
+      summary: Browse products (proxied to Inventory /api/products)
+      responses:
+        '200': { description: Inventory response }
+  /api/v1/inventory:
+    get:
+      summary: Read stock (proxied to Inventory /api/v1/inventory)
+      responses:
+        '200': { description: Inventory response }
+  /api/v1/inventory/reservations:
+    post:
+      summary: Reserve stock (proxied to Inventory /api/inventory/reservations)
+      responses:
+        '201': { description: Inventory response }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/inventory/warehouses:
+    get:
+      summary: List warehouses (proxied to Inventory /api/v1/warehouses)
+      responses:
+        '200': { description: Inventory response }
+  /api/v1/sales/orders:
+    get:
+      summary: List orders (proxied to Sales /api/orders)
+      responses:
+        '200': { description: Sales response }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/sales/outbox/monitoring:
+    get:
+      summary: Staff outbox dashboard snapshot (proxied to Sales /api/outbox/monitoring)
+      responses:
+        '200': { description: Status counts, retry attempts, and stale failures }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/repair/service-requests:
+    get:
+      summary: List repair requests (proxied to Repair /api/repair-service/v1/service-requests)
+      responses:
+        '200': { description: Repair response }
+        '401': { $ref: '#/components/responses/Error' }
+components:
+  responses:
+    Error:
+      description: Application error; upstream framework errors may differ.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResult'
+  schemas:
+    ErrorResult:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details:
+          type: array
+          items: { type: string }

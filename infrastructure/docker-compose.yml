@@ -7,8 +7,6 @@ services:
       POSTGRES_DB: retailcare
       POSTGRES_USER: retailcare
       POSTGRES_PASSWORD: retailcare
-    ports:
-      - '5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -23,8 +21,6 @@ services:
       POSTGRES_DB: ${IDENTITY_DB_NAME:-retailcare}
       POSTGRES_USER: ${IDENTITY_DB_USER:-retailcare}
       POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:-retailcare}
-    ports:
-      - '${IDENTITY_DB_HOST_PORT:-5433}:5432'
     volumes:
       - identity_postgres_data:/var/lib/postgresql/data
       - "../docs/database/Identity & notification/identity-service-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro"
@@ -41,8 +37,6 @@ services:
       POSTGRES_DB: ${INVENTORY_DB_NAME:-inventory}
       POSTGRES_USER: ${INVENTORY_DB_USER:-retailcare}
       POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:-retailcare}
-    ports:
-      - '${INVENTORY_DB_HOST_PORT:-5434}:5432'
     volumes:
       - inventory_postgres_data:/var/lib/postgresql/data
       - ../docs/database/inventory/inventory-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -59,8 +53,6 @@ services:
       POSTGRES_DB: ${SALES_DB_NAME:-sales}
       POSTGRES_USER: ${SALES_DB_USER:-retailcare}
       POSTGRES_PASSWORD: ${SALES_DB_PASSWORD:-retailcare}
-    ports:
-      - '${SALES_DB_HOST_PORT:-5435}:5432'
     volumes:
       - sales_postgres_data:/var/lib/postgresql/data
       - ../docs/database/sales-and-warranty/sales-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -81,13 +73,11 @@ services:
       DB_URL: jdbc:postgresql://identity-db:5432/${IDENTITY_DB_NAME:-retailcare}
       DB_USERNAME: ${IDENTITY_DB_USER:-retailcare}
       DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-retailcare}
-      JWT_SECRET: ${JWT_SECRET:-retailcare-local-secret-change-me}
-      AUTH_EXPOSE_DEV_TOKENS: ${AUTH_EXPOSE_DEV_TOKENS:-true}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set to a strong shared secret}
+      AUTH_EXPOSE_DEV_TOKENS: 'false'
     depends_on:
       identity-db:
         condition: service_healthy
-    ports:
-      - '${IDENTITY_SERVICE_PORT:-8082}:8082'
 
   inventory-service:
     build:
@@ -99,11 +89,10 @@ services:
       DB_URL: jdbc:postgresql://inventory-db:5432/${INVENTORY_DB_NAME:-inventory}
       DB_USERNAME: ${INVENTORY_DB_USER:-retailcare}
       DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-retailcare}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set to a strong shared secret}
     depends_on:
       inventory-db:
         condition: service_healthy
-    ports:
-      - '${INVENTORY_SERVICE_PORT:-8083}:8083'
 
   sales-service:
     build:
@@ -116,12 +105,11 @@ services:
       DB_USERNAME: ${SALES_DB_USER:-retailcare}
       DB_PASSWORD: ${SALES_DB_PASSWORD:-retailcare}
       INVENTORY_SERVICE_URL: http://inventory-service:8083
+      CHECKOUT_GATEWAY_TOKEN: ${CHECKOUT_GATEWAY_TOKEN:-}
       SQL_INIT_MODE: always
     depends_on:
       sales-db:
         condition: service_healthy
-    ports:
-      - '${SALES_SERVICE_PORT:-8084}:8084'
 
   service-repair:
     build:
@@ -134,12 +122,11 @@ services:
       DB_USERNAME: ${REPAIR_DB_USER:-retailcare}
       DB_PASSWORD: ${REPAIR_DB_PASSWORD:-retailcare}
       IDENTITY_SERVICE_URL: http://identity-service:8082
+      REPAIR_SALES_URL: http://sales-service:8084
       REPAIR_NOTIFICATIONS_ENABLED: 'true'
     depends_on:
       postgres:
         condition: service_healthy
-    ports:
-      - '${REPAIR_SERVICE_PORT:-8085}:8085'
 
   api-gateway:
     build:
@@ -151,9 +138,10 @@ services:
       CATALOG_SERVICE_URL: http://inventory-service:8083
       INVENTORY_SERVICE_URL: http://inventory-service:8083
       SALES_SERVICE_URL: http://sales-service:8084
+      CHECKOUT_GATEWAY_TOKEN: ${CHECKOUT_GATEWAY_TOKEN:-}
       IDENTITY_SERVICE_URL: http://identity-service:8082
       REPAIR_SERVICE_URL: http://service-repair:8085
-      JWT_SECRET: ${JWT_SECRET:-retailcare-local-secret-change-me}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set to a strong shared secret}
       GATEWAY_AUTH_REQUIRED: ${GATEWAY_AUTH_REQUIRED:-true}
     ports:
       - '${API_GATEWAY_PORT:-8081}:8081'

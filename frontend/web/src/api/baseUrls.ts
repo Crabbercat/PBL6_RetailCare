@@ -14,13 +14,13 @@ export function salesApiUrl(path: string) {
 	return appendPath(gatewayApiBaseUrl, `api/sales/${path.replace(/^\/+/, '')}`);
 }
 
+export function salesV1ApiUrl(path: string) {
+	return appendPath(gatewayApiBaseUrl, `api/v1/sales/${path.replace(/^\/+/, '')}`);
+}
+
 export function inventoryApiUrl(path: string) {
 	const suffix = path.replace(/^\/+/, '');
 	return appendPath(gatewayApiBaseUrl, suffix ? `api/inventory/${suffix}` : 'api/inventory');
-}
-
-export function procurementApiUrl(path: string) {
-	return appendPath(gatewayApiBaseUrl, `api/procurement/${path.replace(/^\/+/, '')}`);
 }
 
 export function catalogApiUrl(path: string) {

@@ -355,8 +355,9 @@ class _FeaturedProductRailState extends ConsumerState<FeaturedProductRail> {
   void initState() {
     super.initState();
     timer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (!controller.hasClients || controller.position.maxScrollExtent <= 0)
+      if (!controller.hasClients || controller.position.maxScrollExtent <= 0) {
         return;
+      }
       final next = controller.offset + 208;
       controller.animateTo(
           next >= controller.position.maxScrollExtent ? 0 : next,
@@ -384,9 +385,10 @@ class _FeaturedProductRailState extends ConsumerState<FeaturedProductRail> {
               .where((p) => p.price != null && p.quantity > 0)
               .take(widget.limit)
               .toList();
-          if (products.isEmpty)
+          if (products.isEmpty) {
             return const StateMessage(
                 message: 'No featured products are available right now.');
+          }
           return SizedBox(
               height: 322,
               child: ListView.separated(

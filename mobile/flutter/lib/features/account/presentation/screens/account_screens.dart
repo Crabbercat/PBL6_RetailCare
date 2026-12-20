@@ -223,6 +223,8 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
   List<dynamic> items = [], history = [], payments = [], cases = [];
   String? error;
   bool loading = true;
+  bool cancelling = false;
+  bool get isCustomer => ref.read(authProvider).session?.user.roleId == 4;
   @override
   void initState() {
     super.initState();
@@ -238,7 +240,7 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
         repo.orderItems(id),
         repo.orderHistory(id),
         repo.orderPayments(id),
-        repo.paymentCases(id)
+        if (!isCustomer) repo.paymentCases(id)
       ]);
       if (mounted) {
         setState(() {
@@ -246,7 +248,7 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
           items = values[1] as List;
           history = values[2] as List;
           payments = values[3] as List;
-          cases = values[4] as List;
+          cases = values.length > 4 ? values[4] as List : [];
           loading = false;
         });
       }
@@ -317,6 +319,25 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
     }
   }
 
+  Future<void> _cancelOrder() async {
+    if (cancelling) return;
+    setState(() => cancelling = true);
+    try {
+      await ref
+          .read(authProvider)
+          .api
+          .post('/api/v1/sales/orders/${widget.id}/cancel');
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => cancelling = false);
+    }
+  }
+
   @override
   Widget build(BuildContext c) {
     if (loading) return const Center(child: CircularProgressIndicator());
@@ -336,14 +357,22 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
       ...payments.map((x) => ListTile(
           title: Text('${x['method']} · ${x['status']}'),
           subtitle: Text('₫${x['amount']}'))),
-      if (payments.isNotEmpty)
+      if (isCustomer &&
+          ['PENDING', 'CONFIRMED'].contains(o['status']) &&
+          !payments.any((payment) =>
+              ['SUCCESS', 'PAID', 'REFUNDED'].contains(payment['status'])))
+        OutlinedButton(
+            onPressed: cancelling ? null : _cancelOrder,
+            child: const Text('Cancel order')),
+      if (!isCustomer && payments.isNotEmpty)
         OutlinedButton(
             onPressed: _caseForm, child: const Text('Create payment case')),
       Text('Status history', style: Theme.of(c).textTheme.titleLarge),
       ...history.map((x) => ListTile(
           title: Text('${x['fromStatus']} → ${x['toStatus']}'),
           subtitle: Text('${x['reason'] ?? ''} · ${x['createdAt'] ?? ''}'))),
-      Text('Payment cases', style: Theme.of(c).textTheme.titleLarge),
+      if (!isCustomer)
+        Text('Payment cases', style: Theme.of(c).textTheme.titleLarge),
       ...cases.map((x) => ListTile(
           title: Text('${x['type']} · ${x['status']}'),
           subtitle: Text(x['reason'] ?? '')))

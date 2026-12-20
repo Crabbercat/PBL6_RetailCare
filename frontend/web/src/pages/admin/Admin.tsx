@@ -4,8 +4,10 @@ import { Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import {
 	createAdminRecord,
 	deleteAdminRecord,
+	getOutboxMonitoring,
 	listAdminRecords,
 	updateAdminRecord,
+	type OutboxMonitoring,
 } from '../../api/admin';
 import {
 	ADMIN_ENTITIES,
@@ -49,6 +51,20 @@ export default function Admin() {
 	const [editing, setEditing] = useState<AdminRecord | null>(null);
 	const [formValues, setFormValues] = useState<Record<string, string | number | boolean>>({});
 	const [saving, setSaving] = useState(false);
+	const [outbox, setOutbox] = useState<OutboxMonitoring | null>(null);
+	const [outboxError, setOutboxError] = useState<string | null>(null);
+
+	useEffect(() => {
+		let mounted = true;
+		const refresh = () => {
+			getOutboxMonitoring()
+				.then((snapshot) => { if (mounted) { setOutbox(snapshot); setOutboxError(null); } })
+				.catch((error: unknown) => { if (mounted) setOutboxError(error instanceof Error ? error.message : 'Monitoring unavailable'); });
+		};
+		refresh();
+		const timer = window.setInterval(refresh, 60_000);
+		return () => { mounted = false; window.clearInterval(timer); };
+	}, []);
 
 	const loadAll = useCallback(async () => {
 		setLoading(true);
@@ -226,6 +242,27 @@ export default function Admin() {
 						<div className="admin-summary__card">
 							<span>Current section</span><strong>{records.length}</strong><small>{entity.plural}</small>
 						</div>
+					</section>
+
+					<section className="admin-workspace" aria-label="Inventory outbox monitoring">
+						<div className="admin-workspace__header">
+							<div>
+								<p className="admin-eyebrow">Sales / Inventory operations</p>
+								<h2>Outbox monitoring</h2>
+								<p className="admin-muted">Updated every minute. Retry attempts count extra delivery attempts since data retention began.</p>
+							</div>
+						</div>
+						{outboxError && <p className="admin-alert" role="alert">Monitoring unavailable: {outboxError}</p>}
+						{outbox && <>
+							<div className="admin-summary">
+								<div className="admin-summary__card"><span>Retry attempts</span><strong>{outbox.retryAttempts}</strong><small>Cumulative extra attempts</small></div>
+								<div className="admin-summary__card"><span>Stale failures</span><strong>{outbox.staleFailed.length}</strong><small>FAILED over {outbox.staleFailedSeconds}s</small></div>
+								{outbox.statuses.map(({ status, count }) => <div className="admin-summary__card" key={status}><span>{status}</span><strong>{count}</strong><small>Inventory operations</small></div>)}
+							</div>
+							{outbox.staleFailed.length > 0 && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Operation</th><th>Order</th><th>Case</th><th>Attempts</th><th>Last error</th></tr></thead><tbody>
+								{outbox.staleFailed.map((operation) => <tr key={operation.operationId}><td>{operation.operationId}</td><td>{operation.orderId}</td><td>{operation.caseId ?? '—'}</td><td>{operation.attempts}</td><td>{operation.lastError ?? '—'}</td></tr>)}
+							</tbody></table></div>}
+						</>}
 					</section>
 
 					{loadError && <p className="admin-alert" role="alert">Unable to load data: {loadError}</p>}

@@ -29,8 +29,8 @@ services:
       DB_URL: jdbc:postgresql://identity-db:5432/${IDENTITY_DB_NAME:-retailcare}
       DB_USERNAME: ${IDENTITY_DB_USER:-retailcare}
       DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-retailcare}
-      JWT_SECRET: ${JWT_SECRET:-retailcare-local-secret-change-me}
-      AUTH_EXPOSE_DEV_TOKENS: ${AUTH_EXPOSE_DEV_TOKENS:-true}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set to a strong shared secret}
+      AUTH_EXPOSE_DEV_TOKENS: 'false'
       # Existing local volumes may predate event_key; allow Hibernate to add
       # backward-compatible columns before schema validation runs.
       SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-update}

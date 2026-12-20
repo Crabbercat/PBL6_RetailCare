@@ -35,9 +35,14 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         // Treat `/api/inventory` and `/api/inventory/` identically. The frontend
         // URL builder currently emits a trailing slash for the collection URL.
-        String path = request.getRequestURI().replaceFirst("/+$", "");
+        String path = request.getRequestURI().replaceFirst("/+$", "")
+                .replaceFirst("^/api/v1/(identity|catalog|inventory|sales|repair)(?=/|$)", "/api/$1");
+        if (request.getRequestURI().startsWith("/api/v1/identity/")
+                && !path.startsWith("/api/identity/auth/")) {
+            path = path.replaceFirst("^/api/identity/", "/api/identity/v1/");
+        }
         if (!required || !path.startsWith("/api/") || PUBLIC_IDENTITY_AUTH_PATHS.contains(path)
-                || isPublicRead(request)
+                || isPublicRead(request, path)
                 || "OPTIONS".equalsIgnoreCase(request.getMethod())) return true;
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header == null || !header.startsWith("Bearer ")) return reject(response, "Bearer token is required");
@@ -76,9 +81,8 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
                 || NOTIFICATION_ACTION_PATH.matcher(path).matches();
     }
 
-    private boolean isPublicRead(HttpServletRequest request) {
+    private boolean isPublicRead(HttpServletRequest request, String path) {
         if (!"GET".equalsIgnoreCase(request.getMethod())) return false;
-        String path = request.getRequestURI();
         return path.equals("/api/inventory")
                 || path.startsWith("/api/catalog/categories")
                 || path.startsWith("/api/catalog/products")
@@ -89,7 +93,9 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
     private boolean reject(HttpServletResponse response, String message) throws Exception { return reject(response, message, 401); }
     private boolean reject(HttpServletResponse response, String message, int status) throws Exception {
         response.setStatus(status); response.setContentType("application/json");
-        response.getWriter().write("{\"message\":\"" + message.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}");
+        response.getWriter().write("{\"code\":\"" + (status == 401 ? "UNAUTHORIZED" : "FORBIDDEN")
+                + "\",\"message\":\"" + message.replace("\\", "\\\\").replace("\"", "\\\"")
+                + "\",\"details\":[]}");
         return false;
     }
 }

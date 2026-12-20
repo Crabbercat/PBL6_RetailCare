@@ -14,7 +14,7 @@ services:
 
 security:
   required: ${GATEWAY_AUTH_REQUIRED:true}
-  jwt-secret: ${JWT_SECRET:retailcare-local-secret-change-me}
+  jwt-secret: ${JWT_SECRET}
 
 gateway:
   connect-timeout-ms: ${GATEWAY_CONNECT_TIMEOUT_MS:2000}

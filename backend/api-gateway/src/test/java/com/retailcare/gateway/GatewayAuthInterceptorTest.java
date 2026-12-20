@@ -21,6 +21,22 @@ class GatewayAuthInterceptorTest {
 
         assertThat(interceptor.preHandle(request("/api/sales/orders", "GET"), response, new Object())).isFalse();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+        assertThat(response.getContentAsString()).contains("\"code\":\"UNAUTHORIZED\"")
+                .contains("\"details\":[]");
+    }
+
+    @Test
+    void versionedAliasRetainsAuthorizationRules() throws Exception {
+        when(verifier.verifyAccess("customer")).thenReturn(Map.of("sub", "42", "role_id", 4, "type", "access"));
+        GatewayAuthInterceptor interceptor = new GatewayAuthInterceptor(verifier, true);
+        MockHttpServletRequest inventory = request("/api/v1/inventory", "GET");
+        assertThat(interceptor.preHandle(inventory, new MockHttpServletResponse(), new Object())).isTrue();
+        MockHttpServletRequest management = request("/api/v1/identity/users", "GET");
+        management.addHeader("Authorization", "Bearer customer");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(management, response, new Object())).isFalse();
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).contains("\"code\":\"FORBIDDEN\"");
     }
 
     @Test

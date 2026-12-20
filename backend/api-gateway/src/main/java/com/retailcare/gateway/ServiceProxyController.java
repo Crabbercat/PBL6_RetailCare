@@ -21,6 +21,8 @@ import java.util.Set;
 
 @RestController
 public class ServiceProxyController {
+    @Value("${CHECKOUT_GATEWAY_TOKEN:}")
+    private String checkoutGatewayToken;
     private static final Logger log = LoggerFactory.getLogger(ServiceProxyController.class);
     private static final Set<String> HOP_BY_HOP_HEADERS = Set.of(
             "connection", "host", "content-length", "transfer-encoding",
@@ -70,21 +72,28 @@ public class ServiceProxyController {
         this.repairUrl = repairUrl;
     }
 
-    @RequestMapping(value = "/api/{service}/**")
+    @RequestMapping(value = {"/api/{service}/**", "/api/v1/{service}/**"})
     public ResponseEntity<byte[]> proxy(
             @PathVariable String service,
             HttpServletRequest request,
             @RequestBody(required = false) byte[] body) {
-        String prefix = "/api/" + service;
+        String prefix = request.getRequestURI().startsWith("/api/v1/")
+                ? "/api/v1/" + service : "/api/" + service;
         String requestPath = request.getRequestURI().substring(prefix.length());
+        boolean versioned = prefix.startsWith("/api/v1/");
         String targetPath = switch (service) {
             case "catalog" -> "/api" + requestPath;
             case "sales" -> "/api" + requestPath;
-            case "identity" -> requestPath.startsWith("/auth/") ? requestPath : "/api" + requestPath;
-            case "inventory" -> requestPath.startsWith("/reservations")
+            case "identity" -> requestPath.startsWith("/auth/") ? requestPath
+                    : versioned ? "/api/v1" + requestPath : "/api" + requestPath;
+            case "inventory" -> requestPath.startsWith("/v1/inventory")
+                    ? "/api" + requestPath
+                    : requestPath.startsWith("/reservations")
                     ? "/api/inventory" + requestPath
+                    : requestPath.startsWith("/warehouses")
+                    ? "/api/v1" + requestPath
                     : "/api/v1/inventory" + requestPath;
-            case "repair" -> requestPath;
+            case "repair" -> versioned ? "/api/repair-service/v1" + requestPath : requestPath;
             default -> throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.NOT_FOUND, "Unknown gateway service");
         };
@@ -103,7 +112,11 @@ public class ServiceProxyController {
         RestClient.RequestBodySpec spec = client.method(org.springframework.http.HttpMethod.valueOf(request.getMethod()))
                 .uri(target);
         java.util.Collections.list(request.getHeaderNames()).forEach(name -> {
-            if (!HOP_BY_HOP_HEADERS.contains(name.toLowerCase())) {
+            String lowerName = name.toLowerCase();
+            if (!HOP_BY_HOP_HEADERS.contains(lowerName)
+                    && !"x-retailcare-user-id".equals(lowerName)
+                    && !"x-retailcare-role-id".equals(lowerName)
+                    && !"x-retailcare-checkout-token".equals(lowerName)) {
                 spec.header(name, java.util.Collections.list(request.getHeaders(name)).toArray(String[]::new));
             }
         });
@@ -113,6 +126,12 @@ public class ServiceProxyController {
         Object roleId = request.getAttribute("retailcare.roleId");
         if (userId != null) spec.header("X-RetailCare-User-Id", String.valueOf(userId));
         if (roleId != null) spec.header("X-RetailCare-Role-Id", String.valueOf(roleId));
+        if (userId != null && "sales".equals(service) && checkoutGatewayToken != null
+                && !checkoutGatewayToken.isBlank()
+                && (targetPath.matches("/api/checkout(?:/[0-9]+)?")
+                    || targetPath.matches("/api/orders/[0-9]+/cancel"))) {
+            spec.header("X-RetailCare-Checkout-Token", checkoutGatewayToken);
+        }
         Object requestId = request.getAttribute(CorrelationIdFilter.REQUEST_ID_ATTRIBUTE);
         if (requestId != null) spec.header("X-Request-ID", String.valueOf(requestId));
         if (body != null && body.length > 0) spec.body(body);

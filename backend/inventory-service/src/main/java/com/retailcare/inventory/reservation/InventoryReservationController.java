@@ -34,6 +34,12 @@ public class InventoryReservationController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/batch")
+    public ResponseEntity<java.util.List<ReservationResponse>> reserveOrder(
+            @Valid @RequestBody OrderReservationRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(reservationService.reserveOrder(request));
+    }
+
     @DeleteMapping("/{orderId}")
     public ResponseEntity<Void> release(@PathVariable @Min(1) Integer orderId) {
         reservationService.releaseOrder(orderId);

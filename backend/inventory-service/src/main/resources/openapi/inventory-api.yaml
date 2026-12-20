@@ -11,6 +11,13 @@ tags:
   - name: warehouses
     description: Warehouse management operations
 paths:
+  /api/v1/warehouses:
+    get:
+      summary: List warehouses
+      operationId: listWarehouses
+      tags: [warehouses]
+      responses:
+        '200': { description: Warehouse list }
   /api/v1/inventory:
     get:
       summary: Tra cứu tồn kho hiện tại
@@ -59,6 +66,15 @@ paths:
           description: Ghi nhận giao dịch thành công
 components:
   schemas:
+    ErrorResult:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details:
+          type: array
+          items: { type: string }
     InventoryResponse:
       type: object
       properties:
@@ -84,6 +100,10 @@ components:
           type: integer
         quantity:
           type: integer
+        idempotency_key:
+          type: string
+          maxLength: 150
+          description: Optional key preventing the same stock transaction from being applied twice.
         type:
           type: string
           enum: [IN, OUT]

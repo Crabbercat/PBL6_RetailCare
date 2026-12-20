@@ -31,6 +31,19 @@ public class CatalogRepository {
         return jdbc.queryForList("SELECT price_id, variant_id, price, start_at, end_at FROM product_prices ORDER BY start_at DESC NULLS LAST, price_id DESC");
     }
 
+    public java.util.Optional<BigDecimal> currentPrice(int variantId) {
+        return jdbc.queryForList("""
+                SELECT pp.price FROM product_prices pp
+                JOIN product_variants v ON v.variant_id = pp.variant_id
+                JOIN products p ON p.product_id = v.product_id
+                WHERE pp.variant_id = ? AND v.status = 'ACTIVE' AND p.status = 'ACTIVE'
+                  AND (start_at IS NULL OR start_at <= CURRENT_TIMESTAMP)
+                  AND (end_at IS NULL OR end_at > CURRENT_TIMESTAMP)
+                ORDER BY start_at DESC NULLS LAST, price_id DESC
+                LIMIT 1
+                """, BigDecimal.class, variantId).stream().findFirst();
+    }
+
     public boolean categoryExists(Integer id) {
         return id == null || Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM categories WHERE category_id = ?)", Boolean.class, id));
     }

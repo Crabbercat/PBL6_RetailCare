@@ -6,6 +6,36 @@ info:
 servers:
   - url: http://localhost:8083
 paths:
+  /api/inventory/reservations/batch:
+    post:
+      operationId: reserveOrderInventory
+      description: Reserves all items in one transaction. One order and unique warehouse/variant pairs are required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: '#/components/schemas/ReservationRequest'
+      responses:
+        '201':
+          description: All items reserved, or existing matching reservations replayed.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReservationResponse'
+        '400':
+          description: Invalid or mixed-order items.
+        '409':
+          description: Insufficient stock or conflicting reservation. No items from this call are persisted.
   /api/inventory/reservations:
     post:
       operationId: reserveInventory
@@ -41,6 +71,13 @@ paths:
         '204':
           description: Đã giải phóng reservation
 components:
+  responses:
+    Error:
+      description: Inventory application error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResult'
   parameters:
     orderId:
       name: orderId
@@ -50,6 +87,15 @@ components:
         type: integer
         minimum: 1
   schemas:
+    ErrorResult:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details:
+          type: array
+          items: { type: string }
     ReservationRequest:
       type: object
       required: [orderId, warehouseId, variantId, quantity]

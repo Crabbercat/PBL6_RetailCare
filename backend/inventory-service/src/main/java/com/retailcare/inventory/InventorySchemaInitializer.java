@@ -30,5 +30,10 @@ public class InventorySchemaInitializer {
                 """);
         jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_inventory_reservation_lookup ON inventory_reservations (warehouse_id, variant_id, status, expires_at)");
         jdbcTemplate.execute("ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS order_id INT");
+        jdbcTemplate.execute(
+                "ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(150)");
+        jdbcTemplate.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_inventory_transactions_idempotency " +
+                        "ON inventory_transactions (idempotency_key)");
     }
 }

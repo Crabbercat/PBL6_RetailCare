@@ -7,4 +7,5 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface InventoryTransactionRepository
         extends JpaRepository<InventoryTransactionEntity, Integer> {
+    java.util.Optional<InventoryTransactionEntity> findByIdempotencyKey(String idempotencyKey);
 }

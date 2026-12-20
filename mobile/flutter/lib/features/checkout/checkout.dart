@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -18,6 +22,7 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   String? error;
   bool saving = false;
   String? checkoutKey;
+  String? checkoutFingerprint;
   @override
   void initState() {
     super.initState();
@@ -38,42 +43,50 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   Future<void> _submit() async {
     final cart = ref.read(cartProvider);
     if (customer == null || cart.items.isEmpty) return;
-    setState(() => saving = true);
+    setState(() {
+      saving = true;
+      error = null;
+    });
     try {
       final api = ref.read(authProvider).api;
-      final key = checkoutKey ??=
-          'mobile-${customer!.id}-${cart.items.map((i) => '${i.product.variantId}:${i.quantity}').join('-')}';
       final orderItems = cart.items
-          .map((i) => {
-                'variantId': i.product.variantId,
-                'quantity': i.quantity,
-                'unitPrice': i.product.price
+          .map((item) => {
+                'variantId': item.product.variantId,
+                'quantity': item.quantity,
               })
           .toList();
-      final response = await api.post('/api/sales/orders', data: {
-        'customerId': customer!.id,
-        'items': orderItems,
-        'idempotencyKey': key
-      });
-      final order = Map<String, dynamic>.from(response.data as Map);
-      if (order['status'] == 'PENDING') {
-        await api.patch('/api/sales/orders/${order['orderId']}/status',
-            data: {'status': 'CONFIRMED'});
+      final payload = {'items': orderItems, 'paymentMethod': method};
+      final fingerprint = jsonEncode([customer!.id, payload]);
+      if (checkoutFingerprint != fingerprint) {
+        checkoutFingerprint = fingerprint;
+        checkoutKey = _newCheckoutKey();
       }
-      final paymentResponse = await api.post('/api/sales/payments', data: {
-        'orderId': order['orderId'],
-        'amount': order['totalAmount'],
-        'method': method,
-        'status': 'PENDING',
-        'idempotencyKey': '$key-payment'
-      });
-      final payment = Map<String, dynamic>.from(paymentResponse.data as Map);
-      if (payment['status'] != 'SUCCESS' && payment['status'] != 'PENDING') {
-        throw Exception(
-            'Payment is ${payment['status'] ?? 'not confirmed'}; the order was not cleared from your cart.');
+      const path = '/api/v1/sales/checkout';
+      final response = await api.dio.post(path,
+          options: Options(headers: {'Idempotency-Key': checkoutKey}),
+          data: payload);
+      var checkout = Map<String, dynamic>.from(response.data as Map);
+      for (var check = 0;
+          mounted && checkout['checkoutStatus'] == 'RESERVING' && check < 8;
+          check++) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (!mounted) return;
+        final status = await api.get('$path/${checkout['orderId']}');
+        checkout = Map<String, dynamic>.from(status.data as Map);
       }
+      if (checkout['checkoutStatus'] == 'INVENTORY_FAILED') {
+        checkoutFingerprint = null;
+        throw StateError(
+            'Could not allocate stock. Check availability before trying again.');
+      }
+      if (checkout['paymentId'] == null) {
+        throw StateError(
+            'Stock allocation is still pending. Submit again to check the same order.');
+      }
+      if (!mounted) return;
+      checkoutFingerprint = null;
       cart.clear();
-      if (mounted) context.go('/orders/${order['orderId']}');
+      context.go('/orders/${checkout['orderId']}');
     } catch (e) {
       // The backend remains authoritative. Keep the cart and surface the
       // failure; idempotency keys prevent a retry from creating duplicates.
@@ -83,17 +96,24 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
     }
   }
 
+  String _newCheckoutKey() {
+    final random = Random.secure();
+    final bytes = List.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    final hex =
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
   @override
   Widget build(BuildContext c) {
     final cart = ref.watch(cartProvider);
-    if (error != null) {
-      return Scaffold(
-          appBar: AppBar(title: const Text('Checkout')),
-          body: StatePanel(message: error!));
-    }
     return Scaffold(
         appBar: AppBar(title: const Text('Checkout')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
+          if (error != null) Text(error!),
           Text('Shipping information',
               style: Theme.of(c).textTheme.headlineSmall),
           if (customer == null)

@@ -17,6 +17,8 @@ servers:
     description: Local server
 
 tags:
+  - name: Operations
+    description: Inventory outbox monitoring
   - name: Customers
     description: Customer management
   - name: Orders
@@ -31,6 +33,84 @@ tags:
     description: Warranty management
 
 paths:
+  /api/checkout:
+    post:
+      summary: Start or replay checkout for the authenticated customer
+      description: Same UUID and normalized cart/method returns the same order. Reusing the UUID with a different request returns 409. External access uses an access token via Gateway; direct Sales calls require trusted Gateway credentials.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, paymentMethod]
+              properties:
+                paymentMethod: { type: string, enum: [COD, BANK_TRANSFER] }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [variantId, quantity]
+                    properties:
+                      variantId: { type: integer, minimum: 1 }
+                      quantity: { type: integer, minimum: 1 }
+            example: { items: [{ variantId: 101, quantity: 2 }], paymentMethod: COD }
+      responses:
+        '200': { $ref: '#/components/responses/CheckoutResult' }
+        '202': { $ref: '#/components/responses/CheckoutResult' }
+        '400': { description: Invalid cart, payment method or idempotency key }
+        '401': { description: Gateway rejected the access token }
+        '403': { description: Not a trusted customer request }
+        '409': { description: Key was reused for a different request or price is unavailable }
+        '503': { description: Checkout Gateway credential is not configured }
+  /api/checkout/{orderId}:
+    get:
+      summary: Read checkout status (customer owner only)
+      parameters:
+        - { in: path, name: orderId, required: true, schema: { type: integer } }
+      responses:
+        '200': { $ref: '#/components/responses/CheckoutResult' }
+        '401': { description: Gateway rejected the access token }
+        '403': { description: Caller is not the owner or Gateway is untrusted }
+        '404': { description: No checkout for this order }
+  /api/orders/{orderId}/cancel:
+    post:
+      summary: Cancel an eligible unpaid checkout (customer owner only)
+      description: Repeated calls return the same order. Restock or release completes asynchronously.
+      parameters:
+        - { in: path, name: orderId, required: true, schema: { type: integer } }
+      responses:
+        '200': { $ref: '#/components/responses/CheckoutResult' }
+        '401': { description: Gateway rejected the access token }
+        '403': { description: Caller is not the owner or Gateway is untrusted }
+        '404': { description: No checkout for this order }
+        '409': { description: Current order or payment state does not allow cancellation }
+
+  /api/outbox/monitoring:
+    get:
+      tags: [Operations]
+      summary: Staff-only Inventory outbox dashboard snapshot
+      description: Exposed externally as /api/v1/sales/outbox/monitoring.
+      responses:
+        '200':
+          description: Current status counts, cumulative retry attempts and stale failures
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutboxMonitoring'
+        '403':
+          description: Staff permission required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResult'
 
 # =========================
 # CUSTOMER
@@ -244,6 +324,9 @@ paths:
       description: >-
         Allowed transitions are PENDING to CONFIRMED or CANCELLED,
         CONFIRMED to PROCESSING or CANCELLED, and PROCESSING to COMPLETED.
+        Inventory-dependent transitions are recorded before calling Inventory.
+        They may return an intermediate order status while the durable operation
+        is retried. Repeating the same status request is safe.
         Cancellation is blocked while a payment is PENDING or SUCCESS.
       parameters:
         - name: orderId
@@ -262,7 +345,7 @@ paths:
               properties:
                 status:
                   type: string
-                  enum: [PENDING, CONFIRMED, PROCESSING, COMPLETED, CANCELLED]
+                  enum: [PENDING, RESERVING, CONFIRMED, PROCESSING, COMMITTING, COMPLETED, CANCELLING, CANCELLED]
                   example: CONFIRMED
       responses:
         '200':
@@ -276,7 +359,177 @@ paths:
         '404':
           description: Order not found
         '409':
-          description: Invalid transition or outstanding payment prevents cancellation
+          description: Invalid transition, inventory operation is awaiting retry, or payment prevents cancellation
+
+  /api/orders/{orderId}/inventory-operations:
+    get:
+      tags:
+        - Orders
+      summary: Get durable Inventory operation status for an order
+      description: Returns the persisted reserve, commit, and release attempts, including the next retry time and last error.
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Inventory operations for the order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryOperation'
+        '404':
+          description: Order not found
+
+  /api/orders/{orderId}/status-history:
+    get:
+      tags: [Orders]
+      summary: List order status changes
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Status history
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/OrderStatusHistory' }
+
+  /api/payment-cases:
+    get:
+      tags: [Payments]
+      summary: List payment cases
+      responses:
+        '200':
+          description: Payment cases
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PaymentCase' }
+    post:
+      tags: [Payments]
+      summary: Create payment case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentCaseRequest' }
+      responses:
+        '201':
+          description: Created case
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentCase' }
+
+  /api/payment-cases/{caseId}:
+    get:
+      tags: [Payments]
+      summary: Get payment case
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Payment case
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentCase' }
+
+  /api/payment-cases/order/{orderId}:
+    get:
+      tags: [Payments]
+      summary: List payment cases for an order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Payment cases for this order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PaymentCase' }
+
+  /api/payment-cases/{caseId}/approval:
+    patch:
+      tags: [Payments]
+      summary: Approve or reject payment case
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentCaseApprovalRequest' }
+      responses:
+        '200':
+          description: Updated payment case
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentCase' }
+
+  /api/payment-cases/{caseId}/inventory-operations:
+    get:
+      tags:
+        - Payments
+      summary: Get Inventory restock operations for a payment case
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Restock operations for the case
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryOperation'
+        '404':
+          description: Payment case not found
+
+  /api/payment-cases/{caseId}/inventory-operations/retry:
+    post:
+      tags:
+        - Payments
+      summary: Retry failed Inventory restock operations
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Current restock operation states after retry
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryOperation'
+        '409':
+          description: Case is not approved or has no failed restock operations
 
   /api/orders/{orderId}/payments:
     get:
@@ -378,6 +631,26 @@ paths:
 # =========================
 # PRODUCT UNITS
 # =========================
+
+  /api/payments/webhook/mock:
+    post:
+      tags: [Payments]
+      summary: Receive a signed mock payment callback (development only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paymentId, eventId, status, signature]
+              properties:
+                paymentId: { type: integer }
+                eventId: { type: string }
+                status: { type: string }
+                signature: { type: string }
+      responses:
+        '200': { description: Duplicate event or successful update }
+        '403': { description: Mock webhook disabled }
 
   /api/product-units:
     get:
@@ -491,6 +764,28 @@ paths:
                 $ref: '#/components/schemas/OrderItem'
         '404':
           description: Order item not found
+
+  /api/product-units/by-id/{unitId}:
+    get:
+      tags: [Product Units]
+      summary: Get a sold device by unit ID
+      operationId: getProductUnitById
+      parameters:
+        - name: unitId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Device including its customer and variant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductUnit'
+        '404':
+          description: Device not found
 
   /api/product-units/{serialNumber}:
     get:
@@ -674,7 +969,102 @@ paths:
           description: Invalid warranty status transition
 
 components:
+  responses:
+    CheckoutResult:
+      description: Current checkout result; 202 means inventory processing is outstanding.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CheckoutResult' }
   schemas:
+    CheckoutResult:
+      type: object
+      required: [orderId, orderStatus, checkoutStatus, totalAmount]
+      properties:
+        orderId: { type: integer }
+        orderStatus: { type: string }
+        checkoutStatus:
+          type: string
+          description: RESERVING, FINALIZING, INVENTORY_FAILED or RECONCILIATION_REQUIRED, otherwise the order state.
+        totalAmount: { type: number }
+        paymentId: { type: integer, nullable: true }
+        paymentStatus: { type: string, nullable: true }
+
+    ErrorResult:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details:
+          type: array
+          items: { type: string }
+
+    OutboxMonitoring:
+      type: object
+      required: [statuses, retryAttempts, staleFailedSeconds, staleFailed]
+      properties:
+        statuses:
+          type: array
+          items:
+            type: object
+            required: [status, count]
+            properties:
+              status: { type: string, enum: [PENDING, PROCESSING, RETRY, FAILED, SUCCEEDED] }
+              count: { type: integer, format: int64 }
+        retryAttempts: { type: integer, format: int64 }
+        staleFailedSeconds: { type: integer }
+        staleFailed:
+          type: array
+          items:
+            type: object
+            properties:
+              operationId: { type: integer, format: int64 }
+              orderId: { type: integer }
+              caseId: { type: integer, nullable: true }
+              attempts: { type: integer }
+              lastError: { type: string, nullable: true }
+              updatedAt: { type: string, format: date-time }
+
+    OrderStatusHistory:
+      type: object
+      properties:
+        historyId: { type: integer }
+        orderId: { type: integer }
+        fromStatus: { type: string, nullable: true }
+        toStatus: { type: string }
+        reason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    PaymentCase:
+      type: object
+      properties:
+        caseId: { type: integer }
+        orderId: { type: integer }
+        paymentId: { type: integer }
+        type: { type: string, enum: [RETURN, REFUND, DISPUTE] }
+        status: { type: string }
+        amount: { type: number }
+        reason: { type: string }
+        createdAt: { type: string, format: date-time }
+        approvedAt: { type: string, format: date-time, nullable: true }
+        decisionReason: { type: string, nullable: true }
+        restockedAt: { type: string, format: date-time, nullable: true }
+
+    PaymentCaseRequest:
+      type: object
+      required: [paymentId, type, amount, reason]
+      properties:
+        paymentId: { type: integer, minimum: 1 }
+        type: { type: string, enum: [RETURN, REFUND, DISPUTE] }
+        amount: { type: number, minimum: 0.01 }
+        reason: { type: string }
+
+    PaymentCaseApprovalRequest:
+      type: object
+      required: [approved]
+      properties:
+        approved: { type: boolean }
+        decisionReason: { type: string, nullable: true }
 
 # =========================
 # CUSTOMER MODEL
@@ -734,10 +1124,45 @@ components:
           format: double
         status:
           type: string
-          enum: [PENDING, CONFIRMED, PROCESSING, COMPLETED, CANCELLED]
+          enum: [PENDING, RESERVING, CONFIRMED, PROCESSING, COMMITTING, COMPLETED, CANCELLING, CANCELLED]
         createdAt:
           type: string
           format: date-time
+
+    InventoryOperation:
+      type: object
+      properties:
+        operationId:
+          type: integer
+          format: int64
+        orderId:
+          type: integer
+        caseId:
+          type: integer
+          nullable: true
+        variantId:
+          type: integer
+          nullable: true
+        quantity:
+          type: integer
+          nullable: true
+        operationType:
+          type: string
+          enum: [ORDER_RESERVE, ORDER_COMMIT, ORDER_RELEASE, PAYMENT_COMMIT, PAYMENT_RELEASE, CASE_RESTOCK]
+        status:
+          type: string
+          enum: [PENDING, PROCESSING, RETRY, SUCCEEDED, FAILED]
+        attempts:
+          type: integer
+        nextAttemptAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        lastError:
+          type: string
+          nullable: true
 
     OrderItem:
       type: object

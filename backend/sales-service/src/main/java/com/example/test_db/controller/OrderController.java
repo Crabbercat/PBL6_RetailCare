@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.test_db.dto.OrderRequest;
 import com.example.test_db.dto.OrderResponse;
 import com.example.test_db.dto.OrderStatusRequest;
+import com.example.test_db.dto.InventoryOperationResponse;
 import com.example.test_db.dto.PaymentResponse;
 import com.example.test_db.service.SalesManagementService;
 
@@ -60,6 +61,11 @@ public class OrderController {
 		return salesService.getOrderStatusHistory(orderId);
 	}
 
+	@GetMapping("/{orderId}/inventory-operations")
+	public List<InventoryOperationResponse> getInventoryOperations(@PathVariable @Min(1) Integer orderId) {
+		return salesService.getInventoryOperations(orderId);
+	}
+
 	@PatchMapping("/{orderId}/status")
 	public OrderResponse updateOrderStatus(
 			@PathVariable @Min(1) Integer orderId,
@@ -70,5 +76,10 @@ public class OrderController {
 	@GetMapping("/{orderId}/payments")
 	public List<PaymentResponse> getOrderPayments(@PathVariable @Min(1) Integer orderId) {
 		return salesService.getOrderPayments(orderId);
+	}
+
+	@GetMapping("/{orderId}/items")
+	public List<com.example.test_db.dto.OrderItemResponse> getOrderItems(@PathVariable @Min(1) Integer orderId) {
+		return salesService.getOrderItems(orderId);
 	}
 }

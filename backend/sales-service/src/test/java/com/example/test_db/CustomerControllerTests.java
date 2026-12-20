@@ -14,6 +14,8 @@ import java.util.List;
 import com.example.test_db.dto.CustomerRequest;
 import com.example.test_db.dto.CustomerResponse;
 import com.example.test_db.service.SalesManagementService;
+import com.example.test_db.inventory.InventoryOutboxMonitoring;
+import com.example.test_db.security.OwnershipGuard;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -28,6 +30,12 @@ class CustomerControllerTests {
 
 	@MockBean
 	private SalesManagementService salesService;
+
+	@MockBean
+	private InventoryOutboxMonitoring inventoryOutboxMonitoring;
+
+	@MockBean
+	private OwnershipGuard ownershipGuard;
 
 	@Test
 	void getCustomersReturnsCustomerList() throws Exception {

@@ -76,6 +76,35 @@ CREATE TABLE payment_cases (
     approved_at TIMESTAMP
 );
 
+CREATE TABLE inventory_operations (
+    operation_id BIGSERIAL PRIMARY KEY,
+    order_id INT NOT NULL REFERENCES orders(order_id),
+    operation_type VARCHAR(20) NOT NULL,
+    operation_key VARCHAR(200) NOT NULL UNIQUE,
+    case_id INT,
+    target_order_status VARCHAR(50),
+    warehouse_id INT,
+    variant_id INT,
+    quantity INT,
+    release_before_restock BOOLEAN NOT NULL DEFAULT FALSE,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    attempts INT NOT NULL DEFAULT 0,
+    next_attempt_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    lease_until TIMESTAMP,
+    last_error VARCHAR(1000),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX ix_inventory_operations_due
+    ON inventory_operations (status, next_attempt_at);
+
+CREATE TABLE payment_webhook_events (
+    event_id VARCHAR(150) PRIMARY KEY,
+    payment_id INT NOT NULL,
+    event_status VARCHAR(20) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE product_units (
     unit_id SERIAL PRIMARY KEY,
     order_item_id INT NOT NULL,

@@ -1,4 +1,4 @@
-import { salesApiUrl } from './baseUrls';
+import { salesApiUrl, salesV1ApiUrl } from './baseUrls';
 import { authFetch } from './authFetch';
 
 export type Customer = {
@@ -34,10 +34,10 @@ export type PaymentCase = { caseId: number; orderId: number; paymentId: number |
 export type ProductUnit = { unitId: number; orderItemId: number; variantId: number | null; customerId: number | null; serialNumber: string; soldAt: string | null; status: string };
 export type Warranty = { warrantyId: number; unitId: number; type: string; startDate: string | null; endDate: string | null; status: string };
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await authFetch(salesApiUrl(path), {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+async function request<T>(path: string, init?: RequestInit, url = salesApiUrl): Promise<T> {
+  const response = await authFetch(url(path), {
     ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
   });
   if (!response.ok) {
     const message = await response.text();
@@ -45,6 +45,31 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+export type CheckoutResult = {
+  orderId: number;
+  orderStatus: string;
+  checkoutStatus: string;
+  paymentId: number | null;
+  paymentStatus: string | null;
+  totalAmount: number;
+};
+
+export function startCheckout(items: Pick<OrderItemRequest, 'variantId' | 'quantity'>[], paymentMethod: string, key: string) {
+  return request<CheckoutResult>('/checkout', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': key },
+    body: JSON.stringify({ items, paymentMethod }),
+  }, salesV1ApiUrl);
+}
+
+export function getCheckout(orderId: number) {
+  return request<CheckoutResult>(`/checkout/${orderId}`, undefined, salesV1ApiUrl);
+}
+
+export function cancelCheckout(orderId: number) {
+  return request<CheckoutResult>(`/orders/${orderId}/cancel`, { method: 'POST' }, salesV1ApiUrl);
 }
 
 export function listCustomers() { return request<Customer[]>('/customers?size=100'); }

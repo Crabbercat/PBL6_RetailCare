@@ -22,11 +22,13 @@ import com.example.test_db.dto.ProductUnitStatusRequest;
 import com.example.test_db.dto.WarrantyRequest;
 import com.example.test_db.exception.InvalidRequestException;
 import com.example.test_db.exception.ResourceConflictException;
+import com.example.test_db.inventory.InventoryReservationClient;
 import com.example.test_db.repository.OrderItemRepository;
 import com.example.test_db.service.SalesManagementService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 
 @SpringBootTest(properties = {
 		"spring.datasource.url=jdbc:h2:mem:sales;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -35,6 +37,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 		"spring.datasource.driver-class-name=org.h2.Driver",
 		"spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
 		"spring.jpa.hibernate.ddl-auto=create-drop",
+		"inventory.outbox.poll-interval-ms=60000",
 		"payment.mock.enabled=true"
 })
 class SalesServiceContextTests {
@@ -43,6 +46,15 @@ class SalesServiceContextTests {
 
 	@Autowired
 	private OrderItemRepository orderItemRepository;
+
+	@MockBean
+	private InventoryReservationClient inventoryReservationClient;
+
+	@org.junit.jupiter.api.BeforeEach
+	void configureCatalogPrices() {
+		org.mockito.Mockito.when(inventoryReservationClient.currentPrice(12)).thenReturn(new BigDecimal("125.50"));
+		org.mockito.Mockito.when(inventoryReservationClient.currentPrice(13)).thenReturn(new BigDecimal("1.00"));
+	}
 
 	@Test
 	void completesSalesOrderPaymentAndWarrantyFlow() {
@@ -86,6 +98,9 @@ class SalesServiceContextTests {
 		payment = salesService.processMockWebhook(new MockPaymentWebhookRequest(
 				paymentId, eventId, "SUCCESS", sign(eventId + ":" + paymentId + ":SUCCESS")));
 		assertThat(payment.paidAt()).isNotNull();
+		assertThat(salesService.processMockWebhook(new MockPaymentWebhookRequest(
+				paymentId, eventId, "SUCCESS", sign(eventId + ":" + paymentId + ":SUCCESS"))).status())
+				.isEqualTo("SUCCESS");
 		assertThatThrownBy(() -> salesService.updateOrderStatus(order.orderId(), "CANCELLED"))
 				.isInstanceOf(ResourceConflictException.class);
 		assertThatThrownBy(() -> salesService.updatePaymentStatus(paymentId,

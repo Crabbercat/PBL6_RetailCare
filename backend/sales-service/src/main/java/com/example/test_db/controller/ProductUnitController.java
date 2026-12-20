@@ -63,6 +63,11 @@ public class ProductUnitController {
 		return salesService.getProductUnit(serialNumber);
 	}
 
+	@GetMapping("/by-id/{unitId}")
+	public ProductUnitResponse getProductUnitById(@PathVariable @Min(1) Integer unitId) {
+		return salesService.getProductUnitById(unitId);
+	}
+
 	@GetMapping("/{serialNumber}/warranty")
 	public WarrantyResponse getWarranty(@PathVariable @NotBlank String serialNumber) {
 		return salesService.getWarrantyBySerialNumber(serialNumber);

@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 
@@ -31,17 +31,17 @@ public class AuthController {
     private final RoleRepository roleRepository;
     private final JwtTokenService tokens;
     private final AuthTokenStore tokenStore;
-    private final boolean exposeDevTokens;
+    private final ContactVerification contacts;
 
     public AuthController(UserRepository userRepository, PasswordEncoder passwordEncoder, RoleRepository roleRepository,
                           JwtTokenService tokens, AuthTokenStore tokenStore,
-                          @Value("${security.expose-dev-tokens:false}") boolean exposeDevTokens) {
+                          ContactVerification contacts) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.roleRepository = roleRepository;
         this.tokens = tokens;
         this.tokenStore = tokenStore;
-        this.exposeDevTokens = exposeDevTokens;
+        this.contacts = contacts;
     }
 
     @PostMapping("/register")
@@ -113,18 +113,21 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    @Transactional
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@RequestBody ForgotPasswordRequest request) {
         if (request == null || request.email() == null || request.email().isBlank()) return ResponseEntity.badRequest().build();
-        var user = userRepository.findByUsername(request.email()).or(() -> userRepository.findAll().stream().filter(u -> request.email().equalsIgnoreCase(u.getEmail())).findFirst());
+        var user = userRepository.findByEmailIgnoreCase(request.email().trim());
         String token = UUID.randomUUID().toString();
-        user.ifPresent(value -> tokenStore.saveAction(value.getUserId(), "PASSWORD_RESET", JwtTokenService.hash(token), LocalDateTime.now().plusMinutes(30)));
-        return ResponseEntity.ok(devTokenResponse("If the account exists, a reset token was issued", token));
+        var issued = user.filter(value -> tokenStore.saveAction(value.getUserId(), "PASSWORD_RESET", JwtTokenService.hash(token), LocalDateTime.now().plusMinutes(30)));
+        if (user.isPresent() && issued.isEmpty()) return ResponseEntity.ok(Map.of("message", "Request accepted"));
+        return ResponseEntity.ok(contacts.deliver("email", issued.map(UserEntity::getEmail).orElse(null), "PASSWORD_RESET", token));
     }
 
+    @Transactional
     @PostMapping("/reset-password")
     public ResponseEntity<?> resetPassword(@RequestBody ResetPasswordRequest request) {
-        if (request == null || request.token() == null || request.newPassword() == null || request.newPassword().length() < 8) return ResponseEntity.badRequest().body("New password must contain at least 8 characters");
+        if (request == null || request.token() == null || request.newPassword() == null || request.newPassword().trim().length() < 8) return ResponseEntity.badRequest().body("New password must contain at least 8 characters");
         Optional<Integer> userId = tokenStore.consumeAction("PASSWORD_RESET", JwtTokenService.hash(request.token()));
         if (userId.isEmpty()) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Reset token is invalid or expired");
         UserEntity user = userRepository.findById(userId.get()).orElseThrow();
@@ -132,21 +135,25 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Password reset successfully"));
     }
 
+    @Transactional
     @PostMapping("/verify-email")
     public ResponseEntity<?> verifyEmail(@RequestBody VerifyEmailRequest request) {
         if (request == null || request.token() == null) return ResponseEntity.badRequest().build();
         Optional<Integer> userId = tokenStore.consumeAction("EMAIL_VERIFY", JwtTokenService.hash(request.token()));
         if (userId.isEmpty()) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Verification token is invalid or expired");
+        contacts.confirmEmail(userId.get());
         return ResponseEntity.ok(Map.of("message", "Email verified", "userId", userId.get()));
     }
 
+    @Transactional
     @PostMapping("/request-email-verification")
     public ResponseEntity<?> requestEmailVerification(@RequestBody ForgotPasswordRequest request) {
         if (request == null || request.email() == null || request.email().isBlank()) return ResponseEntity.badRequest().build();
-        var user = userRepository.findAll().stream().filter(u -> request.email().equalsIgnoreCase(u.getEmail())).findFirst();
+        var user = userRepository.findByEmailIgnoreCase(request.email().trim());
         String token = UUID.randomUUID().toString();
-        user.ifPresent(value -> tokenStore.saveAction(value.getUserId(), "EMAIL_VERIFY", JwtTokenService.hash(token), LocalDateTime.now().plusHours(24)));
-        return ResponseEntity.ok(devTokenResponse("If the account exists, a verification token was issued", token));
+        var issued = user.filter(value -> tokenStore.saveAction(value.getUserId(), "EMAIL_VERIFY", JwtTokenService.hash(token), LocalDateTime.now().plusHours(24)));
+        if (user.isPresent() && issued.isEmpty()) return ResponseEntity.ok(Map.of("message", "Request accepted"));
+        return ResponseEntity.ok(contacts.deliver("email", issued.map(UserEntity::getEmail).orElse(null), "EMAIL_VERIFY", token));
     }
 
     private LoginResponse issue(UserEntity user) {
@@ -156,9 +163,7 @@ public class AuthController {
         return new LoginResponse(user.getUserId(), user.getRole().getRoleId(), user.getUsername(), user.getEmail(), user.getStatus(), access.value(), refresh.value(), tokens.accessSeconds());
     }
 
-    private Map<String, Object> devTokenResponse(String message, String token) {
-        return exposeDevTokens ? Map.of("message", message, "devToken", token) : Map.of("message", message);
-    }
+
 
     public record LoginRequest(String username, String password) { }
     public record RegisterRequest(String username, String email, String password) { }

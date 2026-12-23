@@ -21,7 +21,7 @@ class AuthControllerTest {
         RoleRepository roles = mock(RoleRepository.class);
         JwtTokenService tokens = mock(JwtTokenService.class);
         AuthTokenStore store = mock(AuthTokenStore.class);
-        AuthController controller = new AuthController(users, passwords, roles, tokens, store, false);
+        AuthController controller = new AuthController(users, passwords, roles, tokens, store, mock(ContactVerification.class));
 
         when(tokens.verify("refresh-token", "refresh"))
                 .thenReturn(Map.of("jti", "jti-1", "sub", "7", "role_id", 4, "type", "refresh"));
@@ -36,7 +36,7 @@ class AuthControllerTest {
     @Test
     void registerRejectsMalformedEmailAndShortPassword() {
         AuthController controller = new AuthController(mock(UserRepository.class), mock(PasswordEncoder.class),
-                mock(RoleRepository.class), mock(JwtTokenService.class), mock(AuthTokenStore.class), false);
+                mock(RoleRepository.class), mock(JwtTokenService.class), mock(AuthTokenStore.class), mock(ContactVerification.class));
 
         var response = controller.register(new AuthController.RegisterRequest("customer", "not-an-email", "short"));
 

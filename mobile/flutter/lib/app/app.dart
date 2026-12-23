@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'theme.dart';
 import '../features/auth/auth.dart';
+import '../features/auth/verification.dart';
 import '../features/catalog/catalog.dart';
 import '../features/cart/cart.dart';
 import '../shared/models/models.dart';
@@ -184,6 +185,10 @@ class Shell extends ConsumerWidget {
             'Cart': '/cart'
           }.entries.map(
               (e) => ListTile(title: Text(e.key), onTap: () => c.go(e.value))),
+          if (auth.session != null)
+            for (final mode in [VerificationMode.email, VerificationMode.phone])
+              ListTile(title: Text(mode.title), onTap: () => Navigator.of(c).push(
+                MaterialPageRoute(builder: (_) => VerificationScreen(mode)))),
           if (auth.session != null)
             ListTile(title: const Text('Sign out'), onTap: () => auth.logout())
         ])),
@@ -1148,6 +1153,9 @@ class _LoginState extends ConsumerState<LoginScreen> {
               }
             },
             child: const Text('Sign in')),
+            TextButton(onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const VerificationScreen(VerificationMode.password))),
+              child: const Text('Forgot password?')),
         TextButton(
             onPressed: () => c.push('/register'),
             child: const Text('Create account'))

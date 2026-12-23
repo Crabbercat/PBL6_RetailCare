@@ -48,8 +48,8 @@ export default function Notifications() {
 
   const unread = items.filter((item) => !item.isRead).length;
   return <div className="container page">
-    <h1 className="page__title">Notifications{!loading && ` (${unread} unread)`}</h1>
+    <h1 className="page__title">Notifications{!loading && <span className="status-pill">{unread} unread</span>}</h1>
     {error && <p className="form-error" role="alert">{error}</p>}
-    {loading ? <p role="status">Loading notifications…</p> : items.length ? <div className="notification-list">{items.map((item) => <article className={`notification${item.isRead ? '' : ' notification--unread'}`} key={item.notificationId}><div><strong>{item.isRead ? 'Read' : 'New'}</strong><p>{item.message}</p><small>{formatTime(item.createdAt)}</small></div><div>{!item.isRead && <button className="btn btn--ghost btn--sm" disabled={actionId === item.notificationId} onClick={() => void markRead(item)}>Mark read</button>}<button className="btn btn--ghost btn--sm" disabled={actionId === item.notificationId} onClick={() => void remove(item)}>Delete</button></div></article>)}</div> : <p>No notifications.</p>}
+    {loading ? <p role="status">Loading notifications…</p> : items.length ? <div className="notification-list">{items.map((item) => <article className={`notification${item.isRead ? '' : ' notification--unread'}`} key={item.notificationId}><div><strong>{item.isRead ? 'Read' : 'New'}</strong><p>{item.message}</p><small>{formatTime(item.createdAt)}</small></div><div>{!item.isRead && <button className="btn btn--ghost btn--sm" disabled={actionId === item.notificationId} onClick={() => void markRead(item)}>Mark read</button>}<button className="btn btn--ghost btn--sm" disabled={actionId === item.notificationId} onClick={() => void remove(item)}>Delete</button></div></article>)}</div> : <section className="account-section"><h2>You are all caught up</h2><p>Order updates and repair messages will appear here.</p></section>}
   </div>;
 }

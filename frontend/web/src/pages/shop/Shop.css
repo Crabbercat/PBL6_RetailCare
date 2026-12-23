@@ -20,4 +20,4 @@
 .shop-category-intro h1 { margin: 0; font-size: clamp(1.8rem, 3vw, 2.6rem); line-height: 1.05; letter-spacing: -.055em; }
 .shop-category-intro p { max-width: 62ch; margin: 10px 0 0; color: var(--color-text-secondary); line-height: 1.6; }
 .shop-search { width: min(100%, 620px); margin: 0 auto 24px; }
-@media (max-width: 600px) { .shop-categories { gap: 16px; margin-right: -20px; padding-right: 20px; } }
+@media (max-width: 600px) { .shop-categories { gap: 16px; margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); } }

@@ -39,6 +39,7 @@ public class AuthTokenStore {
                     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                 )
                 """);
+        jdbc.execute("ALTER TABLE auth_action_tokens ADD COLUMN IF NOT EXISTS issued_email VARCHAR(255)");
     }
 
     public void saveRefresh(String jti, int userId, String tokenHash, LocalDateTime expiresAt) {
@@ -77,9 +78,18 @@ public class AuthTokenStore {
         jdbc.update("UPDATE auth_refresh_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL", userId);
     }
 
-    public void saveAction(int userId, String purpose, String tokenHash, LocalDateTime expiresAt) {
-        jdbc.update("INSERT INTO auth_action_tokens(user_id,purpose,token_hash,expires_at) VALUES (?,?,?,?)",
-                userId, purpose, tokenHash, Timestamp.valueOf(expiresAt));
+    public boolean saveAction(int userId, String purpose, String tokenHash, LocalDateTime expiresAt) {
+        jdbc.queryForObject("SELECT user_id FROM users WHERE user_id=? FOR UPDATE", Integer.class, userId);
+        if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM auth_action_tokens WHERE user_id=? AND purpose=?
+                    AND created_at > now() - interval '60 seconds')
+                """, Boolean.class, userId, purpose))) {
+            return false;
+        }
+        jdbc.update("UPDATE auth_action_tokens SET consumed_at=now() WHERE user_id=? AND purpose=? AND consumed_at IS NULL",userId,purpose);
+        jdbc.update("INSERT INTO auth_action_tokens(user_id,purpose,token_hash,expires_at,issued_email) SELECT ?,?,?,?,email FROM users WHERE user_id=?",
+                userId, purpose, tokenHash, Timestamp.valueOf(expiresAt), userId);
+        return true;
     }
 
     public Optional<Integer> consumeAction(String purpose, String tokenHash) {
@@ -88,6 +98,7 @@ public class AuthTokenStore {
                    SET consumed_at = CURRENT_TIMESTAMP
                  WHERE purpose = ?
                    AND token_hash = ?
+                   AND issued_email = (SELECT email FROM users WHERE users.user_id=auth_action_tokens.user_id)
                    AND consumed_at IS NULL
                    AND expires_at > CURRENT_TIMESTAMP
                 RETURNING user_id

@@ -1,3 +1,5 @@
+import '../repair/repair_key.dart';
+import 'admin.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -184,8 +186,7 @@ class _WorkflowState extends ConsumerState<WorkflowPage> {
                                       method:
                                           path == 'status' ? 'PATCH' : 'PUT',
                                       headers: {
-                                        'Idempotency-Key':
-                                            'repair-$id-${DateTime.now().microsecondsSinceEpoch}'
+                                        'Idempotency-Key': repairKey()
                                       }),
                                   data: {
                                     'repair_id': id,
@@ -247,7 +248,30 @@ class _WorkflowState extends ConsumerState<WorkflowPage> {
                         MaterialPageRoute(
                             builder: (_) => WorkflowPage('Activity',
                                 caseId: r['caseId'])))),
-                if (r['status'] == 'REQUESTED')
+                action('Inventory history', () async {
+                  try {
+                    final response = await api
+                        .get("$cases/${r['caseId']}/inventory-operations");
+                    if (!context.mounted) return;
+                    await showDialog<void>(
+                        context: context,
+                        builder: (c) => AlertDialog(
+                                title: const Text('Inventory history'),
+                                content: SingleChildScrollView(
+                                    child: Rows(rows: response.data as List)),
+                                actions: [
+                                  TextButton(
+                                      onPressed: () => Navigator.pop(c),
+                                      child: const Text('Close'))
+                                ]));
+                  } catch (_) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text('Cannot load inventory history.')));
+                    }
+                  }
+                }),
+                if (['REQUESTED', 'PENDING'].contains(r['status']))
                   Wrap(children: [
                     for (final a in ['Approve', 'Reject'])
                       action(a, () async {
@@ -269,6 +293,7 @@ class _WorkflowState extends ConsumerState<WorkflowPage> {
                           "$cases/${r['caseId']}/inventory-operations/retry"))),
               ])),
           if (tab == 'Purchase orders' && auth.isAdmin) ...[
+            RecordControls('purchase-orders', () => load()),
             for (final r in rows)
               ListTile(
                   title: Text("PO #${r['purchase_order_id']} · ${r['status']}"),
@@ -321,7 +346,15 @@ class _WorkflowState extends ConsumerState<WorkflowPage> {
             for (final r in rows)
               ListTile(
                   title: Text("${r['username']} · Role #${r['roleId']}"),
-                  subtitle: Text("${r['email']}")),
+                  subtitle: Text(r['email'] ?? ''),
+                  trailing: action('Notify', () async {
+                    final f = await ask("Notify ${r['username']}", ['Message']);
+                    if (f != null && mounted) {
+                      await load(() => api.post(
+                          "$identity/users/${r['userId']}/notifications",
+                          data: {'message': f['Message']}));
+                    }
+                  })),
             for (final k in ['user', 'role', 'permission'])
               action('Create $k', () async {
                 final f = await ask(
@@ -336,9 +369,18 @@ class _WorkflowState extends ConsumerState<WorkflowPage> {
                       }));
                 }
               }),
+            for (final p in permissions)
+              ListTile(
+                  title: Text(p['permissionName']),
+                  subtitle:
+                      RecordControls('permissions', () => load(), row: p)),
             for (final r in roles)
               ListTile(
                   title: Text("#${r['roleId']} · ${r['roleName']}"),
+                  subtitle: RecordControls('roles', () {
+                    selected = null;
+                    load();
+                  }, row: r),
                   selected: selected == r['roleId'],
                   onTap: busy
                       ? null

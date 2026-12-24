@@ -67,7 +67,7 @@ export default function Operations() {
   function access(path:string,method:string,data?:object) {
     void run(async()=>{
       await call('identity',path,method,data);
-      if(role) setAssigned(await call<Row[]>('identity','/roles/'+role+'/permissions'));
+      if(method==='DELETE' && path==='/roles/'+role){setRole('');setAssigned([]);}else if(role) setAssigned(await call<Row[]>('identity','/roles/'+role+'/permissions'));
     },true);
   }
   return <div className="account-area"><div className="container page"><div className="account-content">
@@ -88,8 +88,8 @@ export default function Operations() {
     </>}
     {section==='Cases' && cases.map(c=><section key={c.caseId} className="account-section">
       <h2>#{c.caseId} · {c.type} · {c.status}</h2><p>Order #{c.orderId} · {c.amount} · {c.reason}</p>
-      <CaseActivityPanel id={c.caseId} staff open={c.status==='REQUESTED'}/>
-      {c.status==='REQUESTED' && <form className="inline-form" onSubmit={e=>{
+      <CaseActivityPanel id={c.caseId} staff open={['REQUESTED','PENDING'].includes(c.status)}/>
+      {['REQUESTED','PENDING'].includes(c.status) && <form className="inline-form" onSubmit={e=>{
         e.preventDefault();const f=new FormData(e.currentTarget);
         void run(()=>call('sales','/payment-cases/'+c.caseId+'/approval','PATCH',{approved:f.get('decision')==='Approve',decisionReason:f.get('reason')}),true);
       }}><input name="reason" aria-label="Decision reason" placeholder="Decision reason" required/>
@@ -138,7 +138,20 @@ export default function Operations() {
     </section>}
     {section==='Directory' && admin && <DirectoryAdmin/>}
     {section==='Access' && admin && <>
-      <section className="account-section"><h2>Users</h2>{users.map(u=><p key={u.userId}>{u.username} · {u.email} · Role #{u.roleId}</p>)}
+      <section className="account-section"><h2>Users</h2>
+        <form className="profile-form" onSubmit={e=>{
+          e.preventDefault();
+          const form=e.currentTarget;
+          const data=new FormData(form);
+          const message=String(data.get('message')).trim();
+          if(message && window.confirm('Send notification to the selected user?')){
+            void run(async()=>{await call('identity','/users/'+data.get('recipient')+'/notifications','POST',{message});form.reset()});
+          }
+        }}>
+          <label>Recipient<select required defaultValue="" name="recipient"><option disabled value="">Choose user</option>{users.map(u=><option key={u.userId} value={u.userId}>{u.username}</option>)}</select></label>
+          <label>Notification<textarea required name="message"/></label>
+          <button className="btn btn--primary" disabled={busy}>Send notification</button>
+        </form>{users.map(u=><p key={u.userId}>{u.username} · {u.email} · Role #{u.roleId}</p>)}
         <form className="profile-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);access('/users','POST',{username:f.get('username'),email:f.get('email'),password:f.get('password'),roleId:Number(f.get('role'))});e.currentTarget.reset();}}>
           <label>Username<input name="username" required/></label><label>Email<input name="email" type="email" required/></label>
           <label>Password<input name="password" type="password" required minLength={8}/></label>
@@ -149,6 +162,23 @@ export default function Operations() {
       <section className="account-section"><h2>Roles & permissions</h2>
         {['role','permission'].map(k=><form className="inline-form" key={k} onSubmit={e=>{e.preventDefault();access('/'+k+'s','POST',{[k+'Name']:new FormData(e.currentTarget).get('name')});}}>
           <input name="name" required placeholder={'New '+k+' name'} aria-label={k+' name'}/><button disabled={busy} className="btn btn--ghost">Create {k}</button></form>)}
+        {(['role','permission'] as const).map(kind=><details key={kind}>
+          <summary>Manage {kind}s</summary>
+          {(kind==='role'?roles:permissions).map(row=>{
+            const id=row[kind+'Id'], field=kind+'Name', path='/'+kind+'s/'+id;
+            return <form key={id+':'+row[field]} className="inline-form" onSubmit={e=>{
+              e.preventDefault();
+              const value=String(new FormData(e.currentTarget).get('name')).trim();
+              if(value) access(path,'PUT',{[field]:value});
+            }}>
+              <input required aria-label={kind+' #'+id} name="name" defaultValue={row[field]}/>
+              <button className="btn btn--ghost" disabled={busy}>Save</button>
+              <button type="button" className="btn btn--ghost" disabled={busy} onClick={()=>{
+                if(window.confirm('Delete '+kind+' '+row[field]+'?')) access(path,'DELETE');
+              }}>Delete</button>
+            </form>
+          })}
+        </details>)}
         <select aria-label="Edit role permissions" disabled={busy} value={role} onChange={e=>{const id=e.target.value;setRole('');setAssigned([]);void run(async()=>{setAssigned(await call<Row[]>('identity','/roles/'+id+'/permissions'));setRole(id);});}}>
           <option value="" disabled>Choose a role</option>{roles.map(r=><option key={r.roleId} value={r.roleId}>{r.roleName}</option>)}</select>
         {role && permissions.map(p=>{const has=assigned.some(a=>a.permissionId===p.permissionId);return <button key={p.permissionId} className="btn btn--ghost" disabled={busy} onClick={()=>access('/roles/'+role+'/permissions/'+p.permissionId,has?'DELETE':'PUT')}>{has?'Remove':'Grant'} · {p.permissionName}</button>})}

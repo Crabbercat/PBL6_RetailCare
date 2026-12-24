@@ -4,7 +4,7 @@ import { Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import {
 	createAdminRecord,
 	deleteAdminRecord,
-	getOutboxMonitoring,
+	getOutboxMonitoring, getOrderOperations,
 	listAdminRecords,
 	updateAdminRecord,
 	type OutboxMonitoring,
@@ -31,6 +31,11 @@ const orderTransitions: Record<string, string[]> = {
 
 function statusChoices(collection: AdminCollection, record: AdminRecord | null) {
 	if (collection === 'orders' && record) return orderTransitions[String(record.status)] ?? [];
+	if (collection === 'payment_cases' && record) return ['REQUESTED','PENDING'].includes(String(record.status)) ? ['APPROVED','REJECTED'] : [];
+	if (collection === 'product_units' && record) {
+		const choices: Record<string,string[]> = { REGISTERED:['SOLD','RETIRED'], SOLD:['RETURNED','DEFECTIVE'], RETURNED:['REGISTERED','RETIRED'], DEFECTIVE:['RETIRED'] };
+		return choices[String(record.status)] ?? [];
+	}
 	if (collection !== 'payments') return null;
 	if (!record) return ['PENDING'];
 	if (record.status !== 'PENDING') return [];
@@ -105,12 +110,21 @@ export default function Admin() {
 	const entity = getAdminEntity(selectedCollection);
 	const statuses = statusChoices(selectedCollection, editing);
 	const statusOnlyCollections = ['orders', 'payments', 'payment_cases', 'product_units'];
-	const createFields = entity.collection === 'payments'
+	const createFields: AdminField[] = entity.collection === 'payment_cases' ? [
+		{ name:'payment_id', label:'Payment ID', type:'number', required:true },
+		{ name:'type', label:'Request type', type:'text', required:true },
+		{ name:'amount', label:'Amount', type:'number', required:true },
+		{ name:'reason', label:'Reason', type:'textarea', required:true },
+		...(formValues.type==='RETURN' ? [
+			{ name:'order_item_id', label:'Order item ID', type:'number' as const, required:true },
+			{ name:'quantity', label:'Quantity', type:'number' as const, required:true },
+		] : [])
+	] : entity.collection === 'payments'
 		? entity.fields
 		: entity.fields.filter((field) => field.name !== 'status');
 	const formFields = statusOnlyCollections.includes(entity.collection)
 		? editing
-			? entity.fields.filter((field) => field.name === 'status')
+			? entity.fields.filter((field) => field.name === 'status' || field.name === 'decision_reason')
 			: createFields
 		: entity.fields;
 	const records = recordsByCollection[selectedCollection] ?? [];
@@ -126,7 +140,7 @@ export default function Admin() {
 		setEditing(record ?? null);
 		const fields = statusOnlyCollections.includes(entity.collection)
 			? record
-				? entity.fields.filter((field) => field.name === 'status')
+				? entity.fields.filter((field) => field.name === 'status' || field.name === 'decision_reason')
 				: createFields
 			: entity.fields;
 		setFormValues(record
@@ -169,7 +183,13 @@ export default function Admin() {
 			}
 
 			if (editing) {
-				await updateAdminRecord(selectedCollection, getRecordKey(entity, editing), payload);
+				if (selectedCollection === 'product_units') {
+					if (payload.status === 'RETIRED' && !window.confirm('Confirm retirement has been approved?')) return;
+					if (payload.status === 'REGISTERED' && !window.confirm('Confirm inspection passed?')) return;
+					payload.retirement_approved = payload.status === 'RETIRED';
+					payload.inspection_passed = payload.status === 'REGISTERED';
+				}
+				await updateAdminRecord(selectedCollection, selectedCollection === 'product_units' ? String(editing.serial_number) : getRecordKey(entity, editing), payload);
 			} else {
 				await createAdminRecord(selectedCollection, payload);
 			}
@@ -270,6 +290,7 @@ export default function Admin() {
 								<p className="admin-muted">Updated every minute. Retry attempts count extra delivery attempts since data retention began.</p>
 							</div>
 						</div>
+						<OrderLookup />
 						{outboxError && <p className="admin-alert" role="alert">Monitoring unavailable: {outboxError}</p>}
 						{outbox && <>
 							<div className="admin-summary">
@@ -380,7 +401,11 @@ export default function Admin() {
 										{formFields.map((field) => (
 											<label className={`admin-field${field.type === 'textarea' ? ' admin-field--wide' : ''}`} key={field.name}>
 												<span>{field.label}{field.required && <b aria-hidden="true"> *</b>}</span>
-												{field.name === 'status' && statuses ? (
+												{field.name === 'type' && selectedCollection === 'payment_cases' ? (
+													<select required value={String(formValues.type??'')} onChange={e=>setFormValues({...formValues,type:e.target.value})}>
+														<option value="">Select type</option><option>RETURN</option><option>REFUND</option><option>DISPUTE</option>
+													</select>
+												) : field.name === 'status' && statuses ? (
 													<select name="status" required disabled={!statuses.length || saving}
 														value={String(formValues.status ?? '')}
 														onChange={(event) => setFormValues((current) => ({ ...current, status: event.target.value }))}>
@@ -440,7 +465,7 @@ export default function Admin() {
 									<p className="admin-form-note">
 										{statuses ? !statuses.length ? 'No manual status changes available.'
 											: selectedCollection === 'orders' ? 'Complete the order only after payment succeeds.'
-											: !editing ? 'New payments start as PENDING.'
+											: selectedCollection === 'payment_cases' ? 'Review the case before deciding.' : selectedCollection === 'product_units' ? 'Choose a valid device transition.' : !editing ? 'New payments start as PENDING.'
 											: editing.method === 'COD' ? 'Collect COD after the order enters PROCESSING and stock is committed.'
 											: 'Only the payment provider can confirm a successful transfer.'
 										: statusOnlyCollections.includes(entity.collection)
@@ -463,4 +488,34 @@ export default function Admin() {
 			</main>
 		</div>
 	);
+}
+
+function OrderLookup() {
+	const [rows, setRows] = useState<Awaited<ReturnType<typeof getOrderOperations>>>();
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState('');
+	async function search(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		const id = Number(new FormData(event.currentTarget).get('orderId'));
+		setBusy(true);
+		setError('');
+		setRows(undefined);
+		try { setRows(await getOrderOperations(id)); }
+		catch (e) { setError(e instanceof Error ? e.message : 'Lookup failed'); }
+		finally { setBusy(false); }
+	}
+	return <div style={{padding: 16}}>
+		<form onSubmit={search} style={{display:'flex', flexWrap:'wrap', gap:8}}>
+			<label className="admin-search"><Search size={16}/><input name="orderId" type="number" min="1" max="2147483647" required placeholder="Order ID" aria-label="Order ID" disabled={busy} onChange={() => {setRows(undefined); setError('');}}/></label>
+			<button className="admin-button admin-button--primary" disabled={busy}>{busy ? 'Checking…' : 'Check inventory history'}</button>
+		</form>
+		{error && <p role="alert">{error}</p>}
+		{rows?.length === 0 && <p role="status">No inventory operations for this order.</p>}
+		{rows?.map(row => <article key={row.operationId} style={{marginTop:12,overflowWrap:'anywhere'}}>
+			<strong>#{row.operationId} · {row.operationType} · {row.status}</strong>
+			<p>Variant: {row.variantId ?? '—'} · Quantity: {row.quantity ?? '—'} · Attempts: {row.attempts}</p>
+			{row.status === "RETRY" && row.nextAttemptAt && <p>Next attempt: {row.nextAttemptAt.replace('T',' ')}</p>}
+			{row.lastError && <p className="admin-alert">{row.lastError}</p>}
+		</article>)}
+	</div>;
 }

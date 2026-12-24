@@ -53,13 +53,16 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (c, s) => const Shell(child: CategoriesScreen())),
         GoRoute(
             path: '/brands',
-            builder: (c, s) => const Shell(child: BrandsScreen())),
+            builder: (c, s) =>
+                const Shell(child: DirectoryScreen('brands', 'Brands'))),
         GoRoute(
             path: '/deals',
-            builder: (c, s) => const Shell(child: DealsScreen())),
+            builder: (c, s) =>
+                const Shell(child: DirectoryScreen('offers', 'Deals'))),
         GoRoute(
             path: '/retail',
-            builder: (c, s) => const Shell(child: RetailScreen())),
+            builder: (c, s) => const Shell(
+                child: DirectoryScreen('stores', 'Retail locations'))),
         GoRoute(
             path: '/cart', builder: (c, s) => const Shell(child: CartScreen())),
         GoRoute(
@@ -183,7 +186,8 @@ class Shell extends ConsumerWidget {
             'Deals': '/deals',
             'Retail locations': '/retail',
             'Support': '/repair',
-            'Cart': '/cart'
+            'Cart': '/cart',
+            if (auth.isAdmin) 'Administration': '/admin'
           }.entries.map(
               (e) => ListTile(title: Text(e.key), onTap: () => c.go(e.value))),
           if (auth.session != null)
@@ -1045,61 +1049,72 @@ class CategoriesScreen extends ConsumerWidget {
           ]));
 }
 
-class BrandsScreen extends ConsumerWidget {
-  const BrandsScreen({super.key});
-  @override
-  Widget build(BuildContext c, WidgetRef r) => r.watch(catalogProvider).when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => StateMessage(message: '$e'),
-      data: (items) {
-        final brands = items
-            .map((x) => x.brand)
-            .whereType<String>()
-            .toSet()
-            .toList()
-          ..sort();
-        return ListView(padding: const EdgeInsets.all(16), children: [
-          Text('Brands', style: Theme.of(c).textTheme.headlineMedium),
-          ...brands.map((b) => ListTile(
-              title: Text(b),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => c.go('/shop?brand=${Uri.encodeComponent(b)}')))
-        ]);
-      });
-}
+final directoryProvider =
+    FutureProvider.autoDispose.family<List, String>((ref, kind) async {
+  final api = ref.watch(authProvider).api;
+  return (await api.get('/api/v1/sales/directory/$kind')).data as List;
+});
 
-class DealsScreen extends ConsumerWidget {
-  const DealsScreen({super.key});
+class DirectoryScreen extends ConsumerWidget {
+  const DirectoryScreen(this.kind, this.title, {super.key});
+  final String kind, title;
   @override
-  Widget build(BuildContext c, WidgetRef r) => r.watch(catalogProvider).when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => StateMessage(message: '$e'),
-      data: (items) => ListView(padding: const EdgeInsets.all(16), children: [
-            Text('Deals', style: Theme.of(c).textTheme.headlineMedium),
-            ProductGrid(
-                query: '',
-                sort: 'price',
-                limit: items
-                    .where((x) => x.price != null && x.quantity > 0)
-                    .length)
-          ]));
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final listings = ref.watch(directoryProvider(kind));
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Text(title, style: Theme.of(context).textTheme.headlineMedium),
+      listings.when(
+          loading: () => const LinearProgressIndicator(),
+          error: (_, stack) => Column(children: [
+                StatePanel(
+                    message: 'Listings unavailable.',
+                    retry: () => ref.invalidate(directoryProvider(kind))),
+                if (kind == 'brands')
+                  ref.watch(catalogProvider).maybeWhen(
+                      data: (items) => Column(children: [
+                            for (final name in items
+                                .map((p) => p.brand)
+                                .whereType<String>()
+                                .toSet())
+                              brand(context, name)
+                          ]),
+                      orElse: () => const SizedBox.shrink())
+              ]),
+          data: (rows) => Column(children: [
+                if (rows.isEmpty) const Text('No listings available.'),
+                for (final r in rows)
+                  Card(
+                      child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (kind == 'brands')
+                                  brand(context, r['name'])
+                                else
+                                  Text(r['name'],
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge),
+                                if (r['description'] != null)
+                                  Text(r['description']),
+                                if (kind == 'stores')
+                                  Text("Opening hours: ${r['hours']}"),
+                                if (kind == 'offers') ...[
+                                  SelectableText(
+                                      "${r['amount']}${r['mode'] == 'PERCENT' ? '%' : ' VND'} off · ${r['code']}"),
+                                  Text("Minimum order: ${r['minimum']} VND"),
+                                  Text("${r['starts']} – ${r['ends']}")
+                                ]
+                              ])))
+              ]))
+    ]);
+  }
 
-class RetailScreen extends StatelessWidget {
-  const RetailScreen({super.key});
-  @override
-  Widget build(BuildContext c) =>
-      ListView(padding: const EdgeInsets.all(16), children: const [
-        Text('Retail locations',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-        ListTile(
-            title: Text('HCMC Distribution Center'),
-            subtitle: Text('Ho Chi Minh City')),
-        ListTile(
-            title: Text('Main Warehouse'), subtitle: Text('Ho Chi Minh City')),
-        Text(
-            'Public store hours and in-store checkout are not exposed by the existing backend.')
-      ]);
+  Widget brand(BuildContext c, String name) => ListTile(
+      title: Text(name),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => c.go('/shop?brand=${Uri.encodeComponent(name)}'));
 }
 
 class CartScreen extends ConsumerWidget {

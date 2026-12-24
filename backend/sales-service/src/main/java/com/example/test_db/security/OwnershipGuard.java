@@ -37,6 +37,12 @@ public class OwnershipGuard {
         return scopeCustomer(null);
     }
 
+    /** Returns the authenticated customer user id when the request is made by a customer. */
+    public Integer currentCustomerUserId() {
+        Actor actor = actor();
+        return actor != null && actor.isCustomer() ? actor.userId() : null;
+    }
+
     public void requireOrder(Integer orderId) {
         requireOwner("SELECT c.user_id FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_id = ?",
                 orderId, "Không có quyền truy cập đơn hàng này");
@@ -74,6 +80,21 @@ public class OwnershipGuard {
         requireOwner("SELECT c.user_id FROM warranties w JOIN product_units u ON u.unit_id = w.unit_id "
                 + "JOIN customers c ON c.customer_id = u.customer_id WHERE u.serial_number = ?",
                 serialNumber, "Không có quyền truy cập bảo hành này");
+    }
+
+    public void requireAdmin() {
+        authenticatedUser();
+        if (actor().roleId() != 1) throw forbidden("Admin required");
+    }
+
+    public int authenticatedUser() {
+        Actor a = actor();
+        if (a == null || a.userId() <= 0 || a.roleId() < 1 || a.roleId() > 4) throw forbidden("Authentication required");
+        return a.userId();
+    }
+
+    public void requireCase(int id) {
+        requireOwner("SELECT c.user_id FROM payment_cases p JOIN orders o ON p.order_id=o.order_id JOIN customers c ON o.customer_id=c.customer_id WHERE p.case_id=?",id,"Case not accessible");
     }
 
     public void requireStaff() {

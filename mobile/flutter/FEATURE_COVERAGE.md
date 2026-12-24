@@ -15,6 +15,7 @@
 | Repair request list/create | Implemented | Repair service request endpoint |
 | Repair status/decision/payment/history | Implemented | Repair record, history, decision and payment endpoints |
 | Notifications list/read/delete | Implemented | Identity notification endpoints |
-| Admin collection lists | Partial | Sales collection list endpoints |
-| Admin collection lists and inventory | IN_PROGRESS | Sales collections and catalog/inventory list endpoints; CRUD contract helpers present |
-| Brands, deals, retail static routes | Implemented | Brand/deal catalog views and web-defined retail locations; no invented store checkout |
+| Sales administration | Implemented in UI | Customer CRUD, create and transition orders/payments/cases/units, create/update warranties |
+| Inventory administration | Implemented in UI | Six editable resources, transaction form, read-only ledger and purchase data, outbox monitoring |
+| Brands, deals, retail | Backend-dependent | Directory and management APIs; see [live API audit](API_AUDIT.md) for 404 responses |
+| Access and operations | Backend-dependent | Users, roles, permissions, notifications, procurement, technician and payment case workflows |

@@ -1,3 +1,4 @@
+import '../features/admin/workflows.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -186,9 +187,24 @@ class Shell extends ConsumerWidget {
           }.entries.map(
               (e) => ListTile(title: Text(e.key), onTap: () => c.go(e.value))),
           if (auth.session != null)
+            for (final tab in [
+              'Sessions',
+              if ([1, 2, 3].contains(auth.session?.user.roleId)) ...[
+                'Cases',
+                'Technician'
+              ],
+              if (auth.isAdmin) ...['Access', 'Purchase orders']
+            ])
+              ListTile(
+                  title: Text(tab),
+                  onTap: () => Navigator.of(c).push(
+                      MaterialPageRoute(builder: (_) => WorkflowPage(tab)))),
+          if (auth.session != null)
             for (final mode in [VerificationMode.email, VerificationMode.phone])
-              ListTile(title: Text(mode.title), onTap: () => Navigator.of(c).push(
-                MaterialPageRoute(builder: (_) => VerificationScreen(mode)))),
+              ListTile(
+                  title: Text(mode.title),
+                  onTap: () => Navigator.of(c).push(MaterialPageRoute(
+                      builder: (_) => VerificationScreen(mode)))),
           if (auth.session != null)
             ListTile(title: const Text('Sign out'), onTap: () => auth.logout())
         ])),
@@ -1153,9 +1169,11 @@ class _LoginState extends ConsumerState<LoginScreen> {
               }
             },
             child: const Text('Sign in')),
-            TextButton(onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const VerificationScreen(VerificationMode.password))),
-              child: const Text('Forgot password?')),
+        TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) =>
+                    const VerificationScreen(VerificationMode.password))),
+            child: const Text('Forgot password?')),
         TextButton(
             onPressed: () => c.push('/register'),
             child: const Text('Create account'))
@@ -1170,6 +1188,7 @@ class RegisterScreen extends ConsumerStatefulWidget {
 
 class _RegisterState extends ConsumerState<RegisterScreen> {
   final username = TextEditingController();
+  final phone = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
   String? error;
@@ -1177,6 +1196,11 @@ class _RegisterState extends ConsumerState<RegisterScreen> {
   Widget build(BuildContext c) => Scaffold(
       appBar: AppBar(title: const Text('Create account')),
       body: ListView(padding: const EdgeInsets.all(24), children: [
+        TextField(
+            controller: phone,
+            keyboardType: TextInputType.phone,
+            maxLength: 20,
+            decoration: const InputDecoration(labelText: 'Phone number')),
         TextField(
             controller: username,
             decoration: const InputDecoration(labelText: 'Username')),
@@ -1193,16 +1217,36 @@ class _RegisterState extends ConsumerState<RegisterScreen> {
         const SizedBox(height: 16),
         FilledButton(
             onPressed: () async {
-              if (username.text.trim().isEmpty ||
+              if (phone.text.trim().isEmpty ||
+                  username.text.trim().isEmpty ||
                   !email.text.contains('@') ||
-                  password.text.length < 6) {
+                  password.text.length < 8) {
                 setState(() => error =
-                    'Enter a valid username, email and password of at least 6 characters.');
+                    'Enter a valid phone, username, email and password of at least 8 characters.');
                 return;
               }
               try {
                 await ref.read(authProvider).register(
                     username.text.trim(), email.text.trim(), password.text);
+                try {
+                  await ref
+                      .read(authProvider)
+                      .api
+                      .post('/api/sales/customers', data: {
+                    'fullname': username.text.trim(),
+                    'phone': phone.text.trim(),
+                    'email': email.text.trim(),
+                    'address': ''
+                  });
+                } catch (_) {
+                  if (c.mounted) {
+                    ScaffoldMessenger.of(c).showSnackBar(const SnackBar(
+                        content: Text(
+                            'Account created. Complete your contact profile.')));
+                    c.go('/profile');
+                  }
+                  return;
+                }
                 if (!c.mounted) return;
                 c.go('/');
               } catch (e) {

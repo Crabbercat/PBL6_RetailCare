@@ -42,6 +42,8 @@ public class ServiceProxyController {
     private final String repairUrl;
     private final CircuitBreaker circuitBreaker;
     private final io.github.resilience4j.retry.Retry retry;
+    @Value("${CHECKOUT_GATEWAY_TOKEN:}")
+    private String checkoutGatewayToken = "";
 
     @Autowired
     public ServiceProxyController(
@@ -123,6 +125,11 @@ public class ServiceProxyController {
         Object roleId = request.getAttribute("retailcare.roleId");
         if (userId != null) spec.header("X-RetailCare-User-Id", String.valueOf(userId));
         if (roleId != null) spec.header("X-RetailCare-Role-Id", String.valueOf(roleId));
+        if (userId != null && "sales".equals(service) && !checkoutGatewayToken.isBlank()
+                && (targetPath.matches("/api/checkout(?:/[0-9]+)?")
+                    || targetPath.matches("/api/orders/[0-9]+/cancel"))) {
+            spec.header("X-RetailCare-Checkout-Token", checkoutGatewayToken);
+        }
         Object requestId = request.getAttribute(CorrelationIdFilter.REQUEST_ID_ATTRIBUTE);
         if (requestId != null) spec.header("X-Request-ID", String.valueOf(requestId));
         if (body != null && body.length > 0) spec.body(body);
@@ -158,10 +165,16 @@ public class ServiceProxyController {
             case "catalog", "sales" -> "/api" + requestPath;
             case "procurement" -> "/api/procurement" + requestPath;
             case "identity" -> requestPath.startsWith("/auth") ? requestPath : "/api" + requestPath;
-            case "inventory" -> requestPath.startsWith("/reservations")
+            case "inventory" -> requestPath.startsWith("/v1/inventory")
+                    ? "/api" + requestPath
+                    : requestPath.startsWith("/warehouses")
+                    ? "/api/v1" + requestPath
+                    : requestPath.startsWith("/reservations")
                     ? "/api/inventory" + requestPath
                     : "/api/v1/inventory" + requestPath;
-            case "repair" -> "/api/repair-service/v1" + requestPath;
+            case "repair" -> requestPath.startsWith("/api/repair-service/v1/")
+                    || requestPath.equals("/api/repair-service/v1")
+                    ? requestPath : "/api/repair-service/v1" + requestPath;
             default -> throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.NOT_FOUND, "Unknown API service");
         };

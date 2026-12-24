@@ -56,6 +56,39 @@ class SalesPaymentCaseTests {
     }
 
     @Test
+    void customerReturnRequiresOwnershipAndInspection() throws Exception {
+        var customer=salesService.createCustomer(new CustomerRequest("Returns","0908888777","Hue","returns@example.org"));
+        jdbcTemplate.update("UPDATE customers SET user_id=42 WHERE customer_id=?",customer.customerId());
+        var order=salesService.createOrder(new OrderRequest(customer.customerId(),List.of(new OrderItemRequest(31,2,new BigDecimal("25.00")))));
+        var payment=salesService.createPayment(new com.example.test_db.dto.PaymentRequest(order.orderId(),new BigDecimal("50.00"),"BANK_TRANSFER","PENDING"));
+        String event="return-line";
+        salesService.processMockWebhook(new MockPaymentWebhookRequest(payment.paymentId(),event,"SUCCESS",sign(event+":"+payment.paymentId()+":SUCCESS")));
+        var item=salesService.getOrderItems(order.orderId()).get(0);
+        var request=new PaymentCaseRequest(payment.paymentId(),"RETURN",new BigDecimal("25.00"),"Damaged",item.orderItemId(),1);
+        var http=new org.springframework.mock.web.MockHttpServletRequest();
+        var context=org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(new org.springframework.web.context.request.ServletRequestAttributes(http));
+        try {
+            http.addHeader("X-RetailCare-User-Id","43");
+            http.addHeader("X-RetailCare-Role-Id","4");
+            assertThatThrownBy(()->salesService.createPaymentCase(request)).isInstanceOf(RuntimeException.class);
+            http.removeHeader("X-RetailCare-User-Id");
+            http.addHeader("X-RetailCare-User-Id","42");
+            int id=salesService.createPaymentCase(request).caseId();
+            assertThat(salesService.getPaymentCasesForOrder(order.orderId())).hasSize(1);
+            salesService.addCaseNote(id,"EVIDENCE","Photo reference 1");
+            assertThatThrownBy(()->salesService.addCaseNote(id,"RECEIVED","not staff")).isInstanceOf(RuntimeException.class);
+            http.removeHeader("X-RetailCare-Role-Id");
+            http.addHeader("X-RetailCare-Role-Id","2");
+            assertThatThrownBy(()->salesService.approvePaymentCase(id,true,"early")).isInstanceOf(ResourceConflictException.class);
+            salesService.addCaseNote(id,"RECEIVED","arrived");
+            salesService.addCaseNote(id,"RESTOCK","inspected");
+            salesService.approvePaymentCase(id,true,"OK");
+            assertThat(salesService.getPaymentCaseInventoryOperations(id).get(0).quantity()).isEqualTo(1);
+        } finally {org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(context);}
+    }
+
+    @Test
     void refundApprovalIsCappedAndRestockIsRecordedOnce() throws Exception {
         var customer = salesService.createCustomer(new CustomerRequest("Case Customer", "0900000000", "Da Nang", "case@example.com"));
         var order = salesService.createOrder(new OrderRequest(customer.customerId(), List.of(
@@ -121,7 +154,9 @@ class SalesPaymentCaseTests {
                 payment.paymentId(), event, "SUCCESS",
                 sign(event + ":" + payment.paymentId() + ":SUCCESS")));
         var paymentCase = salesService.createPaymentCase(new PaymentCaseRequest(
-                payment.paymentId(), "RETURN", new BigDecimal("25.00"), "Return item"));
+                payment.paymentId(), "RETURN", new BigDecimal("25.00"), "Return item",
+                salesService.getOrderItems(order.orderId()).get(0).orderItemId(),1));
+        jdbcTemplate.update("UPDATE return_lines SET disposition='RESTOCK' WHERE case_id=?",paymentCase.caseId());
         var idempotencyKey = "payment-case:" + paymentCase.caseId() + ":variant:31";
         doThrow(new InventoryOperationRejectedException("Inventory rejected restock"))
                 .doNothing()
@@ -141,7 +176,7 @@ class SalesPaymentCaseTests {
 
     private static String sign(String payload) throws Exception {
         var mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec("retailcare-local-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        mac.init(new SecretKeySpec("development-only-mock-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
     }
 }

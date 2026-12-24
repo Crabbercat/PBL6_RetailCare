@@ -23,6 +23,20 @@ import './Admin.css';
 
 type RecordsByCollection = Partial<Record<AdminCollection, AdminRecord[]>>;
 
+const orderTransitions: Record<string, string[]> = {
+	PENDING: ['CONFIRMED', 'CANCELLED'],
+	CONFIRMED: ['PROCESSING', 'CANCELLED'],
+	PROCESSING: ['COMPLETED'],
+};
+
+function statusChoices(collection: AdminCollection, record: AdminRecord | null) {
+	if (collection === 'orders' && record) return orderTransitions[String(record.status)] ?? [];
+	if (collection !== 'payments') return null;
+	if (!record) return ['PENDING'];
+	if (record.status !== 'PENDING') return [];
+	return record.method === 'COD' ? ['SUCCESS', 'FAILED', 'CANCELLED'] : ['FAILED', 'CANCELLED'];
+}
+
 function formatCell(value: unknown, field: AdminField | undefined) {
 	if (value === null || value === undefined || value === '') return '—';
 	if (field?.type === 'datetime-local' && typeof value === 'string') {
@@ -69,16 +83,19 @@ export default function Admin() {
 	const loadAll = useCallback(async () => {
 		setLoading(true);
 		setLoadError(null);
-		try {
-			const entries = await Promise.all(
-				ADMIN_ENTITIES.map(async (entity) => [entity.collection, await listAdminRecords(entity.collection)] as const),
-			);
-			setRecordsByCollection(Object.fromEntries(entries));
-		} catch (error) {
-			setLoadError(error instanceof Error ? error.message : 'Unable to load administration data');
-		} finally {
-			setLoading(false);
-		}
+		const results = await Promise.allSettled(
+			ADMIN_ENTITIES.map(({ collection }) => listAdminRecords(collection)),
+		);
+		const records: RecordsByCollection = {};
+		const errors: string[] = [];
+		results.forEach((result, index) => {
+			const { collection } = ADMIN_ENTITIES[index];
+			if (result.status === 'fulfilled') records[collection] = result.value;
+			else errors.push(collection + ': ' + (result.reason instanceof Error ? result.reason.message : 'Request failed'));
+		});
+		setRecordsByCollection(records);
+		setLoadError(errors.join('; ') || null);
+		setLoading(false);
 	}, []);
 
 	useEffect(() => {
@@ -86,6 +103,7 @@ export default function Admin() {
 	}, [loadAll]);
 
 	const entity = getAdminEntity(selectedCollection);
+	const statuses = statusChoices(selectedCollection, editing);
 	const statusOnlyCollections = ['orders', 'payments', 'payment_cases', 'product_units'];
 	const createFields = entity.collection === 'payments'
 		? entity.fields
@@ -362,7 +380,16 @@ export default function Admin() {
 										{formFields.map((field) => (
 											<label className={`admin-field${field.type === 'textarea' ? ' admin-field--wide' : ''}`} key={field.name}>
 												<span>{field.label}{field.required && <b aria-hidden="true"> *</b>}</span>
-												{field.type === 'textarea' ? (
+												{field.name === 'status' && statuses ? (
+													<select name="status" required disabled={!statuses.length || saving}
+														value={String(formValues.status ?? '')}
+														onChange={(event) => setFormValues((current) => ({ ...current, status: event.target.value }))}>
+														<option disabled value={String(editing?.status ?? '')}>
+															{editing ? String(editing.status) + ' (current)' : 'Select status'}
+														</option>
+														{statuses.map(status => <option key={status} value={status}>{status}</option>)}
+													</select>
+												) : field.type === 'textarea' ? (
 													<textarea
 														name={field.name}
 														value={String(formValues[field.name] ?? '')}
@@ -411,7 +438,12 @@ export default function Admin() {
 									</div>
 									{mutationError && <p className="admin-alert" role="alert">{mutationError}</p>}
 									<p className="admin-form-note">
-										{statusOnlyCollections.includes(entity.collection)
+										{statuses ? !statuses.length ? 'No manual status changes available.'
+											: selectedCollection === 'orders' ? 'Complete the order only after payment succeeds.'
+											: !editing ? 'New payments start as PENDING.'
+											: editing.method === 'COD' ? 'Collect COD after the order enters PROCESSING and stock is committed.'
+											: 'Only the payment provider can confirm a successful transfer.'
+										: statusOnlyCollections.includes(entity.collection)
 											? editing
 												? 'Orders can be updated through the backend status endpoint; order deletion is not supported.'
 												: 'Create an order with one item. Product variants are managed by Inventory Service.'
@@ -419,7 +451,7 @@ export default function Admin() {
 									</p>
 									<footer className="admin-modal__actions">
 										<button type="button" className="admin-button" onClick={closeForm} disabled={saving}>Cancel</button>
-										<button type="submit" className="admin-button admin-button--primary" disabled={saving}>
+										<button type="submit" className="admin-button admin-button--primary" disabled={saving || (statuses !== null && !statuses.includes(String(formValues.status ?? '')))}>
 											{saving ? 'Saving...' : editing ? 'Save changes' : 'Create record'}
 										</button>
 									</footer>

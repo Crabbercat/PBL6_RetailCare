@@ -45,6 +45,7 @@ public class InventoryAdminAuthorizationInterceptor implements HandlerIntercepto
         if (claimAsLong(claims.get("role_id")) != 1L) {
             return reject(response, HttpStatus.FORBIDDEN, "Administrator permission is required");
         }
+        request.setAttribute("inventory.actor",claimAsLong(claims.get("sub")));
         return true;
     }
 

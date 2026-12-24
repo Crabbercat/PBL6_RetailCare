@@ -44,6 +44,24 @@ public class AuthController {
         this.contacts = contacts;
     }
 
+    private int sessionOwner(HttpServletRequest request) {
+        var header=request.getHeader(HttpHeaders.AUTHORIZATION);
+        var claims=header!=null && header.startsWith("Bearer ") ? tokens.verify(header.substring(7),"access") : null;
+        if (claims==null) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        return Integer.parseInt(claims.get("sub").toString());
+    }
+
+    @org.springframework.web.bind.annotation.GetMapping("/sessions")
+    public java.util.List<Map<String,Object>> sessions(HttpServletRequest request) {
+        return tokenStore.sessions(sessionOwner(request));
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/sessions/{jti}")
+    public ResponseEntity<Void> revokeSession(HttpServletRequest request,@org.springframework.web.bind.annotation.PathVariable String jti) {
+        tokenStore.revokeSession(sessionOwner(request),jti);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/register")
     public ResponseEntity<?> register(@RequestBody RegisterRequest request) {
         if (request == null || request.username() == null || request.username().trim().length() < 3

@@ -70,12 +70,16 @@ class AccountRepository {
           {required int paymentId,
           required String type,
           required double amount,
-          required String reason}) =>
+          required String reason,
+          int? orderItemId,
+          int? quantity}) =>
       api.post('/api/sales/payment-cases', data: {
         'paymentId': paymentId,
         'type': type,
         'amount': amount,
-        'reason': reason
+        'reason': reason,
+        if (type == 'RETURN') 'orderItemId': orderItemId,
+        if (type == 'RETURN') 'quantity': quantity
       });
 }
 

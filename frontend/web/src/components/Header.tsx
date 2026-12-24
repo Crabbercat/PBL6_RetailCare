@@ -19,7 +19,8 @@ export default function Header() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
-  const tabs = isAdminUser(user) ? [...TABS, { label: 'Admin', to: '/admin' }] : TABS;
+  const tabs = [...TABS, ...(isAdminUser(user) ? [{ label: 'Admin', to: '/admin' }] : [])];
+  if (user && [1,2,3].includes(user.roleId)) tabs.push({ label: 'Staff', to: '/operations' });
 
   const toggleTheme = () => {
     const next = theme === 'light' ? 'dark' : 'light';
@@ -52,8 +53,7 @@ export default function Header() {
   const openSearch = () => navigate('/shop?focus=search');
   const handleProfile = () => {
     setSettingsOpen(false);
-    if (user) navigate('/profile');
-    else setProfileOpen((open) => !open);
+    setProfileOpen((open) => !open);
   };
 
   return <header className="header">
@@ -72,7 +72,7 @@ export default function Header() {
         <Link to="/cart" className="icon-btn" aria-label={`Cart, ${count} items`} title="Cart"><ShoppingCart size={20} />{count > 0 && <span className="icon-btn__badge">{count}</span>}</Link>
         <div className="popover-anchor" ref={profileRef}>
           <button type="button" className="icon-btn" aria-label="Profile" aria-expanded={profileOpen} aria-haspopup="dialog" title="Profile" onClick={handleProfile}><UserRound size={20} /></button>
-          {profileOpen && <div className="popover profile-popover" role="dialog" aria-label="Profile options"><strong>{user ? `Signed in as ${user.username}` : 'You are not signed in'}</strong>{user ? <><Link to="/profile" onClick={() => setProfileOpen(false)}>View profile</Link><button type="button" onClick={() => { signOut(); setProfileOpen(false); }}>Sign out</button></> : <><p>Sign in to view your orders, devices and warranty.</p><Link className="btn btn--primary btn--sm" to="/auth/login" onClick={() => setProfileOpen(false)}>Sign in</Link><Link className="btn btn--ghost btn--sm" to="/auth/register" onClick={() => setProfileOpen(false)}>Create account</Link></>}</div>}
+          {profileOpen && <div className="popover profile-popover" role="dialog" aria-label="Profile options"><strong>{user ? `Signed in as ${user.username}` : 'You are not signed in'}</strong>{user ? <><Link to="/profile" onClick={() => setProfileOpen(false)}>Profile</Link><button type="button" onClick={() => { signOut(); setProfileOpen(false); }}>Logout</button></> : <><p>Sign in to view your orders, devices and warranty.</p><Link className="btn btn--primary btn--sm" to="/auth/login" onClick={() => setProfileOpen(false)}>Sign in</Link><Link className="btn btn--ghost btn--sm" to="/auth/register" onClick={() => setProfileOpen(false)}>Create account</Link></>}</div>}
         </div>
         <div className="popover-anchor settings-anchor" ref={settingsRef}>
           <button type="button" className="icon-btn" aria-label="Settings" aria-expanded={settingsOpen} aria-haspopup="dialog" title="Settings" onClick={() => { setProfileOpen(false); setSettingsOpen((open) => !open); }}><Settings size={20} /></button>

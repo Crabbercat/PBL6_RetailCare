@@ -71,6 +71,14 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
         if (path.startsWith("/api/identity/v1/") && roleId != 1 && !isUserNotificationRequest(path)) {
             return reject(response, "Administrator permission is required", 403);
         }
+        if (!Set.of(1,2,3).contains(roleId)) {
+            boolean staffRepair = path.startsWith("/api/repair/") &&
+                (path.matches(".*/repair-records/[0-9]+/(status|diagnosis|completion)/?")
+                || (path.matches(".*/service-requests/?") && "GET".equals(request.getMethod())
+                    && request.getParameter("customer_id")==null));
+            if (staffRepair || (path.startsWith("/api/inventory") && !"GET".equals(request.getMethod())))
+                return reject(response,"Staff permission is required",403);
+        }
         if (path.startsWith("/api/catalog/admin/") && roleId == 4) return reject(response, "Staff permission is required", 403);
         if (path.startsWith("/api/catalog/") && !"GET".equalsIgnoreCase(request.getMethod()) && roleId > 3) {
             return reject(response, "Staff permission is required", 403);
@@ -87,7 +95,8 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
 
     private boolean isPublicRead(HttpServletRequest request, String path) {
         if (!"GET".equalsIgnoreCase(request.getMethod())) return false;
-        return path.equals("/api/inventory")
+        return path.matches("/api/sales/directory/(brands|stores|offers)")
+                || path.equals("/api/inventory")
                 || path.startsWith("/api/catalog/categories")
                 || path.startsWith("/api/catalog/products")
                 || path.startsWith("/api/catalog/product_variants")

@@ -136,6 +136,13 @@ public class SalesManagementService {
 	@Transactional
 	public CustomerResponse createCustomer(CustomerRequest request) {
 		var customer = new Customer();
+		// A newly registered customer has no Sales profile yet. Bind a profile
+		// created through the authenticated API to that Identity user so subsequent
+		// ownership checks and profile loads can find it.
+		var authenticatedCustomerUserId = ownership.currentCustomerUserId();
+		if (authenticatedCustomerUserId != null) {
+			customer.setUserId(authenticatedCustomerUserId);
+		}
 		applyCustomerRequest(customer, request);
 		return toCustomerResponse(customerRepository.save(customer));
 	}
@@ -206,11 +213,19 @@ public class SalesManagementService {
 			var quantity = previous == null ? itemRequest.quantity() : previous.quantity() + itemRequest.quantity();
 			groupedItems.put(itemRequest.variantId(), new OrderItemRequest(itemRequest.variantId(), quantity, itemRequest.unitPrice()));
 		}
-		return persistPricedOrder(customer, request.warehouseId(), idempotencyKey, priceItems(groupedItems.values()));
+		return persistPricedOrder(customer, request.warehouseId(), idempotencyKey, priceItems(groupedItems.values()), "");
 	}
 
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
-	public CheckoutResponse checkout(String key, CheckoutRequest request) {
+	public BigDecimal quote(CheckoutRequest request) {
+        ownership.checkoutCustomer();
+        var items = priceItems(request.items().stream().map(i -> new OrderItemRequest(i.variantId(), i.quantity(), null)).toList());
+        var total = items.stream().map(i -> i.unitPrice().multiply(BigDecimal.valueOf(i.quantity()))).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.subtract(Promotions.discount(jdbcTemplate, Promotions.normalize(request.coupon()), total, false));
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public CheckoutResponse checkout(String key, CheckoutRequest request) {
 		var customerId = ownership.checkoutCustomer();
 		var quantities = new java.util.TreeMap<Integer, Integer>();
 		try {
@@ -220,7 +235,8 @@ public class SalesManagementService {
 		} catch (ArithmeticException exception) {
 			throw new InvalidRequestException("Total quantity exceeds the supported range");
 		}
-		var fingerprint = request.paymentMethod().name() + ":" + quantities;
+		var coupon = Promotions.normalize(request.coupon());
+        var fingerprint = request.paymentMethod().name() + ":" + quantities + (coupon.isEmpty() ? "" : ":" + coupon);
 		var existing = checkoutOrder(customerId, key, fingerprint);
 		if (existing != null) return checkoutStatus(existing);
 
@@ -236,7 +252,9 @@ public class SalesManagementService {
 					Integer.class, customerId);
 			var replay = checkoutOrder(customerId, key, fingerprint);
 			if (replay != null) return replay;
-			var order = persistPricedOrder(findCustomer(customerId), null, null, items);
+			var order = persistPricedOrder(findCustomer(customerId), null, null, items, coupon);
+            if (request.expectedTotal()!=null && request.expectedTotal().compareTo(order.totalAmount())!=0)
+                throw new InvalidRequestException("Total changed. Apply the code again.");
 			jdbcTemplate.update("""
 					INSERT INTO sales_checkouts (customer_id, checkout_key, request_fingerprint, order_id, payment_method)
 					VALUES (?, ?, ?, ?, ?)
@@ -358,7 +376,7 @@ public class SalesManagementService {
 	}
 
 	private OrderResponse persistPricedOrder(Customer customer, Integer warehouseId, String idempotencyKey,
-			List<OrderItemRequest> items) {
+			List<OrderItemRequest> items, String coupon) {
 		var order = new SalesOrder();
 		order.setCustomer(customer);
 		order.setWarehouseId(warehouseId == null ? 1 : warehouseId);
@@ -383,7 +401,12 @@ public class SalesManagementService {
 				total = total.add(subtotal);
 		}
 
-		order.setTotalAmount(total);
+		if (!coupon.isEmpty()) {
+            var discount = Promotions.discount(jdbcTemplate, coupon, total, true);
+            jdbcTemplate.update("INSERT INTO coupon_uses(order_id,code,discount) VALUES(?,?,?)", order.getOrderId(), coupon, discount);
+            total = total.subtract(discount);
+        }
+        order.setTotalAmount(total);
 		return toOrderResponse(orderRepository.save(order));
 	}
 
@@ -511,6 +534,13 @@ public class SalesManagementService {
 		return paymentRepository.findByOrderOrderIdOrderByPaidAtDesc(orderId).stream()
 				.map(this::toPaymentResponse)
 				.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public List<PaymentResponse> getPayments(int page, int size) {
+		ownership.requireAuthenticatedStaff();
+		var pageable = PageRequest.of(page - 1, size, Sort.by("paymentId").descending());
+		return paymentRepository.findAll(pageable).map(this::toPaymentResponse).getContent();
 	}
 
 	public PaymentResponse getPayment(Integer paymentId) {
@@ -743,7 +773,7 @@ public class SalesManagementService {
 
 	@Transactional
 	public PaymentCaseResponse createPaymentCase(PaymentCaseRequest request) {
-		ownership.requireStaff();
+		ownership.requirePayment(request.paymentId());
 		var payment = paymentRepository.findById(request.paymentId())
 				.orElseThrow(() -> new ResourceNotFoundException("Payment", request.paymentId()));
 		var type = normalizeStatus(request.type(), Set.of("RETURN", "REFUND", "DISPUTE"), "payment case");
@@ -764,6 +794,19 @@ public class SalesManagementService {
 			return statement;
 		}, keyHolder);
 		var caseId = keyHolder.getKey().intValue();
+        if ("RETURN".equals(type)) {
+            if (request.orderItemId()==null || request.quantity()==null || request.quantity()<1)
+                throw new InvalidRequestException("Select an order item and return quantity");
+            jdbcTemplate.queryForObject("SELECT payment_id FROM payments WHERE payment_id=? FOR UPDATE",Integer.class,request.paymentId());
+            if (jdbcTemplate.queryForObject("SELECT COUNT(*) FROM payment_cases p JOIN inventory_operations o ON o.case_id=p.case_id WHERE p.order_id=? AND p.type='REFUND'",Integer.class,payment.getOrder().getOrderId())>0)
+                throw new ResourceConflictException("Refund already includes stock reversal");
+            var rows = jdbcTemplate.queryForList("SELECT quantity FROM order_items WHERE order_item_id=? AND order_id=? FOR UPDATE",
+                    Integer.class, request.orderItemId(), payment.getOrder().getOrderId());
+            int used = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(l.quantity),0) FROM return_lines l JOIN payment_cases p ON p.case_id=l.case_id WHERE l.order_item_id=? AND p.status<>'REJECTED'",Integer.class,request.orderItemId());
+            if (rows.isEmpty() || request.quantity()>rows.get(0)-used)
+                throw new InvalidRequestException("Invalid item or excess return quantity");
+            jdbcTemplate.update("INSERT INTO return_lines VALUES (?,?,?,'REQUESTED')",caseId,request.orderItemId(),request.quantity());
+        }
 		return getPaymentCase(caseId);
 	}
 
@@ -795,10 +838,21 @@ public class SalesManagementService {
 				throw new InvalidRequestException("Approved refunds cannot exceed the paid amount");
 			}
 		}
-		var status = approved ? "APPROVED" : "REJECTED";
+		if (approved && "RETURN".equals(current.type())) {
+            var lines = jdbcTemplate.queryForList("SELECT l.disposition,l.quantity,i.variant_id FROM return_lines l JOIN order_items i ON i.order_item_id=l.order_item_id WHERE l.case_id=?", caseId);
+            if (lines.isEmpty() || !Set.of("RESTOCK","HOLD","EXCHANGE").contains(lines.get(0).get("disposition")))
+                throw new ResourceConflictException("Receive and inspect this return first");
+            var line=lines.get(0);
+            if ("RESTOCK".equals(line.get("disposition"))) {
+                var order=findOrder(current.orderId());
+                inventoryOperationOutbox.enqueueCaseRestock(caseId,current.orderId(),order.getWarehouseId(),
+                    java.util.List.of(new OrderItemRequest(((Number)line.get("variant_id")).intValue(),((Number)line.get("quantity")).intValue(),null)),false);
+            }
+        }
+        var status = approved ? "APPROVED" : "REJECTED";
 		jdbcTemplate.update("UPDATE payment_cases SET status = ?, approved_at = CURRENT_TIMESTAMP, decision_reason = ? WHERE case_id = ?",
 				status, blankToNull(decisionReason), caseId);
-		if (approved && Set.of("REFUND", "RETURN").contains(current.type()) && current.paymentId() != null) {
+		if (approved && "REFUND".equals(current.type()) && current.paymentId() != null) {
 			var payment = paymentRepository.findById(current.paymentId()).orElseThrow();
 			boolean releaseBeforeRestock = false;
 			if ("REFUND".equals(current.type()) && "SUCCESS".equals(normalizePaymentStatus(payment.getStatus()))) {
@@ -818,7 +872,7 @@ public class SalesManagementService {
 								"AND (prior.restocked_at IS NOT NULL OR EXISTS " +
 								"(SELECT 1 FROM inventory_operations io WHERE io.case_id = prior.case_id))",
 						Integer.class, payment.getPaymentId(), caseId) > 0;
-				if (!restockAlreadyRecorded) {
+				if (!restockAlreadyRecorded && jdbcTemplate.queryForObject("SELECT count(*) FROM payment_cases WHERE order_id=? AND type='RETURN' AND status<>'REJECTED'",Integer.class,current.orderId())==0) {
 					var quantitiesByVariant = new LinkedHashMap<Integer, Integer>();
 					for (var item : orderItemRepository.findByOrderOrderId(payment.getOrder().getOrderId())) {
 						quantitiesByVariant.merge(item.getVariantId(), item.getQuantity(), Math::addExact);
@@ -858,7 +912,7 @@ public class SalesManagementService {
 	}
 
 	public PaymentCaseResponse getPaymentCase(Integer caseId) {
-		ownership.requireStaff();
+		ownership.requireCase(caseId);
 		try {
 			return jdbcTemplate.queryForObject(
 				"SELECT case_id, order_id, payment_id, type, status, amount, reason, created_at, approved_at, decision_reason, restocked_at FROM payment_cases WHERE case_id = ?",
@@ -876,7 +930,7 @@ public class SalesManagementService {
 	}
 
 	public List<PaymentCaseResponse> getPaymentCasesForOrder(Integer orderId) {
-		ownership.requireStaff();
+		ownership.requireOrder(orderId);
 		findOrder(orderId);
 		return jdbcTemplate.query(
 				"SELECT case_id, order_id, payment_id, type, status, amount, reason, created_at, approved_at, decision_reason, restocked_at FROM payment_cases WHERE order_id = ? ORDER BY created_at DESC, case_id DESC",
@@ -1261,4 +1315,29 @@ public class SalesManagementService {
 		return new WarrantyResponse(warranty.getWarrantyId(), warranty.getUnit().getUnitId(), warranty.getType(),
 				warranty.getStartDate(), warranty.getEndDate(), warranty.getStatus());
 	}
+    public java.util.Map<String,Object> activity(int caseId) {
+        ownership.authenticatedUser();
+        getPaymentCase(caseId);
+        return java.util.Map.of("notes",jdbcTemplate.queryForList("SELECT author_id,action,body,created_at FROM case_notes WHERE case_id=? ORDER BY id",caseId),
+            "lines",jdbcTemplate.queryForList("SELECT order_item_id,quantity,disposition FROM return_lines WHERE case_id=?",caseId));
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public java.util.Map<String,Object> addCaseNote(int caseId,String action,String body) {
+        int user=ownership.authenticatedUser();
+        ownership.requireCase(caseId);
+        if (!"REQUESTED".equals(jdbcTemplate.queryForObject("SELECT status FROM payment_cases WHERE case_id=? FOR UPDATE",String.class,caseId)))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Case closed");
+
+        if (!java.util.Set.of("MESSAGE","EVIDENCE").contains(action)) {
+            ownership.requireAuthenticatedStaff();
+            if (!java.util.Set.of("RECEIVED","RESTOCK","HOLD","EXCHANGE").contains(action)
+                    || jdbcTemplate.update("UPDATE return_lines SET disposition=? WHERE case_id=? AND disposition=?",action,caseId,
+                       action.equals("RECEIVED")?"REQUESTED":"RECEIVED")!=1)
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Invalid inspection step");
+        }
+        jdbcTemplate.update("INSERT INTO case_notes(case_id,author_id,action,body) VALUES(?,?,?,?)",caseId,user,action,body.trim());
+        return activity(caseId);
+    }
+
 }

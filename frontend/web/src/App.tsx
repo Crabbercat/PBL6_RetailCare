@@ -1,3 +1,4 @@
+import Operations from './pages/admin/Operations';
 import { useAuth } from './auth/AuthContext';
 import AccountLayout from './pages/account/AccountLayout';
 import Verification from './pages/auth/Verification';
@@ -60,6 +61,7 @@ export default function App() {
 				<Route path="deals" element={<Deals />} />
 				<Route path="support" element={<About />} />
 				<Route path="retail" element={<Retail />} />
+				<Route path="operations" element={<ProtectedRoute><Operations /></ProtectedRoute>} />
 				<Route path="admin" element={<AdminRoute><Admin /></AdminRoute>} />
 				<Route path="admin/inventory" element={<AdminRoute><Inventory /></AdminRoute>} />
 				<Route path="*" element={<Placeholder title="Page not found" />} />

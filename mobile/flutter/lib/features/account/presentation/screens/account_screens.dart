@@ -1,3 +1,4 @@
+import '../../../admin/workflows.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -240,7 +241,7 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
         repo.orderItems(id),
         repo.orderHistory(id),
         repo.orderPayments(id),
-        if (!isCustomer) repo.paymentCases(id)
+        repo.paymentCases(id)
       ]);
       if (mounted) {
         setState(() {
@@ -267,9 +268,12 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
     if (payment == null) return;
     final amount = TextEditingController(), reason = TextEditingController();
     String type = 'REFUND';
+    int? itemId;
+    int qty = 1;
     final result = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
+                scrollable: true,
                 title: const Text('Payment case'),
                 content: Column(mainAxisSize: MainAxisSize.min, children: [
                   DropdownButtonFormField<String>(
@@ -283,6 +287,22 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
                             value: 'DISPUTE', child: Text('Dispute'))
                       ],
                       onChanged: (v) => type = v ?? type),
+                  DropdownButtonFormField<int>(
+                      isExpanded: true,
+                      decoration:
+                          const InputDecoration(labelText: 'Item for returns'),
+                      items: items
+                          .map((x) => DropdownMenuItem<int>(
+                              value: x['orderItemId'] as int,
+                              child: Text('Variant #undefined')))
+                          .toList(),
+                      onChanged: (v) => itemId = v),
+                  TextFormField(
+                      initialValue: '1',
+                      decoration:
+                          const InputDecoration(labelText: 'Return quantity'),
+                      keyboardType: TextInputType.number,
+                      onChanged: (v) => qty = int.tryParse(v) ?? 0),
                   TextField(
                       controller: amount,
                       keyboardType: TextInputType.number,
@@ -311,7 +331,9 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
             paymentId: payment['paymentId'],
             type: type,
             amount: double.parse(amount.text),
-            reason: reason.text.trim());
+            reason: reason.text.trim(),
+            orderItemId: itemId,
+            quantity: qty);
         await _load();
       } catch (e) {
         if (mounted) setState(() => error = e.toString());
@@ -364,16 +386,20 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
         OutlinedButton(
             onPressed: cancelling ? null : _cancelOrder,
             child: const Text('Cancel order')),
-      if (!isCustomer && payments.isNotEmpty)
+      if (payments.isNotEmpty)
         OutlinedButton(
             onPressed: _caseForm, child: const Text('Create payment case')),
       Text('Status history', style: Theme.of(c).textTheme.titleLarge),
       ...history.map((x) => ListTile(
           title: Text('${x['fromStatus']} → ${x['toStatus']}'),
           subtitle: Text('${x['reason'] ?? ''} · ${x['createdAt'] ?? ''}'))),
-      if (!isCustomer)
-        Text('Payment cases', style: Theme.of(c).textTheme.titleLarge),
+      Text('Payment cases', style: Theme.of(c).textTheme.titleLarge),
       ...cases.map((x) => ListTile(
+          onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) =>
+                      WorkflowPage('Activity', caseId: x['caseId']))),
           title: Text('${x['type']} · ${x['status']}'),
           subtitle: Text(x['reason'] ?? '')))
     ]);

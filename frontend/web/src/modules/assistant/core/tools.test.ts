@@ -54,6 +54,7 @@ const sampleArgs: Record<string, Record<string, unknown>> = {
   update_repair_status: { repair_id: 9001, status: 'DIAGNOSING' },
   complete_repair: { repair_id: 9001, repair_result: 'r' },
   submit_customer_decision: { repair_id: 9001, decision: 'APPROVE' },
+  confirm_device_returned: { repair_id: 9001 },
 };
 
 describe.each(REPAIR_TOOLS.map((def) => [def.name, def] as const))('%s', (_name, def) => {
@@ -81,13 +82,16 @@ describe.each(REPAIR_TOOLS.map((def) => [def.name, def] as const))('%s', (_name,
     for (const key of def.autofill) expect(modelKeys, `${key} must not be a model argument`).not.toContain(key);
   });
 
-  it('uses the same enums as OpenAPI', () => {
+  it('uses enums allowed by OpenAPI', () => {
     const body = operation.requestBody?.content['application/json']?.schema;
     if (!body) return;
     const { schema } = deref(body, OPENAPI);
     const model = parameters(def.name);
     for (const [key, prop] of Object.entries(schema.properties ?? {})) {
-      if (prop.enum) expect(model.properties?.[key]?.enum, key).toEqual(prop.enum);
+      if (!prop.enum || def.autofill.includes(key)) continue;
+      const modelEnum = model.properties?.[key]?.enum ?? [];
+      expect(modelEnum.length, key).toBeGreaterThan(0);
+      for (const value of modelEnum) expect(prop.enum, key).toContain(value);
     }
   });
 
@@ -106,7 +110,7 @@ describe('contract and executors', () => {
     expect(Object.keys(EXECUTORS).sort()).toEqual(CONTRACT.map((tool) => tool.name).sort());
     expect(TOOLS).toHaveLength(CONTRACT.length);
     expect(contractFor('TECHNICIAN', 'GOAL')).toHaveLength(10);
-    expect(contractFor('CUSTOMER', 'GOAL')).toHaveLength(4);
+    expect(contractFor('CUSTOMER', 'GOAL')).toHaveLength(5);
   });
 
   it('takes name, kind, description and argument rules from the contract', () => {

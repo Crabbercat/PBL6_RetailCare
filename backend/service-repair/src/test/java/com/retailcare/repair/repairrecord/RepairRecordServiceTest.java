@@ -108,9 +108,73 @@ class RepairRecordServiceTest {
     void otherTechnicianIsForbiddenBeforeTheTransitionIsChecked() {
         givenRecord(RepairStatus.DIAGNOSING, TECHNICIAN);
 
-        // DIAGNOSING -> RETURNED is also invalid, but 403 comes first
-        assertError(() -> service.updateStatus(Caller.technician(OTHER_TECHNICIAN), REPAIR_ID, KEY, status(UpdateRepairStatusCommand.StatusEnum.RETURNED)),
+        // DIAGNOSING -> UNREPAIRABLE by another technician: 403 comes first
+        assertError(() -> service.updateStatus(Caller.technician(OTHER_TECHNICIAN), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.UNREPAIRABLE).note("Hỏng main")),
                 CodeEnum.FORBIDDEN);
+    }
+
+    @Test
+    void technicianCannotMarkReturned() {
+        assertError(() -> service.updateStatus(Caller.technician(TECHNICIAN), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.RETURNED)),
+                CodeEnum.FORBIDDEN);
+        verifyNoInteractions(records);
+    }
+
+    @Test
+    void owningCustomerConfirmsReturnedWhenPaidOrFree() {
+        RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+        record.setCost(BigDecimal.ZERO);
+
+        RepairRecordResult result = service.updateStatus(Caller.customer(CUSTOMER_USER), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.RETURNED));
+
+        assertThat(result.getStatus()).isEqualTo(RepairRecordResult.StatusEnum.RETURNED);
+        assertThat(savedHistory().getUpdatedBy()).isEqualTo(CUSTOMER_USER);
+    }
+
+    @Test
+    void otherCustomerCannotConfirmReturned() {
+        givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+
+        assertError(() -> service.updateStatus(Caller.customer(OTHER_CUSTOMER_USER), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.RETURNED)),
+                CodeEnum.FORBIDDEN);
+    }
+
+    @Test
+    void customerCannotConfirmCompletedReturnBeforePayingInFull() {
+        var paymentRepo = org.mockito.Mockito.mock(com.retailcare.repair.payment.RepairPaymentRepository.class);
+        var paymentAware = new RepairRecordService(records, histories, Mappers.getMapper(RepairRecordMapper.class),
+                idempotency, ACCOUNTS, paymentRepo);
+        RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+        record.setCost(new BigDecimal("1500000"));
+        when(paymentRepo.findByRepairRecordRepairIdOrderByCreatedAtAsc(any())).thenReturn(java.util.List.of());
+
+        assertError(() -> paymentAware.updateStatus(Caller.customer(CUSTOMER_USER), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.RETURNED)),
+                CodeEnum.VALIDATION_ERROR);
+        verify(histories, never()).save(any());
+    }
+
+    @Test
+    void autoConfirmOverdueReturnsMarksPaidCompletedRecordsAsReturned() {
+        ServiceRequest request = new ServiceRequest(CUSTOMER, TECHNICIAN, "Sửa nguồn");
+        request.addItem(1503L, "Vỏ trầy");
+        RepairRecord overdue = request.getItems().getFirst().getRepairRecord();
+        overdue.setStatus(RepairStatus.COMPLETED);
+        overdue.setCost(BigDecimal.ZERO);
+        overdue.setCompletedAt(java.time.OffsetDateTime.now().minusHours(25));
+        when(records.findByStatusAndCompletedAtBefore(org.mockito.Mockito.eq(RepairStatus.COMPLETED), any()))
+                .thenReturn(java.util.List.of(overdue));
+        when(records.findLockedByRepairId(any())).thenReturn(Optional.of(overdue));
+
+        int count = service.autoConfirmOverdueReturns(java.time.Duration.ofHours(24));
+
+        assertThat(count).isEqualTo(1);
+        assertThat(overdue.getStatus()).isEqualTo(RepairStatus.RETURNED);
+        assertThat(savedHistory().getNote()).contains("24");
     }
 
     @Test

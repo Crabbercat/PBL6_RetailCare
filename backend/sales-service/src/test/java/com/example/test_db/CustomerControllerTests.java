@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -28,6 +29,15 @@ class CustomerControllerTests {
 
 	@MockBean
 	private SalesManagementService salesService;
+
+	@MockBean
+	private RabbitTemplate rabbitTemplate;
+
+	@MockBean
+	private InventoryOutboxMonitoring inventoryOutboxMonitoring;
+
+	@MockBean
+	private OwnershipGuard ownershipGuard;
 
 	@Test
 	void getCustomersReturnsCustomerList() throws Exception {

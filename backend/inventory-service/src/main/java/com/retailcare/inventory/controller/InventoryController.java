@@ -60,9 +60,14 @@ public class InventoryController implements InventoryApi {
         String type = transactionRequest.getType() == null
                 ? ""
             : transactionRequest.getType().getValue();
+        String idempotencyKey = transactionRequest.getIdempotencyKey() == null
+                || transactionRequest.getIdempotencyKey().isBlank()
+                        ? null
+                        : transactionRequest.getIdempotencyKey().trim();
 
         if (warehouseId == null || variantId == null || quantity == null || quantity <= 0
-                || (!type.equals("IN") && !type.equals("OUT"))) {
+                || (!type.equals("IN") && !type.equals("OUT"))
+                || (idempotencyKey != null && idempotencyKey.length() > 150)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thông tin giao dịch nhập/xuất không hợp lệ.");
         }
 
@@ -70,6 +75,24 @@ public class InventoryController implements InventoryApi {
                 "SELECT inventory_id, quantity FROM inventory "
                         + "WHERE warehouse_id = ? AND variant_id = ? ORDER BY inventory_id LIMIT 1 FOR UPDATE",
                 warehouseId, variantId);
+        if (idempotencyKey != null) {
+            List<Map<String, Object>> existingTransactions = jdbcTemplate.queryForList(
+                    "SELECT warehouse_id, variant_id, quantity, type FROM inventory_transactions " +
+                            "WHERE idempotency_key = ?",
+                    idempotencyKey);
+            if (!existingTransactions.isEmpty()) {
+                Map<String, Object> existing = existingTransactions.get(0);
+                boolean sameRequest = warehouseId.equals(((Number) existing.get("warehouse_id")).intValue())
+                        && variantId.equals(((Number) existing.get("variant_id")).intValue())
+                        && quantity.equals(((Number) existing.get("quantity")).intValue())
+                        && type.equals(existing.get("type"));
+                if (!sameRequest) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT, "Idempotency key was already used for a different transaction.");
+                }
+                return new ResponseEntity<>(HttpStatus.CREATED);
+            }
+        }
         if (rows.isEmpty()) {
             if (type.equals("OUT")) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Không đủ tồn kho để xuất hàng.");
@@ -90,8 +113,9 @@ public class InventoryController implements InventoryApi {
         }
 
         jdbcTemplate.update(
-                "INSERT INTO inventory_transactions (warehouse_id, variant_id, quantity, type) VALUES (?, ?, ?, ?)",
-                warehouseId, variantId, quantity, type);
+                "INSERT INTO inventory_transactions (warehouse_id, variant_id, quantity, type, idempotency_key) "
+                        + "VALUES (?, ?, ?, ?, ?)",
+                warehouseId, variantId, quantity, type, idempotencyKey);
         return new ResponseEntity<>(HttpStatus.CREATED);
     }
 }

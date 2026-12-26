@@ -1,954 +1,185 @@
+# ĐÁNH GIÁ HIỆN TRẠNG VÀ ĐỊNH HƯỚNG HOÀN THIỆN KIẾN TRÚC MICROSERVICES
 
-# Infrastructure and Domain Service Standardization Specification
+## 1. Đánh giá hiện trạng hệ thống
 
-## 1. Overview
+Sau khi hoàn thành quá trình refactor backend và merge nhánh `Feat-Refactor-back-end` vào nhánh `main`, hệ thống RetailCare đã có nền tảng kiến trúc microservices tương đối hoàn chỉnh. Các domain chính được tách thành những service độc lập, sử dụng API Gateway làm điểm truy cập tập trung và duy trì nguyên tắc Database per Service.
 
-### 1.1 Objective
+Tuy nhiên, để nâng cao khả năng vận hành, tính ổn định và khả năng mở rộng của hệ thống, cần tiếp tục hoàn thiện một số thành phần liên quan đến giao tiếp bất đồng bộ, xử lý lỗi, khả năng phục hồi và giám sát hệ thống.
 
-Standardize the infrastructure, configuration, database connections, port allocation, Docker deployment, API Gateway routing, and OpenAPI contracts for all existing domain services.
+Bảng dưới đây tổng hợp trạng thái các hạng mục theo mã nguồn hiện tại:
 
-The objective is to establish a consistent infrastructure foundation before implementing cross-domain business workflows and advanced service integration.
+| STT | Hạng mục                                                          | Trạng thái hiện tại      | Đánh giá       |
+| :-: | ------------------------------------------------------------------- | ---------------------------- | ----------------- |
+|  1  | Chuẩn hóa API Gateway, timeout, error handling                    | Đã có nền tảng          | Cần hoàn thiện |
+|  2  | Tích hợp RabbitMQ và thử nghiệm event giữa Sales – Inventory | Chưa tích hợp             | Chưa triển khai |
+|  3  | Bổ sung Circuit Breaker, Retry                                     | Chưa thấy triển khai      | Chưa triển khai |
+|  4  | Tích hợp Distributed Tracing                                      | Repair có một phần        | Cần chuẩn hóa  |
+|  5  | Bổ sung Service Registry nếu cần                                 | Chưa có                    | Cần đánh giá  |
+|  6  | Monitoring và Centralized Logging                                  | Actuator đã có một phần | Cần hoàn thiện |
 
-### 1.2 Services in Scope
+## 2. Phân tích chi tiết các hạng mục
 
-All four domain services must be treated equally as independent services:
+### 2.1. Chuẩn hóa API Gateway, Timeout và Error Handling
 
-1. **Identity Service**
+**Trạng thái: Đã có nền tảng, cần hoàn thiện.**
 
-   - User management
-   - Role and permission management
-   - Authentication-related data
-   - Notifications, if included in the existing domain implementation
-2. **Inventory Service**
+Hệ thống hiện tại đã triển khai API Gateway theo hướng Custom API Gateway sử dụng Spring Boot MVC và `RestClient`. Đây là thành phần trung gian tiếp nhận các request từ phía client, thực hiện xác thực và chuyển tiếp yêu cầu đến các domain service tương ứng.
 
-   - Product and inventory management
-   - Product variants and related inventory data
-3. **Sales Service**
+Các thành phần chính đã được triển khai:
 
-   - Sales-related data
-   - Orders and sales management
-4. **Repair Service**
+- `ServiceProxyController`: thực hiện định tuyến và chuyển tiếp request đến các service.
+- `GatewayAuthInterceptor`: xử lý xác thực JWT.
+- `GatewayExceptionHandler`: tiếp nhận và xử lý các ngoại lệ phát sinh trong quá trình giao tiếp với upstream service.
+- `CorrelationIdFilter`: tạo và truyền `X-Request-ID` nhằm hỗ trợ theo dõi request giữa các thành phần.
+- Cấu hình timeout cho kết nối và phản hồi từ upstream service.
 
-   - Repair requests and repair records
-   - Repair status management
-   - Diagnosis and repair completion
-   - Repair history and related repair data
+Tuy nhiên, cần tiếp tục hoàn thiện các nội dung sau:
 
-Infrastructure components:
+- Chuẩn hóa cấu trúc error response giữa Gateway và các domain service.
+- Phân biệt rõ các trường hợp timeout, connection failure và lỗi HTTP từ upstream.
+- Đồng bộ chính sách timeout giữa Nginx và API Gateway.
+- Bổ sung cơ chế xử lý các trường hợp upstream service không khả dụng.
+- Hoàn thiện integration test cho routing, header forwarding, timeout và error handling.
+- Đảm bảo các thông tin correlation được truyền xuyên suốt quá trình xử lý request.
 
-- API Gateway
-- PostgreSQL
-- Nginx
-- RabbitMQ, if included in the existing architecture
+**Định hướng:** Tiếp tục phát triển trên Custom API Gateway hiện tại, không thay thế bằng Spring Cloud Gateway nếu chưa có yêu cầu kiến trúc thực sự cần thiết.
 
-### 1.3 Scope and Restrictions
+### 2.2. Tích hợp RabbitMQ và giao tiếp bất đồng bộ giữa Sales – Inventory
 
-This task focuses on infrastructure and service standardization.
+**Trạng thái: Chưa triển khai.**
 
-**Included:**
+Hiện tại, Sales Service và Inventory Service vẫn giao tiếp trực tiếp thông qua REST API. Sales sử dụng `InventoryReservationClient` để thực hiện các thao tác liên quan đến giữ hàng, xác nhận xuất kho, giải phóng hàng và hoàn trả hàng.
 
-- Environment variable standardization.
-- Database connection standardization.
-- Port allocation.
-- Dockerfiles and Docker Compose.
-- API Gateway routing.
-- Nginx and RabbitMQ configuration.
-- OpenAPI contract validation and organization.
-- Infrastructure documentation.
-- Build and deployment verification.
+Cách tiếp cận đồng bộ này giúp việc xử lý nghiệp vụ tương đối trực quan, nhưng cũng tạo ra sự phụ thuộc về khả năng phản hồi giữa hai service.
 
-**Excluded:**
+Khi Inventory Service gặp sự cố hoặc phản hồi chậm, quá trình xử lý nghiệp vụ tại Sales có thể bị ảnh hưởng.
 
-- Implementing new cross-domain business workflows.
-- Introducing new business logic.
-- Adding unrelated business endpoints.
-- Rewriting existing service architectures.
-- Changing database schemas without a demonstrated infrastructure requirement.
-- Implementing frontend applications.
+Để giảm sự phụ thuộc trực tiếp và nâng cao khả năng mở rộng, định hướng tiếp theo là tích hợp RabbitMQ làm Message Broker, hỗ trợ giao tiếp bất đồng bộ giữa các domain service.
 
-Existing CRUD APIs and business logic must remain functional.
+Các nội dung cần triển khai:
 
----
+- Bổ sung RabbitMQ vào Docker Compose.
+- Xây dựng Exchange, Queue và Routing Key theo từng loại sự kiện.
+- Thiết kế event contract có version, event ID và correlation ID.
+- Triển khai cơ chế Publisher tại Sales Service.
+- Triển khai Consumer tại Inventory Service.
+- Bổ sung Transactional Outbox nhằm đảm bảo tính nhất quán giữa transaction database và việc phát hành sự kiện.
+- Xây dựng cơ chế Idempotency để tránh xử lý trùng sự kiện.
+- Bổ sung Dead Letter Queue (DLQ) để lưu trữ các message xử lý thất bại sau khi vượt quá số lần retry cho phép.
 
-## 2. Initial Repository Inspection
+Luồng thử nghiệm dự kiến:
 
-Before modifying any files, inspect the entire repository.
+1. Sales Service tiếp nhận và xử lý yêu cầu tạo đơn hàng.
+2. Khi đạt điều kiện nghiệp vụ phù hợp, Sales Service ghi nhận sự kiện vào Outbox.
+3. Outbox Publisher phát hành sự kiện lên RabbitMQ.
+4. Inventory Service tiếp nhận sự kiện và thực hiện nghiệp vụ tương ứng.
+5. Inventory Service ghi nhận kết quả xử lý và phản hồi thông qua một sự kiện hoặc API phù hợp với thiết kế nghiệp vụ.
 
-Identify the following:
+Việc chuyển đổi phải bảo đảm không xảy ra tình trạng trừ tồn kho hai lần hoặc xác nhận đơn hàng khi chưa đáp ứng điều kiện giữ hàng.
 
-### 2.1 Service Structure
+### 2.3. Bổ sung Circuit Breaker và Retry
 
-For each domain service:
+**Trạng thái: Chưa triển khai.**
 
-- Actual source code directory.
-- Maven configuration (`pom.xml`).
-- Spring Boot version and Java version.
-- Application entry point.
-- Application port.
-- Existing `application.yml` or `application.properties`.
-- Database configuration.
-- Existing Dockerfile, if any.
-- Existing health-check endpoint.
-- Existing controllers and DTOs.
+Các service hiện tại đã có cấu hình timeout cho một số kết nối HTTP, tuy nhiên chưa thấy triển khai cơ chế Circuit Breaker và Retry thống nhất.
 
-Inspect all four services:
+Timeout chỉ giới hạn thời gian chờ phản hồi, trong khi Circuit Breaker có nhiệm vụ phát hiện tình trạng lỗi kéo dài và tạm ngừng gửi request đến service đang gặp sự cố.
 
-- Identity Service
-- Inventory Service
-- Sales Service
-- Repair Service
+Định hướng triển khai sử dụng Resilience4j để bổ sung các cơ chế:
 
-### 2.2 Infrastructure Structure
+- **Circuit Breaker:** Theo dõi tỷ lệ lỗi và thời gian phản hồi, tự động chuyển trạng thái khi upstream service gặp sự cố.
+- **Retry:** Thực hiện gọi lại request khi gặp các lỗi tạm thời có khả năng phục hồi.
+- **Exponential Backoff:** Tăng dần khoảng thời gian chờ giữa các lần thử lại.
+- **Fallback:** Cung cấp phương án thay thế khi service không khả dụng, chỉ áp dụng khi có thể bảo đảm tính đúng đắn của nghiệp vụ.
 
-Inspect:
+Các chính sách cần được cấu hình theo từng service và từng loại thao tác. Không thực hiện retry tùy tiện đối với những thao tác ghi dữ liệu chưa có cơ chế bảo đảm idempotency.
 
-- Existing Dockerfiles.
-- Existing Docker Compose files.
-- PostgreSQL containers and database configurations.
-- Docker networks and volumes.
-- API Gateway implementation.
-- Nginx configuration.
-- RabbitMQ configuration.
-- Existing environment files.
-- Existing deployment scripts.
+### 2.4. Tích hợp Distributed Tracing
 
-### 2.3 OpenAPI Contracts
+**Trạng thái: Đã có một phần tại Repair Service, cần chuẩn hóa toàn hệ thống.**
 
-Locate the existing `openapi.yaml` files for all four services.
+Repair Service hiện đã có một số dependency liên quan đến Micrometer Tracing và Logbook. Tuy nhiên, chưa hình thành một cơ chế Distributed Tracing thống nhất giữa toàn bộ các thành phần của hệ thống.
 
-Compare each contract against its actual implementation.
+Trong kiến trúc microservices, một request có thể đi qua nhiều service trước khi hoàn thành. Việc chỉ sử dụng Request ID giúp nhận diện request nhưng chưa cung cấp đầy đủ thông tin về thời gian xử lý và quan hệ giữa các operation.
 
-Do not assume that the expected directory structure, service name, port, or route prefix matches the current repository.
+Định hướng hoàn thiện:
 
-### 2.4 Inspection Report
+- Chuẩn hóa Micrometer Tracing trên các backend service.
+- Sử dụng W3C Trace Context để truyền thông tin trace qua HTTP.
+- Bổ sung trace context propagation khi giao tiếp qua RabbitMQ.
+- Tích hợp OpenTelemetry exporter hoặc OTLP-compatible exporter.
+- Sử dụng Jaeger hoặc một tracing backend tương thích để trực quan hóa trace.
+- Liên kết Trace ID với log của từng service.
 
-Before implementation, produce a short report containing:
+Mục tiêu là có thể theo dõi toàn bộ quá trình xử lý từ client, API Gateway, các domain service cho đến các message consumer.
 
-- Current service architecture.
-- Current database mapping.
-- Current port allocation.
-- Existing infrastructure components.
-- Existing Docker configuration.
-- Existing OpenAPI contract locations.
-- Configuration conflicts and inconsistencies.
-- Proposed changes.
+### 2.5. Đánh giá nhu cầu triển khai Service Registry
 
-Do not modify working configurations before understanding their purpose.
+**Trạng thái: Chưa triển khai, cần đánh giá theo nhu cầu thực tế.**
 
----
+Hiện tại, các service trong hệ thống sử dụng Docker Compose và Docker DNS để phân giải địa chỉ nội bộ thông qua tên container/service.
 
-## 3. Database Configuration Standardization
+Đối với môi trường triển khai hiện tại, cơ chế này đã đáp ứng được nhu cầu giao tiếp giữa các service mà không cần bổ sung một thành phần quản lý discovery riêng biệt.
 
-### 3.1 Database Ownership
+Do đó, việc tích hợp Eureka hoặc Consul chưa phải yêu cầu bắt buộc.
 
-Each domain must retain its own independent database.
+Chỉ xem xét triển khai Service Registry khi hệ thống có nhu cầu:
 
-| Domain Service    | Database Name |
-| ----------------- | ------------- |
-| Identity Service  | identity_db   |
-| Inventory Service | inventory_db  |
-| Sales Service     | sales_db      |
-| Repair Service    | repair_db     |
+- Triển khai nhiều instance của cùng một service trên nhiều máy chủ.
+- Quản lý địa chỉ service thay đổi động.
+- Thực hiện client-side load balancing.
+- Hỗ trợ service discovery trong môi trường triển khai phân tán phức tạp hơn.
 
-Requirements:
+**Định hướng:** Tiếp tục sử dụng Docker DNS trong giai đoạn hiện tại. Việc bổ sung Service Registry sẽ được quyết định dựa trên yêu cầu mở rộng thực tế, tránh làm tăng độ phức tạp của hệ thống khi chưa cần thiết.
 
-- Each service must connect only to its designated database.
-- Services must not directly access another domain's database.
-- Do not merge domain tables into a shared database schema.
-- Preserve existing database schemas and data.
-- Do not introduce cross-domain database foreign keys.
+### 2.6. Monitoring và Centralized Logging
 
-### 3.2 PostgreSQL Deployment Strategy
+**Trạng thái: Đã có nền tảng Actuator, cần hoàn thiện.**
 
-Prefer a shared PostgreSQL instance hosting four independent databases unless the existing architecture requires separate PostgreSQL instances.
+Các backend service hiện đã có dependency Spring Boot Actuator, tạo nền tảng để cung cấp các endpoint kiểm tra trạng thái và thu thập metrics.
 
-**Preferred configuration:**
+Tuy nhiên, cần tiếp tục triển khai một hệ thống giám sát tập trung để có thể theo dõi tình trạng hoạt động của toàn bộ hệ thống.
 
-- PostgreSQL host port: `5432`
-- PostgreSQL container port: `5432`
-- Four independent databases: `identity_db`, `inventory_db`, `sales_db`, `repair_db`.
+Các thành phần dự kiến:
 
-A separate PostgreSQL instance using host port `5433` is allowed only if there is a clear existing requirement.
+- **Spring Boot Actuator:** Cung cấp health check và management endpoints.
+- **Micrometer:** Thu thập các chỉ số hoạt động của ứng dụng.
+- **Prometheus:** Thu thập và lưu trữ metrics.
+- **Grafana:** Xây dựng dashboard trực quan.
+- **Loki:** Tập trung hóa và truy vấn log từ các service.
 
-If Identity currently uses port `5433`:
+Các chỉ số cần giám sát bao gồm:
 
-1. Investigate why it uses this port.
-2. Determine whether it is a second PostgreSQL instance or an incorrect configuration.
-3. If it shares the primary PostgreSQL instance, change its connection to port `5432`.
-4. If it requires a separate instance, explicitly declare that instance in Docker Compose and document its purpose.
+- Request rate, error rate và response latency.
+- CPU, memory và JVM metrics.
+- Database connection pool.
+- Trạng thái hoạt động của từng domain service.
+- RabbitMQ queue depth, consumer count và số lượng message lỗi.
+- Trạng thái Circuit Breaker và số lần Retry.
 
-Do not create additional PostgreSQL instances unnecessarily.
+Đối với logging, cần thống nhất định dạng log giữa các service, bao gồm timestamp, log level, service name, request ID và trace ID. Các thông tin nhạy cảm như JWT, password và dữ liệu cá nhân không được ghi trực tiếp vào log.
 
-### 3.3 Environment Variables
+## 3. Thứ tự triển khai và kế hoạch hoàn thiện
 
-All database connection configurations must use environment variables.
+Dựa trên mức độ ưu tiên và sự phụ thuộc giữa các thành phần, quá trình hoàn thiện hệ thống được chia thành các giai đoạn:
 
-Standard variable names:
+| Giai đoạn | Hạng mục triển khai             | Kết quả mong đợi                                       |
+| :---------: | ---------------------------------- | ---------------------------------------------------------- |
+|   Phase 1   | API Gateway hardening              | Routing, timeout và error handling thống nhất           |
+|   Phase 2   | RabbitMQ Integration               | Giao tiếp bất đồng bộ giữa Sales và Inventory       |
+|   Phase 3   | Circuit Breaker và Retry          | Nâng cao khả năng phục hồi khi service gặp sự cố   |
+|   Phase 4   | Distributed Tracing                | Theo dõi request xuyên suốt các service                |
+|   Phase 5   | Monitoring và Centralized Logging | Giám sát tập trung và quản lý log                    |
+|   Phase 6   | Service Registry Assessment        | Đánh giá và quyết định có cần registry hay không |
 
-- `DB_URL`
-- `DB_USERNAME`
-- `DB_PASSWORD`
+Mỗi giai đoạn cần đi kèm với unit test, integration test và tài liệu hướng dẫn vận hành. Các thay đổi về infrastructure phải được kiểm tra thông qua Docker Compose trước khi tích hợp vào nhánh chính.
 
-Since every service has its own database, use service-specific Compose variables to avoid configuration collisions.
+## 4. Kết luận
 
-Recommended variable mapping:
+Sau khi hoàn thành quá trình refactor backend, RetailCare đã xây dựng được nền tảng microservices với các domain service độc lập, API Gateway và cơ chế Database per Service.
 
-| Service   | Compose Environment Variables                                  |
-| --------- | -------------------------------------------------------------- |
-| Identity  | IDENTITY_DB_URL, IDENTITY_DB_USERNAME, IDENTITY_DB_PASSWORD    |
-| Inventory | INVENTORY_DB_URL, INVENTORY_DB_USERNAME, INVENTORY_DB_PASSWORD |
-| Sales     | SALES_DB_URL, SALES_DB_USERNAME, SALES_DB_PASSWORD             |
-| Repair    | REPAIR_DB_URL, REPAIR_DB_USERNAME, REPAIR_DB_PASSWORD          |
+Giai đoạn tiếp theo tập trung vào việc nâng cao chất lượng vận hành thông qua giao tiếp bất đồng bộ, cơ chế phục hồi khi xảy ra lỗi, distributed tracing và monitoring tập trung.
 
-Each Spring Boot application may continue using the standard internal names `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+Trong đó, RabbitMQ và Circuit Breaker là hai hạng mục cần được ưu tiên triển khai nhằm giảm sự phụ thuộc đồng bộ giữa các service và tăng khả năng chịu lỗi. Các thành phần Distributed Tracing, Monitoring và Centralized Logging sẽ hỗ trợ quản trị, phân tích và phát hiện sự cố trong quá trình vận hành.
 
-Docker Compose should map service-specific host variables into the corresponding standard application variables.
-
-Example:
-
-```yaml
-environment:
-  DB_URL: ${IDENTITY_DB_URL}
-  DB_USERNAME: ${IDENTITY_DB_USERNAME}
-  DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
-```
-
-Application configuration example:
-
-```yaml
-spring:
-  datasource:
-    url: ${DB_URL}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
-```
-
-Requirements:
-
-- Remove hard-coded database URLs and credentials.
-- Use `.env` for local deployment configuration.
-- Provide `.env.example`.
-- Never commit real credentials.
-- Ensure all four services use the correct database.
-- Do not use `localhost` as the database hostname inside Docker containers.
-- Use the PostgreSQL Compose service name for internal connections.
-
-### 3.4 Database Persistence
-
-- Configure persistent volumes for PostgreSQL.
-- Ensure database data survives container restarts.
-- Do not automatically drop or recreate databases during normal startup.
-- Do not execute destructive database reset scripts automatically.
-- Preserve existing migration and seed mechanisms.
-
----
-
-## 4. Port Allocation and Network Standardization
-
-Establish a centralized port allocation table.
-
-Use the following proposed allocation as the default. Inspect the existing repository and resolve conflicts before applying it.
-
-### 4.1 Host Port Allocation
-
-| Component                       | Host Port | Container Port |
-| ------------------------------- | --------: | -------------: |
-| PostgreSQL Primary              |      5432 |           5432 |
-| PostgreSQL Secondary (optional) |      5433 |           5432 |
-| API Gateway                     |      8100 |           8080 |
-| Identity Service                |      8101 |           8080 |
-| Inventory Service               |      8102 |           8080 |
-| Sales Service                   |      8103 |           8080 |
-| Repair Service                  |      8104 |           8080 |
-| Nginx                           |      8080 |             80 |
-| RabbitMQ AMQP                   |      5672 |           5672 |
-| RabbitMQ Management             |     15672 |          15672 |
-
-### 4.2 Port Allocation Requirements
-
-- Assign a clear and unique host port to each exposed service.
-- Do not allow Sales or any other service to conflict with Nginx on host port `8080`.
-- Preserve existing internal application ports where practical.
-- Distinguish host ports from container ports.
-- Avoid exposing backend service ports unnecessarily.
-- Only expose ports required for local development, administration, or external access.
-- Document all port mappings.
-
-The proposed host ports for backend services may be used for direct local debugging. In normal deployment, backend services should preferably be accessed through the API Gateway.
-
-### 4.3 Docker Network
-
-Create a shared internal Docker network.
-
-All backend services and infrastructure components that need to communicate must join the appropriate network.
-
-Use Docker service names for internal communication.
-
-Examples:
-
-```text
-identity-service:8080
-inventory-service:8080
-sales-service:8080
-repair-service:8080
-postgres:5432
-rabbitmq:5672
-```
-
-Do not use `localhost` to communicate between Docker containers.
-
----
-
-## 5. Docker Infrastructure Organization
-
-### 5.1 Target Directory Structure
-
-Organize Docker and infrastructure configurations centrally.
-
-Use the following as a target structure, adapting it to the repository's actual organization.
-
-```text
-project-root/
-│
-├── services/
-│   ├── identity-service/
-│   │   ├── Dockerfile
-│   │   ├── .dockerignore
-│   │   └── ...
-│   │
-│   ├── inventory-service/
-│   │   ├── Dockerfile
-│   │   ├── .dockerignore
-│   │   └── ...
-│   │
-│   ├── sales-service/
-│   │   ├── Dockerfile
-│   │   ├── .dockerignore
-│   │   └── ...
-│   │
-│   └── repair-service/
-│       ├── Dockerfile
-│       ├── .dockerignore
-│       └── ...
-│
-├── api-gateway/
-│   ├── Dockerfile
-│   ├── .dockerignore
-│   └── ...
-│
-├── infrastructure/
-│   ├── docker/
-│   │   ├── docker-compose.yml
-│   │   ├── docker-compose.override.yml
-│   │   ├── .env.example
-│   │   │
-│   │   ├── nginx/
-│   │   │   ├── Dockerfile
-│   │   │   └── nginx.conf
-│   │   │
-│   │   └── rabbitmq/
-│   │       └── rabbitmq.conf
-│   │
-│   └── README.md
-│
-├── contracts/
-│   ├── identity/
-│   │   └── openapi.yaml
-│   ├── inventory/
-│   │   └── openapi.yaml
-│   ├── sales/
-│   │   └── openapi.yaml
-│   └── repair/
-│       └── openapi.yaml
-│
-└── README.md
-```
-
-Important:
-
-- Do not move application source code solely to match this example.
-- Preserve existing project conventions where practical.
-- Keep Docker-related configuration centralized.
-- Avoid duplicate Compose files and conflicting configurations.
-- If contracts already exist within service directories, preserve their locations unless centralization provides a clear benefit.
-- Update references and scripts if files are moved.
-
-### 5.2 Dockerfiles
-
-Create or update Dockerfiles for:
-
-- Identity Service
-- Inventory Service
-- Sales Service
-- Repair Service
-- API Gateway
-
-Requirements:
-
-- Use Java runtime images compatible with the actual project JDK version.
-- Prefer multi-stage builds for Maven-based services.
-- Build the correct service artifact.
-- Do not assume all services have identical Maven structures.
-- Use `.dockerignore` to exclude unnecessary files.
-- Do not copy local `.env` files or secrets into images.
-- Avoid copying IDE metadata, `.git`, and unnecessary build artifacts.
-- Run as a non-root user where practical.
-- Configure the correct internal application port.
-- Ensure the container starts successfully.
-- Ensure logs are accessible through Docker.
-
-The agent must inspect each service's Maven configuration before creating its Dockerfile.
-
-### 5.3 Docker Compose
-
-Create or update one centralized Compose configuration for the infrastructure.
-
-It must include:
-
-**Domain services:**
-
-- Identity Service
-- Inventory Service
-- Sales Service
-- Repair Service
-
-**Infrastructure:**
-
-- API Gateway
-- PostgreSQL
-- Nginx
-- RabbitMQ, if applicable
-
-Requirements:
-
-1. Define the required Docker networks.
-2. Define PostgreSQL persistent volumes.
-3. Configure the four independent databases.
-4. Inject service-specific database variables.
-5. Configure health checks where appropriate.
-6. Use `depends_on` with health conditions when supported and necessary.
-7. Configure restart policies appropriately.
-8. Ensure service-to-service communication uses Docker DNS.
-9. Avoid unnecessary host port exposure.
-10. Support independent service builds and restarts.
-11. Preserve database data after normal shutdown.
-12. Do not automatically execute destructive database reset or seed operations.
-
-Support the following commands:
-
-```bash
-docker compose up -d --build
-docker compose ps
-docker compose logs -f
-docker compose logs -f repair-service
-docker compose restart identity-service
-docker compose restart inventory-service
-docker compose restart sales-service
-docker compose restart repair-service
-docker compose down
-```
-
-Normal shutdown must not delete database volumes.
-
-Do not use `docker compose down -v` as a standard cleanup operation.
-
-### 5.4 Optional Compose Profiles
-
-Use Compose profiles or separate Compose files if optional infrastructure components should be started independently.
-
-Examples:
-
-- Development environment.
-- Full infrastructure environment.
-- Optional RabbitMQ environment.
-- Optional Nginx reverse proxy environment.
-
-Do not create unnecessary deployment complexity.
-
----
-
-## 6. API Gateway Configuration
-
-### 6.1 Objective
-
-Configure the existing API Gateway as the centralized entry point for all four domain services.
-
-Do not implement business logic inside the Gateway.
-
-### 6.2 Routing Requirements
-
-Configure routes for all existing services:
-
-| External Route           | Target Service                    |
-| ------------------------ | --------------------------------- |
-| `/api/v1/identity/**`  | `http://identity-service:8080`  |
-| `/api/v1/inventory/**` | `http://inventory-service:8080` |
-| `/api/v1/sales/**`     | `http://sales-service:8080`     |
-| `/api/v1/repair/**`    | `http://repair-service:8080`    |
-
-These prefixes are proposed routing examples.
-
-The agent must inspect actual controller mappings and OpenAPI contracts before configuring paths or rewriting prefixes.
-
-Requirements:
-
-- Assign the API Gateway a fixed host port.
-- Use Docker service names for upstream services.
-- Preserve existing HTTP methods and API paths.
-- Configure path rewriting only when required.
-- Forward authorization headers.
-- Forward relevant request headers.
-- Configure appropriate connection and response timeouts.
-- Handle unavailable upstream services.
-- Avoid duplicating domain validation and business logic.
-- Preserve existing Gateway implementation and framework.
-
-### 6.3 Gateway Verification
-
-Verify at least one existing endpoint from each service through the Gateway.
-
-The Gateway must successfully route requests to:
-
-- Identity Service.
-- Inventory Service.
-- Sales Service.
-- Repair Service.
-
-Verify that upstream failures are handled without crashing the Gateway.
-
----
-
-## 7. Nginx Configuration
-
-If Nginx is included in the existing architecture, standardize its configuration.
-
-Requirements:
-
-- Assign a dedicated host port.
-- Avoid conflicts with backend services and API Gateway.
-- Use Docker service names for upstream destinations.
-- Configure proxy headers correctly.
-- Configure reasonable timeouts.
-- Document its responsibility in the architecture.
-
-Determine whether Nginx:
-
-1. Acts as a reverse proxy in front of the API Gateway; or
-2. Performs another explicitly defined infrastructure role.
-
-Avoid implementing duplicate routing responsibilities between Nginx and API Gateway.
-
-If Nginx is not currently required, do not introduce it solely to satisfy the example directory structure.
-
----
-
-## 8. RabbitMQ Configuration
-
-If RabbitMQ is already part of the architecture or is an established infrastructure requirement, include it in Docker Compose.
-
-Requirements:
-
-- Configure a dedicated RabbitMQ service.
-- Use environment variables for credentials.
-- Configure persistent storage where required.
-- Configure health checks.
-- Expose AMQP on the appropriate port.
-- Expose the management interface only when needed.
-- Keep communication within the Docker network when possible.
-- Document the connection configuration.
-
-Do not introduce new event-driven business workflows as part of this task.
-
-This stage only standardizes RabbitMQ infrastructure and its configuration.
-
----
-
-## 9. Environment and Configuration Management
-
-### 9.1 Required Files
-
-Create or update:
-
-- `.env.example`
-- `.gitignore`
-- Docker Compose files
-- Service application configurations
-- Infrastructure README
-
-### 9.2 Environment Variable Organization
-
-Use a consistent variable naming convention.
-
-Illustrative example:
-
-```dotenv
-# PostgreSQL
-POSTGRES_PORT=5432
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=change_me
-
-# Identity Database
-IDENTITY_DB_URL=jdbc:postgresql://postgres:5432/identity_db
-IDENTITY_DB_USERNAME=postgres
-IDENTITY_DB_PASSWORD=change_me
-
-# Inventory Database
-INVENTORY_DB_URL=jdbc:postgresql://postgres:5432/inventory_db
-INVENTORY_DB_USERNAME=postgres
-INVENTORY_DB_PASSWORD=change_me
-
-# Sales Database
-SALES_DB_URL=jdbc:postgresql://postgres:5432/sales_db
-SALES_DB_USERNAME=postgres
-SALES_DB_PASSWORD=change_me
-
-# Repair Database
-REPAIR_DB_URL=jdbc:postgresql://postgres:5432/repair_db
-REPAIR_DB_USERNAME=postgres
-REPAIR_DB_PASSWORD=change_me
-
-# Host Ports
-API_GATEWAY_PORT=8100
-IDENTITY_PORT=8101
-INVENTORY_PORT=8102
-SALES_PORT=8103
-REPAIR_PORT=8104
-NGINX_PORT=8080
-
-# RabbitMQ
-RABBITMQ_DEFAULT_USER=guest
-RABBITMQ_DEFAULT_PASS=change_me
-```
-
-The example is illustrative. Adapt variable names to the actual service configurations.
-
-Requirements:
-
-- Never commit actual secrets.
-- Ensure `.env` is ignored by Git.
-- Ensure `.env.example` contains all required variable names.
-- Do not store credentials in Dockerfiles.
-- Do not hard-code database URLs in application code.
-- Use service-specific variables to prevent database configuration collisions.
-- Document the purpose of every required environment variable.
-
-If local development requires different settings from Docker deployment, document both configurations.
-
----
-
-## 10. OpenAPI Contract Standardization
-
-Review and validate the existing OpenAPI contracts for all four domain services.
-
-### 10.1 Services to Review
-
-- Identity Service
-- Inventory Service
-- Sales Service
-- Repair Service
-
-### 10.2 Contract Validation
-
-For each service:
-
-- Verify the OpenAPI version.
-- Verify document metadata.
-- Verify server URLs and base paths.
-- Organize endpoints using meaningful tags.
-- Ensure paths match implemented controllers.
-- Ensure HTTP methods are correct.
-- Verify operation IDs are unique.
-- Verify request schemas against actual DTOs.
-- Verify response schemas against actual response structures.
-- Verify path and query parameters.
-- Verify required fields and validation constraints.
-- Verify enums, formats, and data types.
-- Define reusable schemas under `components/schemas`.
-- Define reusable error responses.
-- Verify authentication and security schemes.
-- Remove obsolete and duplicate definitions.
-- Ensure all schema references resolve correctly.
-
-### 10.3 Repair Service Contract
-
-Repair Service must receive the same level of contract validation and organization as the other domain services.
-
-Review its existing repair-related APIs, including the implemented functionality for:
-
-- Service request creation.
-- Repair record management.
-- Repair status transitions.
-- Diagnosis.
-- Customer repair decisions.
-- Repair completion.
-- Repair history, if implemented.
-- Other existing repair operations.
-
-The agent must inspect the actual controllers and existing contract before deciding whether an endpoint is missing.
-
-Do not invent new endpoints or change existing repair workflow rules.
-
-### 10.4 Contract-Implementation Consistency
-
-The OpenAPI contract must accurately represent the existing implementation.
-
-If discrepancies are found:
-
-1. Record the discrepancy.
-2. Determine whether the implementation or contract is incorrect.
-3. Correct the appropriate side.
-4. Verify compatibility with existing clients.
-5. Run OpenAPI validation again.
-
-If OpenAPI Generator is used:
-
-- Preserve the existing generation configuration.
-- Do not manually modify generated source files.
-- Ensure the contract and generated code remain consistent.
-- Document the generation command.
-
-Each domain contract must remain independently maintainable.
-
----
-
-## 11. Testing and Verification
-
-### 11.1 Static Configuration Checks
-
-Verify:
-
-- No hard-coded database credentials remain.
-- All database URLs are environment-driven.
-- All services use their correct database.
-- Host ports do not conflict.
-- Docker Compose service names are correct.
-- Docker network configuration is valid.
-- Persistent volumes are configured.
-- Dockerfiles reference the correct build contexts.
-- All OpenAPI contracts are valid.
-
-### 11.2 Docker Build Checks
-
-Build all required services:
-
-- Identity Service
-- Inventory Service
-- Sales Service
-- Repair Service
-- API Gateway
-
-Verify that every Docker image builds successfully.
-
-### 11.3 Runtime Checks
-
-Start the infrastructure using Docker Compose.
-
-Verify:
-
-- PostgreSQL becomes healthy.
-- All four databases are available.
-- Identity connects to `identity_db`.
-- Inventory connects to `inventory_db`.
-- Sales connects to `sales_db`.
-- Repair connects to `repair_db`.
-- All four domain services start successfully.
-- API Gateway starts successfully.
-- Nginx starts successfully if included.
-- RabbitMQ starts successfully if included.
-
-### 11.4 API Routing Checks
-
-Test existing endpoints through the API Gateway.
-
-Verify:
-
-- Identity routing.
-- Inventory routing.
-- Sales routing.
-- Repair routing.
-
-Also verify that direct service access works where direct access is intentionally exposed.
-
-### 11.5 Persistence Checks
-
-- Restart individual domain services.
-- Restart PostgreSQL.
-- Restart the Compose environment.
-- Verify database data remains intact.
-- Verify services reconnect successfully.
-
-### 11.6 Regression Checks
-
-- Existing CRUD APIs continue working.
-- Existing database schemas remain unchanged unless a documented correction is required.
-- Existing API request/response formats remain compatible.
-- Existing business rules are preserved.
-- Existing automated tests continue passing.
-
----
-
-## 12. Acceptance Criteria
-
-The task is complete only when the following criteria are satisfied.
-
-### Database and Environment
-
-- [ ] All four domain services use environment-driven database configurations.
-- [ ] No database credentials are hard-coded.
-- [ ] Identity database port `5433` is investigated and resolved.
-- [ ] Identity has its own `identity_db`.
-- [ ] Inventory has its own `inventory_db`.
-- [ ] Sales has its own `sales_db`.
-- [ ] Repair has its own `repair_db`.
-- [ ] PostgreSQL persistence is configured.
-- [ ] `.env.example` and `.gitignore` are updated.
-
-### Port and Network
-
-- [ ] All host ports are documented.
-- [ ] No host port conflicts exist.
-- [ ] Sales does not conflict with Nginx.
-- [ ] Repair has a clearly allocated port.
-- [ ] Docker internal communication uses service names.
-- [ ] Unnecessary backend ports are not exposed.
-
-### Docker
-
-- [ ] Identity Dockerfile builds successfully.
-- [ ] Inventory Dockerfile builds successfully.
-- [ ] Sales Dockerfile builds successfully.
-- [ ] Repair Dockerfile builds successfully.
-- [ ] API Gateway Dockerfile builds successfully.
-- [ ] Centralized Docker Compose configuration is available.
-- [ ] All required services start successfully.
-- [ ] Database volumes persist after restart.
-
-### API Gateway and Infrastructure
-
-- [ ] API Gateway has a fixed host port.
-- [ ] Identity routing works.
-- [ ] Inventory routing works.
-- [ ] Sales routing works.
-- [ ] Repair routing works.
-- [ ] Nginx configuration is valid if included.
-- [ ] RabbitMQ configuration is valid if included.
-
-### OpenAPI
-
-- [ ] Identity OpenAPI contract is validated.
-- [ ] Inventory OpenAPI contract is validated.
-- [ ] Sales OpenAPI contract is validated.
-- [ ] Repair OpenAPI contract is validated.
-- [ ] Contracts accurately reflect implemented controllers.
-- [ ] All schema references resolve.
-- [ ] No unintended API compatibility changes occur.
-
-### Verification
-
-- [ ] All required Docker images build.
-- [ ] All four services connect to their respective databases.
-- [ ] Gateway routing is verified for all four domains.
-- [ ] Existing CRUD APIs remain functional.
-- [ ] Existing automated tests pass or failures are documented.
-- [ ] Infrastructure documentation is complete.
-
----
-
-## 13. Deliverables
-
-The agent must provide:
-
-1. Updated Dockerfiles for all four domain services.
-2. Updated API Gateway Dockerfile.
-3. Centralized Docker Compose configuration.
-4. Updated service database configurations.
-5. `.env.example` and `.gitignore`.
-6. PostgreSQL database and volume configuration.
-7. API Gateway routing configuration.
-8. Nginx configuration, if applicable.
-9. RabbitMQ configuration, if applicable.
-10. Validated OpenAPI contracts for all four services.
-11. Infrastructure README.
-12. Final implementation report.
-
-### Infrastructure README must contain
-
-- Architecture overview.
-- Domain service overview.
-- Database ownership and mapping.
-- Host and container port allocation.
-- Docker network overview.
-- Environment variable documentation.
-- Docker build and startup commands.
-- Docker shutdown and restart commands.
-- API Gateway routing table.
-- Health-check instructions.
-- Troubleshooting instructions.
-
-### Final Implementation Report
-
-The agent must summarize:
-
-- Files created.
-- Files modified.
-- Files moved or removed, with reasons.
-- Database configuration changes.
-- Port allocation decisions.
-- Docker architecture and service dependencies.
-- API Gateway routes.
-- OpenAPI discrepancies discovered and resolved.
-- Build results.
-- Runtime test results.
-- Remaining issues and assumptions.
-
----
-
-## 14. Implementation Constraints
-
-The agent must follow these constraints throughout implementation:
-
-1. Inspect the repository before modifying files.
-2. Treat Identity, Inventory, Sales, and Repair as equally important independent domain services.
-3. Preserve each domain's independent database ownership.
-4. Do not introduce direct database access between domains.
-5. Do not rewrite working business logic unnecessarily.
-6. Do not introduce new business endpoints.
-7. Do not implement cross-domain workflows in this task.
-8. Do not introduce unnecessary infrastructure technologies.
-9. Do not delete existing database volumes or data.
-10. Do not commit secrets.
-11. Do not claim that builds or tests pass without executing them.
-12. Document unresolved assumptions rather than silently inventing solutions.
-13. Make changes incrementally and keep the repository in a buildable state.
-
-## 15. Expected Outcome
-
-At the end of this task, the project must have four independently deployable domain services:
-
-- Identity Service
-- Inventory Service
-- Sales Service
-- Repair Service
-
-Each service must have:
-
-- Its own application configuration.
-- Its own database.
-- Its own Docker build configuration.
-- A clearly documented service port.
-- An independently maintained OpenAPI contract.
-- Working CRUD functionality.
-
-The project must also have a centralized infrastructure configuration containing:
-
-- PostgreSQL.
-- Docker networking and persistent volumes.
-- API Gateway.
-- Nginx, if required.
-- RabbitMQ, if required.
-
-All four services must be capable of running independently or together through Docker Compose.
-
-The API Gateway must be able to route requests to all four services.
-
-**The expected result is a standardized and maintainable infrastructure foundation, ready for the next development phase: implementing high-level business logic and cross-domain service integration.**
+Đối với Service Registry, hệ thống sẽ tiếp tục sử dụng Docker DNS trong môi trường hiện tại và chỉ bổ sung giải pháp discovery chuyên biệt khi có yêu cầu mở rộng phù hợp.

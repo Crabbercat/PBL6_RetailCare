@@ -23,15 +23,34 @@ public class ServiceRequestService {
     private final ServiceRequestMapper mapper;
     private final IdempotencyService idempotency;
     private final CustomerAccounts customers;
+    private final SalesDeviceClient devices;
 
     /** UC-01 (DetailedSpecification 5.6), Technician only: one repair record in status RECEIVED per item. */
     @Transactional
     public ServiceRequestResult create(Caller caller, UUID idempotencyKey, CreateServiceRequestCommand command) {
         caller.requireTechnician();
+        command.getItems().forEach(item -> {
+            if (item.getUnitId() == null
+                    && (item.getSerialNumber() == null || item.getSerialNumber().isBlank())) {
+                throw ApiException.validation(
+                        "Either unit_id or serial_number is required", "unit_id", "serial_number");
+            }
+        });
         return idempotency.execute(idempotencyKey, caller.userId(), command,
                 HttpStatus.CREATED, ServiceRequestResult.class, () -> {
                     ServiceRequest request = new ServiceRequest(command.getCustomerId(), caller.userId(), command.getDescription());
-                    command.getItems().forEach(item -> request.addItem(item.getVariantId(), item.getCondition()));
+                    command.getItems().forEach(item -> {
+                        SalesDeviceClient.VerifiedDevice device = devices.verify(
+                                item.getUnitId(),
+                                item.getSerialNumber(),
+                                command.getCustomerId(),
+                                item.getVariantId());
+                        if (device == null) {
+                            throw new IllegalStateException("Sales device verification returned no result");
+                        }
+                        request.addItem(item.getVariantId(), device.unitId(), device.serialNumber(),
+                                device.warrantyStatus(), device.warrantyCovered(), item.getCondition());
+                    });
                     return mapper.toResult(repository.save(request));
                 });
     }

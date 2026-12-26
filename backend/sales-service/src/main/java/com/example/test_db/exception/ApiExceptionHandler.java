@@ -1,6 +1,5 @@
 package com.example.test_db.exception;
 
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -14,8 +13,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.example.test_db.security.ForbiddenException;
+
 @RestControllerAdvice
 public class ApiExceptionHandler {
+	@ExceptionHandler(ForbiddenException.class)
+	public ResponseEntity<Map<String, Object>> handleForbidden(ForbiddenException exception) {
+		return response(HttpStatus.FORBIDDEN, exception.getMessage());
+	}
+
 	@ExceptionHandler(ResourceNotFoundException.class)
 	public ResponseEntity<Map<String, Object>> handleNotFound(ResourceNotFoundException exception) {
 		return response(HttpStatus.NOT_FOUND, exception.getMessage());
@@ -47,10 +53,14 @@ public class ApiExceptionHandler {
 
 	private ResponseEntity<Map<String, Object>> response(HttpStatus status, String message) {
 		var body = new LinkedHashMap<String, Object>();
-		body.put("timestamp", LocalDateTime.now());
-		body.put("status", status.value());
-		body.put("error", status.getReasonPhrase());
+		body.put("code", switch (status) {
+			case FORBIDDEN -> "FORBIDDEN";
+			case NOT_FOUND -> "NOT_FOUND";
+			case CONFLICT -> "INVALID_TRANSITION";
+			default -> "VALIDATION_ERROR";
+		});
 		body.put("message", message);
+		body.put("details", java.util.List.of());
 		return ResponseEntity.status(status).body(body);
 	}
 }

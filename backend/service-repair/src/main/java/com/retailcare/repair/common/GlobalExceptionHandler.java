@@ -94,7 +94,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case NOT_FOUND -> "Không tìm thấy tài nguyên";
             case INVALID_TRANSITION -> "Trạng thái hiện tại không cho phép thao tác này";
             case VALIDATION_ERROR, IDEMPOTENCY_KEY_MISMATCH -> "Dữ liệu không hợp lệ";
-            case INTERNAL_ERROR -> "Lỗi hệ thống";
+            case INTERNAL_ERROR, UPSTREAM_ERROR -> "Lỗi hệ thống";
         };
         return new ErrorResult(code, message).details(List.of());
     }

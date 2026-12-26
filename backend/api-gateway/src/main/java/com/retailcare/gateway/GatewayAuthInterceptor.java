@@ -9,9 +9,14 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Component
 public class GatewayAuthInterceptor implements HandlerInterceptor {
+    private static final Pattern USER_NOTIFICATIONS_PATH = Pattern.compile(
+            "/api/identity/v1/users/\\d+/notifications");
+    private static final Pattern NOTIFICATION_ACTION_PATH = Pattern.compile(
+            "/api/identity/v1/notifications/\\d+(?:/read)?");
     private static final Set<String> PUBLIC_IDENTITY_AUTH_PATHS = Set.of(
             "/api/identity/auth/register",
             "/api/identity/auth/login",
@@ -30,12 +35,14 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         // Treat `/api/inventory` and `/api/inventory/` identically. The frontend
         // URL builder currently emits a trailing slash for the collection URL.
-        String path = request.getRequestURI().replaceFirst("/+$", "");
-        String canonicalPath = path.startsWith("/api/v1/")
-                ? path.replaceFirst("^/api/v1/", "/api/")
-                : path;
-        if (!required || !canonicalPath.startsWith("/api/") || PUBLIC_IDENTITY_AUTH_PATHS.contains(canonicalPath)
-                || isPublicRead(request, canonicalPath)
+        String path = request.getRequestURI().replaceFirst("/+$", "")
+                .replaceFirst("^/api/v1/(identity|catalog|inventory|sales|repair)(?=/|$)", "/api/$1");
+        if (request.getRequestURI().startsWith("/api/v1/identity/")
+                && !path.startsWith("/api/identity/auth/")) {
+            path = path.replaceFirst("^/api/identity/", "/api/identity/v1/");
+        }
+        if (!required || !path.startsWith("/api/") || PUBLIC_IDENTITY_AUTH_PATHS.contains(path)
+                || isPublicRead(request, path)
                 || "OPTIONS".equalsIgnoreCase(request.getMethod())) return true;
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header == null || !header.startsWith("Bearer ")) return reject(response, "Bearer token is required");
@@ -53,14 +60,29 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
         }
         request.setAttribute("retailcare.userId", userId);
         request.setAttribute("retailcare.roleId", roleId);
-        if (canonicalPath.startsWith("/api/identity/users") && roleId != 1) return reject(response, "Administrator permission is required", 403);
-        if (canonicalPath.startsWith("/api/catalog/admin/") && roleId == 4) return reject(response, "Staff permission is required", 403);
-        if (canonicalPath.startsWith("/api/catalog/") && !"GET".equalsIgnoreCase(request.getMethod()) && roleId > 3) {
+        // Identity management endpoints are admin-only, but a signed-in user must
+        // be able to read and update their own notifications. The identity service
+        // remains the source of truth for ownership checks on the user id and
+        // notification id, so the gateway only needs to allow these exact shapes.
+        if (path.startsWith("/api/identity/users") && roleId != 1
+                && !isUserNotificationRequest(path)) {
+            return reject(response, "Administrator permission is required", 403);
+        }
+        if (path.startsWith("/api/identity/v1/") && roleId != 1 && !isUserNotificationRequest(path)) {
+            return reject(response, "Administrator permission is required", 403);
+        }
+        if (path.startsWith("/api/catalog/admin/") && roleId == 4) return reject(response, "Staff permission is required", 403);
+        if (path.startsWith("/api/catalog/") && !"GET".equalsIgnoreCase(request.getMethod()) && roleId > 3) {
             return reject(response, "Staff permission is required", 403);
         }
-        if (canonicalPath.startsWith("/api/catalog/purchase-orders") && roleId > 2) return reject(response, "Manager permission is required", 403);
-        if (canonicalPath.startsWith("/api/catalog/suppliers") && !Set.of(1, 2, 3).contains(roleId)) return reject(response, "Staff permission is required", 403);
+        if (path.startsWith("/api/catalog/purchase-orders") && roleId > 2) return reject(response, "Manager permission is required", 403);
+        if (path.startsWith("/api/catalog/suppliers") && !Set.of(1, 2, 3).contains(roleId)) return reject(response, "Staff permission is required", 403);
         return true;
+    }
+
+    private boolean isUserNotificationRequest(String path) {
+        return USER_NOTIFICATIONS_PATH.matcher(path).matches()
+                || NOTIFICATION_ACTION_PATH.matcher(path).matches();
     }
 
     private boolean isPublicRead(HttpServletRequest request, String path) {
@@ -75,7 +97,9 @@ public class GatewayAuthInterceptor implements HandlerInterceptor {
     private boolean reject(HttpServletResponse response, String message) throws Exception { return reject(response, message, 401); }
     private boolean reject(HttpServletResponse response, String message, int status) throws Exception {
         response.setStatus(status); response.setContentType("application/json");
-        response.getWriter().write("{\"message\":\"" + message.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}");
+        response.getWriter().write("{\"code\":\"" + (status == 401 ? "UNAUTHORIZED" : "FORBIDDEN")
+                + "\",\"message\":\"" + message.replace("\\", "\\\\").replace("\"", "\\\"")
+                + "\",\"details\":[]}");
         return false;
     }
 }

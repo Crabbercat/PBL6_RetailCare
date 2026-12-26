@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getProducts, type CatalogProduct } from '../../api/catalog';
 import { useCart } from '../../cart/CartContext';
 
-const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
+const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
 
 export default function ProductDetail() {
   const { id } = useParams(); const navigate = useNavigate(); const { add } = useCart();

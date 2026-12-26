@@ -1,0 +1,15 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: retailcare-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - identity-service:8081
+          - inventory-service:8082
+          - api-gateway:8083
+          - sales-service:8084
+          - service-repair:20052
+        labels:
+          environment: local

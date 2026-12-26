@@ -1,9 +1,9 @@
 import { Suspense } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { matchPath, Outlet, useLocation } from 'react-router-dom';
 import Footer from '../components/Footer';
 import Header from '../components/Header';
 
-function PageLoader() {
+export function PageLoader() {
   return (
     <div className="page-loader" role="status" aria-live="polite">
       <span className="page-loader__spinner" aria-hidden="true" />
@@ -13,8 +13,10 @@ function PageLoader() {
 }
 
 export default function MainLayout() {
-	const location = useLocation();
-	const pageKey = `${location.pathname}${location.search}`;
+  const { pathname, search } = useLocation();
+  const inAccount = ['/profile', '/orders/:orderId', '/assets', '/repair', '/notifications', '/auth/email', '/auth/phone']
+    .some(path => matchPath(path, pathname));
+  const pageKey = inAccount ? 'account' : pathname + search;
 
   return (
     <div className="layout">

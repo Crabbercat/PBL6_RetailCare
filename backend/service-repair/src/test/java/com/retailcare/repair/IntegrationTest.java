@@ -11,11 +11,13 @@ import com.retailcare.repair.api.model.CreateServiceRequestItemCommand;
 import com.retailcare.repair.api.model.ServiceRequestResult;
 import com.retailcare.repair.common.Caller;
 import com.retailcare.repair.common.CustomerAccounts;
+import com.retailcare.repair.servicerequest.SalesDeviceClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -41,6 +43,8 @@ import java.util.stream.LongStream;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 /**
  * Whole application on repair-test-db (application-test.yml), driven through MockMvc. Every test starts from empty
@@ -69,10 +73,19 @@ public abstract class IntegrationTest {
     @Autowired
     protected ObjectMapper json;
 
+    @MockBean
+    protected SalesDeviceClient salesDeviceClient;
+
     @BeforeEach
     void emptyRepairTables() {
         jdbc.execute("TRUNCATE service_requests, service_request_items, repair_records, repair_history, "
                 + "repair_service_idempotency_keys RESTART IDENTITY CASCADE");
+        when(salesDeviceClient.verify(any(), any(), any(), any()))
+                .thenAnswer(invocation -> new SalesDeviceClient.VerifiedDevice(
+                        invocation.getArgument(0),
+                        invocation.getArgument(1),
+                        "ACTIVE",
+                        true));
     }
 
     /**
@@ -113,7 +126,8 @@ public abstract class IntegrationTest {
 
     protected static CreateServiceRequestCommand createCommand(int items) {
         List<CreateServiceRequestItemCommand> devices = LongStream.range(0, items)
-                .mapToObj(i -> new CreateServiceRequestItemCommand(1503L + i, "Vỏ trầy")).toList();
+                .mapToObj(i -> new CreateServiceRequestItemCommand(1503L + i, "Vỏ trầy")
+                        .unitId(9000L + i).serialNumber("SN-" + (9000L + i))).toList();
         return new CreateServiceRequestCommand(CUSTOMER, "Máy không lên nguồn", devices);
     }
 

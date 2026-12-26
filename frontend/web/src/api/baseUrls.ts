@@ -1,7 +1,7 @@
 // Production can use a same-origin reverse proxy (`/api/...`). Local development
 // keeps the existing Gateway port unless VITE_API_GATEWAY_URL overrides it.
 const gatewayApiBaseUrl = import.meta.env.VITE_API_GATEWAY_URL
-	?? (import.meta.env.PROD ? '' : 'http://localhost:8100');
+	?? (import.meta.env.PROD ? '' : 'http://localhost:8081');
 
 function appendPath(baseUrl: string, path: string) {
 	const base = baseUrl.replace(/\/+$/, '');
@@ -11,27 +11,26 @@ function appendPath(baseUrl: string, path: string) {
 }
 
 export function salesApiUrl(path: string) {
+	return appendPath(gatewayApiBaseUrl, `api/sales/${path.replace(/^\/+/, '')}`);
+}
+
+export function salesV1ApiUrl(path: string) {
 	return appendPath(gatewayApiBaseUrl, `api/v1/sales/${path.replace(/^\/+/, '')}`);
 }
 
 export function inventoryApiUrl(path: string) {
-	const resourcePath = path.replace(/^\/+/, '');
-	const basePath = 'api/v1/inventory';
-	return appendPath(gatewayApiBaseUrl, resourcePath ? `${basePath}/${resourcePath}` : basePath);
-}
-
-export function procurementApiUrl(path: string) {
-	return appendPath(gatewayApiBaseUrl, `api/v1/procurement/${path.replace(/^\/+/, '')}`);
+	const suffix = path.replace(/^\/+/, '');
+	return appendPath(gatewayApiBaseUrl, suffix ? `api/inventory/${suffix}` : 'api/inventory');
 }
 
 export function catalogApiUrl(path: string) {
-	return appendPath(gatewayApiBaseUrl, `api/v1/catalog/${path.replace(/^\/+/, '')}`);
+	return appendPath(gatewayApiBaseUrl, `api/catalog/${path.replace(/^\/+/, '')}`);
 }
 
 export function identityApiUrl(path: string) {
-	return appendPath(gatewayApiBaseUrl, `api/v1/identity/${path.replace(/^\/+/, '')}`);
+	return appendPath(gatewayApiBaseUrl, `api/identity/${path.replace(/^\/+/, '')}`);
 }
 
 export function repairApiUrl(path: string) {
-	return appendPath(gatewayApiBaseUrl, `api/v1/repair/${path.replace(/^\/+/, '')}`);
+	return appendPath(gatewayApiBaseUrl, `api/repair/${path.replace(/^\/+/, '')}`);
 }

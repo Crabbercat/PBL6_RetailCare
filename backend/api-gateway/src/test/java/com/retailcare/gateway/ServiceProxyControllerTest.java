@@ -1,6 +1,8 @@
 package com.retailcare.gateway;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -15,6 +17,36 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class ServiceProxyControllerTest {
+    @ParameterizedTest
+    @CsvSource({
+            "POST, identity, /api/identity/auth/login, http://identity.test/auth/login",
+            "POST, identity, /api/v1/identity/auth/login, http://identity.test/auth/login",
+            "GET, identity, /api/v1/identity/users, http://identity.test/api/v1/users",
+            "GET, catalog, /api/catalog/products, http://catalog.test/api/products",
+            "GET, catalog, /api/v1/catalog/admin/purchase_orders, http://catalog.test/api/admin/purchase_orders",
+            "GET, inventory, /api/inventory, http://inventory.test/api/v1/inventory",
+            "GET, inventory, /api/inventory/v1/inventory, http://inventory.test/api/v1/inventory",
+            "GET, inventory, /api/v1/inventory, http://inventory.test/api/v1/inventory",
+            "GET, inventory, /api/v1/inventory/warehouses, http://inventory.test/api/v1/warehouses",
+            "POST, inventory, /api/v1/inventory/transactions, http://inventory.test/api/v1/inventory/transactions",
+            "POST, inventory, /api/inventory/reservations, http://inventory.test/api/inventory/reservations",
+            "GET, repair, /api/repair/api/repair-service/v1/service-requests, http://repair.test/api/repair-service/v1/service-requests",
+            "GET, repair, /api/v1/repair/service-requests, http://repair.test/api/repair-service/v1/service-requests",
+            "GET, sales, /api/v1/sales/orders, http://sales.test/api/orders"
+    })
+    void forwardsDocumentedClientRoute(String method, String service, String path, String target) {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ServiceProxyController controller = new ServiceProxyController(builder.build(),
+                "http://catalog.test", "http://inventory.test", "http://sales.test",
+                "http://identity.test", "http://repair.test");
+        server.expect(requestTo(target)).andExpect(method(HttpMethod.valueOf(method))).andRespond(withSuccess());
+
+        controller.proxy(service, new MockHttpServletRequest(method, path), null);
+
+        server.verify();
+    }
+
     @Test
     void rewritesSalesRouteAndForwardsTrustedIdentityAndRequestId() {
         RestClient.Builder builder = RestClient.builder();

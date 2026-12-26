@@ -15,8 +15,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.server.ResponseStatusException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.RetryRegistry;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -28,7 +30,7 @@ public class ServiceProxyController {
     private static final Logger log = LoggerFactory.getLogger(ServiceProxyController.class);
     private static final Set<String> HOP_BY_HOP_HEADERS = Set.of(
             "connection", "host", "content-length", "transfer-encoding",
-            "x-retailcare-user-id", "x-retailcare-role-id"
+            "x-retailcare-user-id", "x-retailcare-role-id", "x-retailcare-checkout-token"
     );
 
     private final RestClient client;
@@ -38,6 +40,8 @@ public class ServiceProxyController {
     private final String salesUrl;
     private final String identityUrl;
     private final String repairUrl;
+    private final CircuitBreaker circuitBreaker;
+    private final io.github.resilience4j.retry.Retry retry;
 
     @Autowired
     public ServiceProxyController(
@@ -49,7 +53,9 @@ public class ServiceProxyController {
             @Value("${services.identity-url:http://localhost:8081}") String identityUrl,
             @Value("${services.repair-url:http://localhost:20052}") String repairUrl,
             @Value("${gateway.connect-timeout-ms:2000}") long connectTimeoutMs,
-            @Value("${gateway.read-timeout-ms:10000}") long readTimeoutMs) {
+            @Value("${gateway.read-timeout-ms:10000}") long readTimeoutMs,
+            CircuitBreakerRegistry circuitBreakerRegistry,
+            RetryRegistry retryRegistry) {
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofMillis(connectTimeoutMs)).build());
         requestFactory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
@@ -60,6 +66,8 @@ public class ServiceProxyController {
         this.salesUrl = salesUrl;
         this.identityUrl = identityUrl;
         this.repairUrl = repairUrl;
+        this.circuitBreaker = circuitBreakerRegistry.circuitBreaker("gatewayUpstream");
+        this.retry = retryRegistry.retry("gatewayRead");
     }
 
     ServiceProxyController(RestClient client, String catalogUrl, String inventoryUrl, String salesUrl,
@@ -71,6 +79,8 @@ public class ServiceProxyController {
         this.salesUrl = salesUrl;
         this.identityUrl = identityUrl;
         this.repairUrl = repairUrl;
+        this.circuitBreaker = CircuitBreakerRegistry.ofDefaults().circuitBreaker("gatewayUpstream");
+        this.retry = RetryRegistry.ofDefaults().retry("gatewayRead");
     }
 
     @RequestMapping(value = {"/api/{service}/**", "/api/v1/{service}/**"})
@@ -117,31 +127,30 @@ public class ServiceProxyController {
         if (requestId != null) spec.header("X-Request-ID", String.valueOf(requestId));
         if (body != null && body.length > 0) spec.body(body);
         long startedAt = System.nanoTime();
-        try {
-            return spec.exchange((ignoredRequest, response) -> {
-                HttpHeaders headers = new HttpHeaders();
-                response.getHeaders().forEach((name, values) -> {
-                    String normalizedName = name.toLowerCase(Locale.ROOT);
-                    if (!HOP_BY_HOP_HEADERS.contains(normalizedName)
-                            && !normalizedName.startsWith("access-control-")) {
-                        headers.put(name, values);
-                    }
-                });
-                if (!headers.containsKey(HttpHeaders.CONTENT_TYPE)) {
-                    headers.setContentType(MediaType.APPLICATION_JSON);
+        java.util.function.Supplier<ResponseEntity<byte[]>> upstreamCall = () -> spec.exchange((ignoredRequest, response) -> {
+            HttpHeaders headers = new HttpHeaders();
+            response.getHeaders().forEach((name, values) -> {
+                String normalizedName = name.toLowerCase(Locale.ROOT);
+                if (!HOP_BY_HOP_HEADERS.contains(normalizedName)
+                        && !normalizedName.startsWith("access-control-")) {
+                    headers.put(name, values);
                 }
-                log.info("gateway_proxy service={} method={} path={} status={} duration_ms={}", service,
-                        request.getMethod(), requestPath, response.getStatusCode().value(),
-                        (System.nanoTime() - startedAt) / 1_000_000);
-                return new ResponseEntity<>(
-                        response.getBody() == null ? new byte[0] : response.getBody().readAllBytes(),
-                        headers, response.getStatusCode());
             });
-        } catch (ResourceAccessException exception) {
-            throw new ResponseStatusException(
-                    org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
-                    "Upstream service is unavailable", exception);
+            if (!headers.containsKey(HttpHeaders.CONTENT_TYPE)) {
+                headers.setContentType(MediaType.APPLICATION_JSON);
+            }
+            log.info("gateway_proxy service={} method={} path={} status={} duration_ms={}", service,
+                    request.getMethod(), requestPath, response.getStatusCode().value(),
+                    (System.nanoTime() - startedAt) / 1_000_000);
+            return new ResponseEntity<>(
+                    response.getBody() == null ? new byte[0] : response.getBody().readAllBytes(),
+                    headers, response.getStatusCode());
+        });
+        boolean readOnly = Set.of("GET", "HEAD", "OPTIONS").contains(request.getMethod());
+        if (readOnly) {
+            return circuitBreaker.executeSupplier(() -> retry.executeSupplier(upstreamCall));
         }
+        return circuitBreaker.executeSupplier(upstreamCall);
     }
 
     private String legacyTargetPath(String service, String requestPath) {

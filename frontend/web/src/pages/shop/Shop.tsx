@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Cable, Camera, Headphones, Laptop, Network, Package, Smartphone, Tablet, type LucideIcon } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getCategories, getProducts, type Category, type CatalogProduct } from '../../api/catalog';
@@ -30,10 +30,13 @@ export default function Shop() {
   const categoryId = searchParams.get('category_id') ?? undefined;
   const brand = searchParams.get('brand') ?? undefined;
   const query = searchParams.get('q')?.trim().toLocaleLowerCase() ?? '';
+  const focusSearch = searchParams.get('focus') === 'search';
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -56,7 +59,11 @@ export default function Shop() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [categoryId, brand]);
+  }, [categoryId, brand, reloadKey]);
+
+  useEffect(() => {
+    if (focusSearch) searchInputRef.current?.focus();
+  }, [focusSearch]);
 
   const visibleProducts = products.filter((product) => matchesCatalogSearch(product, query));
   const selectedCategory = categoryId ? categories.find((category) => String(category.category_id) === categoryId) : undefined;
@@ -84,9 +91,9 @@ export default function Shop() {
         <h1>{categoryTitle}{brand ? ` · ${brand}` : ''}</h1>
         <p>{categoryDescription}</p>
       </section>
-      <form className="shop-search" onSubmit={(event) => { event.preventDefault(); const value = String(new FormData(event.currentTarget).get('q') ?? '').trim(); const next = new URLSearchParams(searchParams); value ? next.set('q', value) : next.delete('q'); setSearchParams(next); }}><input name="q" defaultValue={searchParams.get('q') ?? ''} placeholder="Search products, brands or SKU" aria-label="Search products" /><button className="btn btn--primary">Search</button></form>
+      <form className="shop-search" onSubmit={(event) => { event.preventDefault(); const value = String(new FormData(event.currentTarget).get('q') ?? '').trim(); const next = new URLSearchParams(searchParams); value ? next.set('q', value) : next.delete('q'); next.delete('focus'); setSearchParams(next); }}><input ref={searchInputRef} name="q" defaultValue={searchParams.get('q') ?? ''} placeholder="Search products, brands or SKU" aria-label="Search products" /><button className="btn btn--primary">Search</button></form>
       {error ? (
-        <p role="alert">Unable to load products: {error}</p>
+        <div className="state-message state-message--error" role="alert"><strong>We couldn't load the catalog.</strong><span>Check that the catalog service is running, then try again.</span><div className="state-message__actions"><button className="btn btn--primary btn--sm" type="button" onClick={() => setReloadKey((value) => value + 1)}>Try again</button></div></div>
       ) : loading ? (
         <p role="status">Loading products...</p>
       ) : visibleProducts.length === 0 ? (

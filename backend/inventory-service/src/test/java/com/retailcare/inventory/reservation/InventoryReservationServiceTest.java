@@ -42,6 +42,25 @@ class InventoryReservationServiceTest {
     }
 
     @Test
+    void batchRollsBackEarlierItemsWhenLastItemHasNoStock() {
+        jdbc.update("INSERT INTO inventory (warehouse_id, variant_id, quantity) VALUES (1, 11, 0)");
+        assertThatThrownBy(() -> service.reserveOrder(new OrderReservationRequest(java.util.List.of(
+                new ReservationRequest(1, 1, 10, 2), new ReservationRequest(1, 1, 11, 1)))))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_reservations", Integer.class)).isZero();
+    }
+
+    @Test
+    void batchReplayDoesNotReserveTwice() {
+        jdbc.update("INSERT INTO inventory (warehouse_id, variant_id, quantity) VALUES (1, 11, 3)");
+        var request = new OrderReservationRequest(java.util.List.of(
+                new ReservationRequest(1, 1, 11, 1), new ReservationRequest(1, 1, 10, 2)));
+        service.reserveOrder(request);
+        service.reserveOrder(request);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_reservations", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
     void rejectsInsufficientStock() {
         assertThatThrownBy(() -> service.reserve(new ReservationRequest(1, 1, 10, 6)))
                 .isInstanceOf(ResponseStatusException.class)
@@ -79,6 +98,19 @@ class InventoryReservationServiceTest {
                 .hasMessageContaining("Inventory changed before reservation commit");
         assertThat(jdbc.queryForObject("SELECT status FROM inventory_reservations WHERE order_id = 1", String.class)).isEqualTo("RESERVED");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_transactions", Integer.class)).isZero();
+    }
+
+    @Test
+    void rejectsCommitForWholeBatchWhenOneLineExpired() {
+        jdbc.update("INSERT INTO inventory (warehouse_id, variant_id, quantity) VALUES (1, 11, 3)");
+        service.reserveOrder(new OrderReservationRequest(java.util.List.of(
+                new ReservationRequest(1, 1, 10, 2), new ReservationRequest(1, 1, 11, 1))));
+        jdbc.update("UPDATE inventory_reservations SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1' MINUTE WHERE variant_id = 11");
+
+        assertThatThrownBy(() -> service.commitOrder(1)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("reservation lines expired");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_transactions", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT quantity FROM inventory WHERE variant_id = 10", Integer.class)).isEqualTo(5);
     }
 
     @Test

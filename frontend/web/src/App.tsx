@@ -1,3 +1,6 @@
+import { useAuth } from './auth/AuthContext';
+import AccountLayout from './pages/account/AccountLayout';
+import Verification from './pages/auth/Verification';
 import { lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
@@ -27,23 +30,30 @@ const Repair = lazy(() => import('./pages/account/Repair'));
 const Inventory = lazy(() => import('./pages/admin/Inventory'));
 
 export default function App() {
+	const { user } = useAuth();
 	return (
 		<Routes>
 			<Route path="auth" element={<AuthLayout />}>
+				{!user && <Route path="email" element={<Verification mode="email" />} />}
+				<Route path="password" element={<Verification key="password" mode="password" />} />
 				<Route path="login" element={<Login />} />
 				<Route path="register" element={<Register />} />
 			</Route>
 			<Route path="login" element={<Navigate to="/auth/login" replace />} />
 			<Route element={<MainLayout />}>
+				<Route index element={<Home />} />
 				<Route path="products/:id" element={<ProductDetail />} />
 				<Route path="cart" element={<Cart />} />
 				<Route path="checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
-				<Route path="profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-				<Route path="notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
-				<Route path="assets" element={<ProtectedRoute><Assets /></ProtectedRoute>} />
-				<Route path="orders/:orderId" element={<ProtectedRoute><OrderDetail /></ProtectedRoute>} />
-				<Route path="repair" element={<ProtectedRoute><Repair /></ProtectedRoute>} />
-				<Route index element={<Home />} />
+				<Route element={<ProtectedRoute><AccountLayout /></ProtectedRoute>}>
+					<Route path="profile" element={<Profile />} />
+					<Route path="notifications" element={<Notifications />} />
+					<Route path="assets" element={<Assets />} />
+					<Route path="orders/:orderId" element={<OrderDetail />} />
+					<Route path="repair" element={<Repair />} />
+					{user && <Route path="auth/email" element={<Verification key="email" mode="email" />} />}
+					<Route path="auth/phone" element={<Verification key="phone" mode="phone" />} />
+				</Route>
 				<Route path="shop" element={<Shop />} />
 				<Route path="categories" element={<Categories />} />
 				<Route path="brands" element={<Brands />} />

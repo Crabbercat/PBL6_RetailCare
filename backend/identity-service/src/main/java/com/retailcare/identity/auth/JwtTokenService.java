@@ -26,9 +26,13 @@ public class JwtTokenService {
     private final long refreshSeconds;
 
     public JwtTokenService(ObjectMapper mapper,
-                           @Value("${security.jwt-secret:retailcare-local-secret-change-me}") String secret,
+                           @Value("${security.jwt-secret}") String secret,
                            @Value("${security.access-token-minutes:15}") long accessMinutes,
                            @Value("${security.refresh-token-days:7}") long refreshDays) {
+        if (secret == null || secret.isBlank() || secret.length() < 32
+                || secret.contains("retailcare-local-secret") || secret.contains("change-me")) {
+            throw new IllegalArgumentException("security.jwt-secret must be a strong non-local secret of at least 32 characters");
+        }
         this.mapper = mapper;
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
         this.accessSeconds = accessMinutes * 60;

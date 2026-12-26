@@ -21,6 +21,27 @@ public class InventoryReservationService {
     }
 
     @Transactional
+    public java.util.List<ReservationResponse> reserveOrder(OrderReservationRequest request) {
+        if (request == null || request.items() == null || request.items().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "items must not be empty");
+        }
+        request.items().forEach(this::validate);
+        int orderId = request.items().getFirst().orderId();
+        var stockKeys = new java.util.HashSet<String>();
+        for (var item : request.items()) {
+            if (item.orderId() != orderId || !stockKeys.add(item.warehouseId() + ":" + item.variantId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Items must belong to one order and have unique warehouse/variant pairs");
+            }
+        }
+        // Stable stock-lock ordering; all calls below join this outer transaction.
+        return request.items().stream()
+                .sorted(java.util.Comparator.comparing(ReservationRequest::warehouseId)
+                        .thenComparing(ReservationRequest::variantId))
+                .map(this::reserve).toList();
+    }
+
+    @Transactional
     public ReservationResponse reserve(ReservationRequest request) {
         validate(request);
         expireReservations();
@@ -71,6 +92,20 @@ public class InventoryReservationService {
     @Transactional
     public void commitOrder(Integer orderId) {
         expireReservations();
+        var expiredLatest = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM inventory_reservations r
+                    WHERE r.order_id = ? AND r.status = 'EXPIRED'
+                    AND NOT EXISTS (
+                        SELECT 1 FROM inventory_reservations newer
+                        WHERE newer.order_id = r.order_id AND newer.warehouse_id = r.warehouse_id
+                        AND newer.variant_id = r.variant_id AND newer.reservation_id > r.reservation_id
+                    )
+                )
+                """, Boolean.class, orderId);
+        if (Boolean.TRUE.equals(expiredLatest)) {
+            throw conflict("One or more inventory reservation lines expired");
+        }
         var reservations = jdbcTemplate.queryForList(
                 "SELECT reservation_id, warehouse_id, variant_id, quantity FROM inventory_reservations " +
                         "WHERE order_id = ? AND status = 'RESERVED' " +

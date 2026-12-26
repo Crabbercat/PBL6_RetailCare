@@ -42,12 +42,47 @@ class ServiceRequestServiceTest {
     private ServiceRequestRepository repository;
     @Mock
     private IdempotencyService idempotency;
+    @Mock
+    private SalesDeviceClient devices;
 
     private ServiceRequestService service;
 
     @BeforeEach
     void setUp() {
-        service = new ServiceRequestService(repository, Mappers.getMapper(ServiceRequestMapper.class), idempotency, ACCOUNTS);
+        service = new ServiceRequestService(repository, Mappers.getMapper(ServiceRequestMapper.class), idempotency, ACCOUNTS, devices);
+    }
+
+    @Test
+    void preservesDistinctDevicesWithTheSameVariant() {
+        when(idempotency.execute(any(), any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(5).get());
+        when(repository.save(any())).thenAnswer(returnsFirstArg());
+        when(devices.verify(11L, null, CUSTOMER, 1503L))
+                .thenReturn(new SalesDeviceClient.VerifiedDevice(11L, "SN-11", "ACTIVE", true));
+        when(devices.verify(12L, null, CUSTOMER, 1503L))
+                .thenReturn(new SalesDeviceClient.VerifiedDevice(12L, "SN-12", "EXPIRED", false));
+        var result = service.create(Caller.technician(7L), UUID.randomUUID(), new CreateServiceRequestCommand(CUSTOMER,
+                "Two devices", List.of(new CreateServiceRequestItemCommand(1503L, "Broken").unitId(11L),
+                new CreateServiceRequestItemCommand(1503L, "Broken").unitId(12L))));
+        assertThat(result.getItems()).extracting(ServiceRequestItemResult::getUnitId).containsExactly(11L, 12L);
+        assertThat(result.getItems()).extracting(ServiceRequestItemResult::getSerialNumber)
+                .containsExactly("SN-11", "SN-12");
+        assertThat(result.getItems()).extracting(ServiceRequestItemResult::getWarrantyCovered)
+                .containsExactly(true, false);
+        verify(devices).verify(11L, null, CUSTOMER, 1503L);
+        verify(devices).verify(12L, null, CUSTOMER, 1503L);
+    }
+
+    @Test
+    void refusesToSaveWhenSalesRejectsOwnership() {
+        when(idempotency.execute(any(), any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(5).get());
+        org.mockito.Mockito.doThrow(ApiException.forbidden("Wrong owner"))
+                .when(devices).verify(11L, null, CUSTOMER, 1503L);
+        assertThatThrownBy(() -> service.create(Caller.technician(7L), UUID.randomUUID(), new CreateServiceRequestCommand(CUSTOMER,
+                "Device", List.of(new CreateServiceRequestItemCommand(1503L, "Broken").unitId(11L)))))
+                .isInstanceOf(ApiException.class);
+        verifyNoInteractions(repository);
     }
 
     @Test
@@ -55,17 +90,33 @@ class ServiceRequestServiceTest {
         when(idempotency.execute(any(), any(), any(), any(), any(), any()))
                 .thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(5).get());
         when(repository.save(any())).thenAnswer(returnsFirstArg());
+        when(devices.verify(31L, null, CUSTOMER, 1503L))
+                .thenReturn(new SalesDeviceClient.VerifiedDevice(31L, "SN-31", "NONE", false));
+        when(devices.verify(32L, null, CUSTOMER, 1504L))
+                .thenReturn(new SalesDeviceClient.VerifiedDevice(32L, "SN-32", "ACTIVE", true));
 
         // created_by in the body is ignored: the creator is the caller
         ServiceRequestResult result = service.create(Caller.technician(7L), UUID.randomUUID(), new CreateServiceRequestCommand(CUSTOMER,
-                "Máy không lên nguồn", List.of(new CreateServiceRequestItemCommand(1503L, "Vỏ trầy"),
-                new CreateServiceRequestItemCommand(1504L, "Màn hình nứt"))).createdBy(99L));
+                "Máy không lên nguồn", List.of(new CreateServiceRequestItemCommand(1503L, "Vỏ trầy").unitId(31L),
+                new CreateServiceRequestItemCommand(1504L, "Màn hình nứt").unitId(32L))).createdBy(99L));
 
         assertThat(result.getCustomerId()).isEqualTo(CUSTOMER);
         assertThat(result.getCreatedBy()).isEqualTo(7L);
         assertThat(result.getItems()).extracting(ServiceRequestItemResult::getVariantId).containsExactly(1503L, 1504L);
         assertThat(result.getItems()).extracting(ServiceRequestItemResult::getStatus)
                 .containsOnly(ServiceRequestItemResult.StatusEnum.RECEIVED);
+        assertThat(result.getItems()).extracting(ServiceRequestItemResult::getWarrantyStatus)
+                .containsExactly("NONE", "ACTIVE");
+    }
+
+    @Test
+    void requiresADeviceIdentifierForEveryNewRepairItem() {
+        assertThatThrownBy(() -> service.create(Caller.technician(7L), UUID.randomUUID(), new CreateServiceRequestCommand(
+                CUSTOMER, "Unlinked device",
+                List.of(new CreateServiceRequestItemCommand(1503L, "Broken")))))
+                .isInstanceOfSatisfying(ApiException.class, e ->
+                        assertThat(e.result().getCode()).isEqualTo(CodeEnum.VALIDATION_ERROR));
+        verifyNoInteractions(devices, repository);
     }
 
     @Test

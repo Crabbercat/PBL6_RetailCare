@@ -33,6 +33,55 @@ tags:
     description: Warranty management
 
 paths:
+  /api/directory/{kind}:
+    parameters:
+      - { name: kind, in: path, required: true, schema: { type: string, enum: [brands, stores, offers] } }
+    get:
+      summary: Public listings, excluding inactive, expired and exhausted offers
+      responses:
+        '200': { description: Published entries }
+  /api/directory/manage/{kind}:
+    parameters:
+      - { name: kind, in: path, required: true, schema: { type: string, enum: [brands, stores, offers] } }
+    get:
+      summary: Admin listings with redemption counts
+      responses:
+        '200': { description: Active and hidden entries }
+    post:
+      summary: Admin create or update by id; set active to false to archive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, active]
+              properties:
+                id: { type: integer }
+                name: { type: string }
+                active: { type: boolean }
+                description: { type: string, description: Address for stores }
+                hours: { type: string }
+                code: { type: string, maxLength: 40 }
+                mode: { type: string, enum: [PERCENT, FIXED] }
+                amount: { type: number }
+                minimum: { type: number }
+                quota: { type: integer }
+                starts: { type: string, format: date }
+                ends: { type: string, format: date }
+      responses:
+        '200': { description: Saved }
+  /api/directory/quote:
+    post:
+      summary: Price checkout with coupon without consuming a use
+      requestBody:
+        $ref: '#/paths/~1api~1checkout/post/requestBody'
+      responses:
+        '200':
+          description: Discounted total
+          content:
+            application/json:
+              schema: { type: number }
   /api/checkout:
     post:
       summary: Start or replay checkout for the authenticated customer
@@ -50,6 +99,8 @@ paths:
               type: object
               required: [items, paymentMethod]
               properties:
+                coupon: { type: string, maxLength: 40 }
+                expectedTotal: { type: number, description: Reject checkout if repriced }
                 paymentMethod: { type: string, enum: [COD, BANK_TRANSFER] }
                 items:
                   type: array

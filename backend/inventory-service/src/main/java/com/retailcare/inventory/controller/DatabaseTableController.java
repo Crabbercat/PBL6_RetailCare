@@ -80,6 +80,8 @@ public class DatabaseTableController {
             @RequestBody Map<String, Object> values) {
         TableMetadata metadata = getTableMetadata(table);
         validateValues(metadata, values, false);
+        requireUniqueSku(metadata, values, -1);
+        requireValidRecord(metadata, values, null);
 
         String sql;
         Object[] parameters;
@@ -113,8 +115,10 @@ public class DatabaseTableController {
             @RequestBody Map<String, Object> values) {
         TableMetadata metadata = getTableMetadata(table);
         validateValues(metadata, values, true);
+        requireUniqueSku(metadata, values, id);
+        requireValidRecord(metadata, values, id);
         if (values.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cần cung cấp ít nhất một cột để cập nhật.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Send at least one field to update");
         }
 
         String assignments = values.keySet().stream()
@@ -162,7 +166,7 @@ public class DatabaseTableController {
 
     private TableMetadata getTableMetadata(String requestedTable) {
         if (!MANAGED_TABLES.contains(requestedTable)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Bảng không được hỗ trợ.");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This table is not supported");
         }
 
         return jdbcTemplate.execute((ConnectionCallback<TableMetadata>) connection -> {
@@ -174,7 +178,7 @@ public class DatabaseTableController {
                 }
             }
             if (columns.isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bảng trong database.");
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Table not found");
             }
 
             String primaryKey = null;
@@ -184,7 +188,7 @@ public class DatabaseTableController {
                 }
             }
             if (primaryKey == null) {
-                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Bảng không có khóa chính.");
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Table has no primary key");
             }
             return new TableMetadata(requestedTable, columns, primaryKey);
         });
@@ -204,46 +208,95 @@ public class DatabaseTableController {
 
     private void validateValues(TableMetadata metadata, Map<String, Object> values, boolean updating) {
         if (values == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dữ liệu JSON không hợp lệ.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid JSON data");
         }
         for (String column : values.keySet()) {
             if (!metadata.columns().containsKey(column)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cột không tồn tại: " + column);
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown field: " + column);
             }
             if (column.equals(metadata.primaryKey())) {
                 String message = updating
-                        ? "Không thể thay đổi khóa chính."
-                        : "Không cần gửi khóa chính; database sẽ tự sinh giá trị.";
+                        ? "The ID cannot be changed"
+                        : "Do not send the ID; it is created automatically";
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
             }
             if (!WRITABLE_COLUMNS.getOrDefault(metadata.tableName(), Set.of()).contains(column)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Trường không được phép ghi cho " + metadata.tableName() + ": " + column);
+                        "Field cannot be changed in " + metadata.tableName() + ": " + column);
             }
         }
         validateBusinessValues(metadata.tableName(), values);
     }
 
+    private void requireUniqueSku(TableMetadata metadata, Map<String, Object> values, long id) {
+        if (!metadata.tableName().equals("product_variants") || !values.containsKey("sku")) {
+            return;
+        }
+        String sku = String.valueOf(values.get("sku")).trim();
+        if (Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM product_variants WHERE lower(sku) = lower(?) AND variant_id <> ?)",
+                Boolean.class, sku, id))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU already exists: " + sku);
+        }
+    }
+
+    /** Rules that need the stored record or other records, not only the values that were sent. */
+    private void requireValidRecord(TableMetadata metadata, Map<String, Object> values, Long id) {
+        String table = metadata.tableName();
+        if (id == null && Set.of("products", "categories", "warehouses", "suppliers").contains(table)
+                && values.get("name") == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name is required");
+        }
+        if (table.equals("categories") && values.get("name") != null) {
+            String name = String.valueOf(values.get("name")).trim();
+            if (Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                    "SELECT EXISTS (SELECT 1 FROM categories WHERE lower(name) = lower(?) AND category_id <> ?)",
+                    Boolean.class, name, id == null ? -1 : id))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Category already exists: " + name);
+            }
+        }
+        if (table.equals("categories") && id != null && values.get("parent_id") != null) {
+            Integer parentId = positiveInteger(values.get("parent_id"));
+            if (parentId != null && Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                    WITH RECURSIVE parents AS (
+                      SELECT category_id, parent_id FROM categories WHERE category_id = ?
+                      UNION SELECT c.category_id, c.parent_id FROM categories c JOIN parents p ON c.category_id = p.parent_id
+                    ) SELECT EXISTS (SELECT 1 FROM parents WHERE category_id = ?)
+                    """, Boolean.class, parentId, id))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A category cannot be placed inside itself");
+            }
+        }
+        if (table.equals("product_prices") && (values.containsKey("start_at") || values.containsKey("end_at"))) {
+            Map<String, Object> stored = id == null ? Map.of() : findRow(metadata, id);
+            Map<String, Object> sent = convertValues(metadata, values);
+            Object start = sent.containsKey("start_at") ? sent.get("start_at") : stored.get("start_at");
+            Object end = sent.containsKey("end_at") ? sent.get("end_at") : stored.get("end_at");
+            if (start instanceof Timestamp from && end instanceof Timestamp to && !to.after(from)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The end time must be after the start time");
+            }
+        }
+    }
+
     private void validateBusinessValues(String table, Map<String, Object> values) {
         for (String column : List.of("quantity")) {
             if (values.containsKey(column) && positiveInteger(values.get(column)) == null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "quantity phải là số nguyên dương.");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantity must be a whole number above 0");
             }
         }
         if (values.containsKey("price") && nonNegativeDecimal(values.get("price")) == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "price phải là số không âm.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Price must be 0 or more");
         }
         if (values.containsKey("unit_price") && nonNegativeDecimal(values.get("unit_price")) == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unit_price phải là số không âm.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unit price must be 0 or more");
         }
         if (table.equals("product_variants") && values.containsKey("sku")
                 && (values.get("sku") == null || String.valueOf(values.get("sku")).isBlank())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sku không được để trống.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SKU is required");
         }
         if ((table.equals("products") || table.equals("categories") || table.equals("warehouses")
                 || table.equals("suppliers")) && values.containsKey("name")
                 && (values.get("name") == null || String.valueOf(values.get("name")).isBlank())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "name không được để trống.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name is required");
         }
     }
 
@@ -289,7 +342,7 @@ public class DatabaseTableController {
             }
             return value;
         } catch (DateTimeParseException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Giá trị timestamp không hợp lệ.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid date or time");
         }
     }
 
@@ -302,13 +355,13 @@ public class DatabaseTableController {
     }
 
     private static ResponseStatusException notFound(String table, long id) {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bản ghi " + table + " có id " + id + ".");
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Record not found: " + table + " #" + id);
     }
 
     private static ResponseStatusException conflict() {
         return new ResponseStatusException(
                 HttpStatus.CONFLICT,
-                "Dữ liệu vi phạm ràng buộc của database hoặc đang được bản ghi khác sử dụng."
+                "This record is still used by other data, or a value is not allowed"
         );
     }
 

@@ -87,7 +87,7 @@ export function getCategories(signal?: AbortSignal) {
 }
 
 export async function getProducts(
-	filters: { categoryId?: string; brand?: string } = {},
+	filters: { categoryId?: string; brand?: string; includeInactive?: boolean } = {},
 	signal?: AbortSignal,
 ): Promise<CatalogProduct[]> {
 	const [products, categories, variants, prices, inventory] = await Promise.all([
@@ -118,7 +118,8 @@ export async function getProducts(
 	const brand = filters.brand?.trim().toLocaleLowerCase();
 	return products
 		.filter((product) => (categoryId === undefined || product.category_id === categoryId)
-			&& (!brand || product.brand?.toLocaleLowerCase() === brand))
+			&& (!brand || product.brand?.toLocaleLowerCase() === brand)
+			&& (filters.includeInactive || product.status !== 'INACTIVE'))
 		.flatMap<CatalogProduct>((product) => {
 			const productVariants = variants.filter((variant) => variant.product_id === product.product_id);
 			if (productVariants.length === 0) {
@@ -140,7 +141,8 @@ export async function getProducts(
 					quantity: 0,
 				}];
 			}
-			return productVariants.map((variant) => {
+			// Customers only see variants that are still sold; admin screens ask for all of them.
+			return productVariants.filter((variant) => filters.includeInactive || variant.status !== 'INACTIVE').map((variant) => {
 				const activePrice = eligiblePrices.find((price) => price.variant_id === variant.variant_id);
 				const quantity = inventory
 					.filter((row) => row.variant_id === variant.variant_id)
@@ -154,7 +156,7 @@ export async function getProducts(
 					name: product.name,
 					brand: product.brand,
 					description: product.description,
-					status: variant.status ?? product.status,
+					status: product.status === 'INACTIVE' ? product.status : variant.status ?? product.status,
 					sku: variant.sku,
 					variant_name: variant.name,
 					specifications: variant.specifications,

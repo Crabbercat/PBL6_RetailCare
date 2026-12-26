@@ -77,6 +77,29 @@ paths:
       responses:
         '201':
           $ref: '#/components/responses/CreatedRecord'
+  /admin/products/with-variants:
+    post:
+      tags: [products]
+      operationId: createProductWithVariants
+      summary: Create a product with its variants and prices
+      description: Administrators only. Everything is saved in one transaction, or nothing is saved.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductWithVariants'
+      responses:
+        '201':
+          $ref: '#/components/responses/CreatedRecord'
+        '400':
+          description: A value is missing or not valid, or a SKU is already used
+        '401':
+          description: Bearer token is missing or invalid
+        '403':
+          description: Administrator permission is required
   /products/{id}:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
@@ -122,6 +145,25 @@ paths:
       responses:
         '201':
           $ref: '#/components/responses/CreatedRecord'
+  /product_variants/lookup:
+    get:
+      tags: [variants]
+      operationId: findVariantBySku
+      summary: Find a variant by its SKU
+      parameters:
+        - name: sku
+          in: query
+          required: true
+          description: Upper and lower case are treated the same
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Record'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The SKU is used by more than one variant
   /product_variants/{id}:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
@@ -196,6 +238,11 @@ paths:
         '204':
           $ref: '#/components/responses/Deleted'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     ResourceId:
       name: id
@@ -243,6 +290,47 @@ components:
     NotFound:
       description: Resource not found
   schemas:
+    ProductWithVariants:
+      type: object
+      required: [name, variants]
+      properties:
+        category_id:
+          type: integer
+          nullable: true
+        name:
+          type: string
+        brand:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+          default: ACTIVE
+        variants:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [sku, name, price]
+            properties:
+              sku:
+                type: string
+                maxLength: 100
+              name:
+                type: string
+                maxLength: 255
+              specifications:
+                type: string
+                nullable: true
+              price:
+                type: number
+                minimum: 0
+              image_url:
+                type: string
+                nullable: true
     ResourceValues:
       type: object
       additionalProperties: true

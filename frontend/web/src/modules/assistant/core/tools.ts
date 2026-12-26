@@ -71,8 +71,10 @@ export interface ToolExecutor<A = Record<string, unknown>> {
   lookups?(data: unknown, ctx: ToolContext): Lookups;
   /** Compact the API result before it goes back to the model. `names` holds the names found for `lookups`. */
   summarize(data: unknown, ctx: ToolContext, args: A, names?: Names): unknown;
-  /** Write tools: the confirmation card, built only from structured args. */
-  card?(args: A, ctx: ToolContext, currentStatus: RepairStatus | null): ActionCard;
+  /** Write tools: ids in the args whose names should be looked up for the confirmation card. */
+  cardLookups?(args: A, ctx: ToolContext): Lookups;
+  /** Write tools: the confirmation card, built only from structured args and optional looked-up names. */
+  card?(args: A, ctx: ToolContext, currentStatus: RepairStatus | null, names?: Names): ActionCard;
   /** Write tools: the repair record whose current status the card should show. */
   recordId?(args: A): number;
   /** Read tools that show their result themselves (e.g. a timeline), from the raw API data (ADR-033). */
@@ -225,17 +227,30 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     request: (args, ctx) => ({ method: 'POST', path: '/service-requests', body: { ...args, created_by: ctx.userId } }),
     activity: () => 'Tạo yêu cầu sửa chữa',
     summarize: (data, ctx) => summarizeRequest(data as ServiceRequestResult, ctx),
-    card: (args) => ({
-      title: 'Tạo yêu cầu sửa chữa',
-      target: `Khách hàng #${args.customer_id}`,
-      fields: [
-        { key: 'customer_id', label: 'Mã khách hàng', value: args.customer_id, type: 'number', editable: true, required: true },
-        { key: 'description', label: 'Mô tả vấn đề', value: args.description, type: 'longtext', editable: true, required: true },
-        { key: 'items', label: 'Thiết bị (mã biến thể | tình trạng)', value: args.items, type: 'list', editable: true, required: true },
-      ],
-      statusChange: { from: 'Chưa có', to: STATUS_LABELS.RECEIVED },
-      irreversible: false,
-    }),
+    cardLookups: (args) => ({ customers: [args.customer_id], variants: args.items.map((item) => item.variant_id) }),
+    card: (args, _ctx, _current, names = NO_NAMES) => {
+      const customerName = names.customers.get(args.customer_id);
+      const hasDeviceNames = args.items.some((item) => names.variants.has(item.variant_id));
+      const deviceSummary = args.items
+        .map((item) => {
+          const device = names.variants.get(item.variant_id);
+          return device ? `${device} (#${item.variant_id}) — ${item.condition}` : `#${item.variant_id} — ${item.condition}`;
+        })
+        .join('\n');
+      return {
+        title: 'Tạo yêu cầu sửa chữa',
+        target: customerName ? `${customerName} (#${args.customer_id})` : `Khách hàng #${args.customer_id}`,
+        fields: [
+          ...(customerName ? [{ key: 'customer_name', label: 'Tên khách hàng', value: customerName, type: 'text' as const, editable: false, required: false }] : []),
+          { key: 'customer_id', label: 'Mã khách hàng', value: args.customer_id, type: 'number', editable: true, required: true },
+          { key: 'description', label: 'Mô tả vấn đề', value: args.description, type: 'longtext', editable: true, required: true },
+          ...(hasDeviceNames ? [{ key: 'device_names', label: 'Tên thiết bị', value: deviceSummary, type: 'longtext' as const, editable: false, required: false }] : []),
+          { key: 'items', label: 'Thiết bị (mã biến thể | tình trạng)', value: args.items, type: 'list', editable: true, required: true },
+        ],
+        statusChange: { from: 'Chưa có', to: STATUS_LABELS.RECEIVED },
+        irreversible: false,
+      };
+    },
     changed: (_args, data) => ({ kind: 'service_request', id: (data as ServiceRequestResult).request_id }),
   }),
   list_service_requests: executor<Record<string, never>>({

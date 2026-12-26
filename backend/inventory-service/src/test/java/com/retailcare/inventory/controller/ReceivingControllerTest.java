@@ -14,7 +14,7 @@ class ReceivingControllerTest {
         db.execute("CREATE TABLE purchase_orders(purchase_order_id INT PRIMARY KEY,status VARCHAR(30))");
         db.execute("CREATE TABLE purchase_order_items(purchase_order_id INT,variant_id INT,quantity INT)");
         db.execute("CREATE TABLE inventory(inventory_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, warehouse_id INT, variant_id INT, quantity INT,updated_at TIMESTAMP)");
-        db.execute("CREATE TABLE inventory_transactions(warehouse_id INT, variant_id INT, quantity INT,type VARCHAR(10),idempotency_key VARCHAR(150) UNIQUE)");
+        db.execute("CREATE TABLE inventory_transactions(warehouse_id INT, variant_id INT, quantity INT,type VARCHAR(10),created_by INT,idempotency_key VARCHAR(150) UNIQUE)");
         db.update("INSERT INTO purchase_orders VALUES(7,'DRAFT')");
         db.update("INSERT INTO purchase_order_items VALUES(7,12,3)");
         var stock=new InventoryController();

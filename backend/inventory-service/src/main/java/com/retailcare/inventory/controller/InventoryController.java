@@ -5,6 +5,7 @@ import com.retailcare.inventory.dto.InventoryResponse;
 import com.retailcare.inventory.dto.TransactionRequest;
 import com.retailcare.inventory.entity.InventoryEntity;
 import com.retailcare.inventory.repository.InventoryRepository;
+import com.retailcare.inventory.security.InventoryActorInterceptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -113,9 +114,9 @@ public class InventoryController implements InventoryApi {
         }
 
         jdbcTemplate.update(
-                "INSERT INTO inventory_transactions (warehouse_id, variant_id, quantity, type, idempotency_key) "
-                        + "VALUES (?, ?, ?, ?, ?)",
-                warehouseId, variantId, quantity, type, idempotencyKey);
+                "INSERT INTO inventory_transactions (warehouse_id, variant_id, quantity, type, idempotency_key, created_by) "
+                        + "VALUES (?, ?, ?, ?, ?, ?)",
+                warehouseId, variantId, quantity, type, idempotencyKey, InventoryActorInterceptor.currentActor());
         return new ResponseEntity<>(HttpStatus.CREATED);
     }
 }

@@ -15,10 +15,19 @@
 .po-table { border: 1px solid var(--line); border-radius: 14px; background: var(--color-surface); }
 .po-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 160px 150px 40px; align-items: center; gap: 14px; padding: 12px 16px; }
 .po-row--view { grid-template-columns: minmax(0, 1fr) 80px 150px 160px; }
+.po-row--low { grid-template-columns: minmax(0, 1fr) 200px 50px 130px; }
+.po-low .po-row .btn { padding-inline: 12px; white-space: nowrap; justify-self: end; }
 .po-row + .po-row { border-top: 1px solid var(--line); }
 .po-row--head { color: var(--muted); font-size: .82rem; font-weight: 600; }
 .po-row > .po-num { text-align: right; font-variant-numeric: tabular-nums; }
 .account-content .po-row input { min-height: 42px; padding: 8px 10px; text-align: right; }
+.po-low { display: grid; gap: 12px; }
+.po-low__toggle { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--color-surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.po-low__toggle:hover { background: var(--color-surface-secondary); }
+.po-low__toggle::before { content: '▸'; color: var(--muted); }
+.po-low__toggle[aria-expanded='true']::before { content: '▾'; }
+.po-low__toggle small { margin-left: auto; }
+.po-left { color: var(--color-danger); font-size: 1.1rem; }
 .po-remove { width: 36px; height: 36px; border: none; border-radius: 50%; background: none; color: var(--muted); font-size: 1.2rem; line-height: 1; cursor: pointer; }
 .po-remove:hover { color: var(--color-danger); background: var(--color-surface-secondary); }
 .po-empty { padding: 26px 16px; text-align: center; color: var(--muted); }
@@ -36,6 +45,6 @@
 @media (max-width: 760px) {
   .po-pair { grid-template-columns: minmax(0, 1fr); }
   .po-row--head { display: none; }
-  .po-row, .po-row--view { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .po-row, .po-row--view, .po-row--low { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .po-row > .po-product { grid-column: 1 / -1; }
 }

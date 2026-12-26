@@ -9,6 +9,7 @@ export function createInventoryTransaction(transaction: InventoryTransaction) { 
 
 // Readable by staff and managers, unlike the admin-only table used by listWarehouses.
 export function listWarehouseOptions() { return request<{ warehouse_id: number; name: string; status: string | null }[]>(inventoryApiUrl('/warehouses')); }
+export function listStockLevels() { return request<{ warehouse_id: number; variant_id: number; quantity: number }[]>(inventoryApiUrl('')); }
 export function listCategories() { return request<Record<string, unknown>[]>(catalogApiUrl('/admin/categories')); }
 export function listProducts() { return request<Record<string, unknown>[]>(catalogApiUrl('/admin/products')); }
 export function listProductVariants() { return request<Record<string, unknown>[]>(catalogApiUrl('/admin/product_variants')); }

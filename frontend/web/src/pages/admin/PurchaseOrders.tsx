@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { getProducts, type CatalogProduct } from '../../api/catalog';
-import { listWarehouseOptions } from '../../api/inventory';
+import { listStockLevels, listWarehouseOptions } from '../../api/inventory';
 import { call } from '../../api/workflows';
 import './PurchaseOrders.css';
 
@@ -13,9 +13,13 @@ type Detail = {
 type Supplier = { supplier_id: number; name: string; status: string | null };
 type Warehouse = { warehouse_id: number; name: string; status: string | null };
 type Variant = { id: number; label: string; search: string; image?: string; price: number | null; stock: number };
+type LowStock = { variantId: number; warehouseId: number; quantity: number };
 type Line = { variant: Variant; quantity: string; unitPrice: string };
 
 const MAX_RESULTS = 8;
+/** Same limit as the "Only N left" label customers see. */
+const LOW_STOCK_LIMIT = 5;
+const LOW_STOCK_PREVIEW = 5;
 const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
 const isActive = (row: { status: string | null }) => row.status !== 'INACTIVE';
 /** Lower case without Vietnamese accents, so "dong ho" finds "Đồng hồ". */
@@ -90,6 +94,9 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
+  const [lowStock, setLowStock] = useState<LowStock[]>([]);
+  const [lowOpen, setLowOpen] = useState(false);
+  const [showAllLow, setShowAllLow] = useState(false);
   const [supplierId, setSupplierId] = useState('');
   const [warehouseId, setWarehouseId] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
@@ -98,8 +105,21 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string }>();
 
+  const form = useRef<HTMLFormElement>(null);
+
   const loadOrders = async () => setOrders(await call<Order[]>('catalog', '/procurement/purchase-orders'));
   const loadDetail = async (id: number) => setDetail(await call<Detail>('catalog', '/admin/receiving/' + id));
+
+  const loadStock = async () => {
+    const [products, stock] = await Promise.all([getProducts(), listStockLevels()]);
+    const levels = new Map<string, LowStock>();
+    for (const row of stock) {
+      const key = row.warehouse_id + ':' + row.variant_id;
+      levels.set(key, { variantId: row.variant_id, warehouseId: row.warehouse_id, quantity: (levels.get(key)?.quantity ?? 0) + row.quantity });
+    }
+    setVariants(toVariants(products));
+    setLowStock([...levels.values()].filter((level) => level.quantity <= LOW_STOCK_LIMIT).sort((a, b) => a.quantity - b.quantity || a.variantId - b.variantId));
+  };
 
   async function run(task: () => Promise<string | void>) {
     setBusy(true); setNotice(undefined);
@@ -110,10 +130,10 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
 
   useEffect(() => {
     void run(async () => {
-      const [supplierRows, warehouseRows, products] = await Promise.all([
-        call<Supplier[]>('catalog', '/procurement/suppliers'), listWarehouseOptions(), getProducts(), loadOrders(),
+      const [supplierRows, warehouseRows] = await Promise.all([
+        call<Supplier[]>('catalog', '/procurement/suppliers'), listWarehouseOptions(), loadStock(), loadOrders(),
       ]);
-      setSuppliers(supplierRows); setWarehouses(warehouseRows); setVariants(toVariants(products));
+      setSuppliers(supplierRows); setWarehouses(warehouseRows);
     });
   }, []);
 
@@ -123,6 +143,18 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
   const setLine = (id: number, change: Partial<Line>) => setLines((current) => current.map((line) => line.variant.id === id ? { ...line, ...change } : line));
   const total = lines.reduce((sum, line) => sum + Number(line.quantity) * Number(line.unitPrice), 0);
   const warehouseOptions = warehouses.filter(isActive).map((warehouse) => <option key={warehouse.warehouse_id} value={warehouse.warehouse_id}>{warehouse.name}</option>);
+
+  function orderMore({ variantId, warehouseId: target }: LowStock) {
+    const variant = variantOf(variantId);
+    if (!variant) return;
+    if (creating && lines.length && warehouseId && Number(warehouseId) !== target) {
+      setNotice({ ok: false, text: `The open order is for ${warehouseName(Number(warehouseId))}. Create it first, then order for ${warehouseName(target)}.` });
+    } else {
+      setNotice(undefined); setCreating(true); setWarehouseId(String(target));
+      setLines((current) => current.some((line) => line.variant.id === variantId) ? current : [...current, { variant, quantity: '1', unitPrice: '' }]);
+    }
+    requestAnimationFrame(() => form.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
 
   function create(event: FormEvent) {
     event.preventDefault();
@@ -161,7 +193,7 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
             action: 'RECEIVE', variantId: item.variant_id, warehouseId: target, quantity, receiptKey: `web:${id}:${item.variant_id}:${item.received}`,
           });
         }
-      } finally { await loadOrders(); await loadDetail(id); }
+      } finally { await Promise.all([loadOrders(), loadDetail(id), loadStock()]); }
       return `Purchase order #${id} received. Stock was added to ${warehouseName(target)}.`;
     });
   }
@@ -206,7 +238,7 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
     <div className="po-head"><h2>Purchase orders</h2>
       <button type="button" className={'btn ' + (creating ? 'btn--ghost' : 'btn--primary')} aria-expanded={creating} onClick={() => setCreating(!creating)}>{creating ? 'Close' : 'New purchase order'}</button>
     </div>
-    {creating && <form className="po-form" onSubmit={create}>
+    {creating && <form ref={form} className="po-form" onSubmit={create}>
       <div className="po-pair">
         <label>Supplier<select required value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
           <option value="" disabled>Choose supplier</option>
@@ -233,6 +265,21 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
       <div className="po-total"><span>Order total <strong>{money(total)}</strong></span><button disabled={busy} className="btn btn--primary">Create order</button></div>
     </form>}
     {notice && <p className={notice.ok ? 'form-success' : 'form-error'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
+    {lowStock.length > 0 && <section className="po-low" aria-label="Low stock">
+      <button type="button" className="po-low__toggle" aria-expanded={lowOpen} onClick={() => setLowOpen(!lowOpen)}>
+        <strong>Low stock ({lowStock.length})</strong><small>{LOW_STOCK_LIMIT} or fewer left in a warehouse</small>
+      </button>
+      {lowOpen && <><div className="po-table">
+        <div className="po-row po-row--low po-row--head"><span>Product</span><span>Warehouse</span><span className="po-num">Left</span><span /></div>
+        {(showAllLow ? lowStock : lowStock.slice(0, LOW_STOCK_PREVIEW)).map((level) => <div key={level.warehouseId + ':' + level.variantId} className="po-row po-row--low">
+          <ProductCell variant={variantOf(level.variantId)} id={level.variantId} />
+          <span>{warehouseName(level.warehouseId)}</span>
+          <strong className="po-num po-left">{level.quantity}</strong>
+          <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => orderMore(level)}>Order more</button>
+        </div>)}
+      </div>
+      {lowStock.length > LOW_STOCK_PREVIEW && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowAllLow(!showAllLow)}>{showAllLow ? 'Show less' : `Show all ${lowStock.length}`}</button>}</>}
+    </section>}
     <div className="data-list">{orders.map((order) => {
       const open = detail?.order.purchase_order_id === order.purchase_order_id;
       return <div key={order.purchase_order_id}>

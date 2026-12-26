@@ -38,6 +38,9 @@ public class InventorySchemaInitializer {
         jdbcTemplate.execute("ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS order_id INT");
         jdbcTemplate.execute(
                 "ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(150)");
+        // The default is set separately, so transactions saved before this column existed keep an empty date.
+        jdbcTemplate.execute("ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS created_at TIMESTAMP");
+        jdbcTemplate.execute("ALTER TABLE inventory_transactions ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP");
         jdbcTemplate.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_inventory_transactions_idempotency " +
                         "ON inventory_transactions (idempotency_key)");

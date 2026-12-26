@@ -13,7 +13,8 @@ type Detail = {
 };
 type Supplier = { supplier_id: number; name: string; status: string | null };
 type Warehouse = { warehouse_id: number; name: string; status: string | null };
-type LowStock = { variantId: number; warehouseId: number; quantity: number };
+/** warehouseId is null for a product that has never been stocked in any warehouse. */
+type LowStock = { variantId: number; warehouseId: number | null; quantity: number };
 type Line = { variant: Variant; quantity: string; unitPrice: string };
 
 /** Same limit as the "Only N left" label customers see. */
@@ -51,8 +52,10 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
     }
     const options = toVariants(products);
     const discontinued = new Set(options.filter((variant) => variant.inactive).map((variant) => variant.id));
+    const stocked = new Set(stock.map((row) => row.variant_id));
+    for (const { id } of options) if (!stocked.has(id)) levels.set('new:' + id, { variantId: id, warehouseId: null, quantity: 0 });
     setVariants(options);
-    setLowStock([...levels.values()].filter((level) => level.quantity <= LOW_STOCK_LIMIT && !discontinued.has(level.variantId)).sort((a, b) => a.quantity - b.quantity || a.variantId - b.variantId));
+    setLowStock([...levels.values()].filter((level) => level.quantity <= LOW_STOCK_LIMIT && !discontinued.has(level.variantId)).sort((a, b) => a.quantity - b.quantity || Number(a.warehouseId !== null) - Number(b.warehouseId !== null) || a.variantId - b.variantId));
   };
 
   async function run(task: () => Promise<string | void>) {
@@ -81,10 +84,11 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
   function orderMore({ variantId, warehouseId: target }: LowStock) {
     const variant = variantOf(variantId);
     if (!variant) return;
-    if (creating && lines.length && warehouseId && Number(warehouseId) !== target) {
+    if (target !== null && creating && lines.length && warehouseId && Number(warehouseId) !== target) {
       setNotice({ ok: false, text: `The open order is for ${warehouseName(Number(warehouseId))}. Create it first, then order for ${warehouseName(target)}.` });
     } else {
-      setNotice(undefined); setCreating(true); setWarehouseId(String(target));
+      setNotice(undefined); setCreating(true);
+      if (target !== null) setWarehouseId(String(target));
       setLines((current) => current.some((line) => line.variant.id === variantId) ? current : [...current, { variant, quantity: '1', unitPrice: '' }]);
     }
     requestAnimationFrame(() => form.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
@@ -207,7 +211,7 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
         <div className="po-row po-row--low po-row--head"><span>Product</span><span>Warehouse</span><span className="po-num">Left</span><span /></div>
         {(showAllLow ? lowStock : lowStock.slice(0, LOW_STOCK_PREVIEW)).map((level) => <div key={level.warehouseId + ':' + level.variantId} className="po-row po-row--low">
           <ProductCell variant={variantOf(level.variantId)} id={level.variantId} />
-          <span>{warehouseName(level.warehouseId)}</span>
+          <span>{level.warehouseId === null ? 'Not stocked yet' : warehouseName(level.warehouseId)}</span>
           <strong className="po-num po-left">{level.quantity}</strong>
           <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => orderMore(level)}>Order more</button>
         </div>)}

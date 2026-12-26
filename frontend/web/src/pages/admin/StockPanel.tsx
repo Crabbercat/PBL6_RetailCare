@@ -6,7 +6,7 @@ import { TablePager, usePaging } from './TablePager';
 import './StockPanel.css';
 
 type Stock = { inventory_id: number; warehouse_id: number; variant_id: number; quantity: number; updated_at: string | null };
-type Movement = { transaction_id: number; warehouse_id: number; variant_id: number; quantity: number; type: string; created_by: number | null; idempotency_key: string | null; order_id: number | null };
+type Movement = { transaction_id: number; warehouse_id: number; variant_id: number; quantity: number; type: string; created_by: number | null; idempotency_key: string | null; order_id: number | null; created_at: string | null };
 type Warehouse = { warehouse_id: number; name: string; status: string | null };
 
 const TYPE_LABELS: Record<string, string> = { IN: 'Stock in', OUT: 'Stock out', SEED_OPENING: 'Opening stock' };
@@ -125,9 +125,9 @@ export default function StockPanel({ view }: { view: 'inventory' | 'inventory_tr
               <td><ProductCell variant={variantById.get(row.variant_id)} id={row.variant_id} /></td><td>{warehouseName(row.warehouse_id)}</td>
               <td className="stock-num"><strong>{row.quantity}</strong></td><td>{row.updated_at ? new Date(row.updated_at).toLocaleString('en-US') : '—'}</td>
             </tr>)}</tbody></>
-          : <><thead><tr><th>ID</th><th>Product</th><th>Warehouse</th><th>Type</th><th className="stock-num">Quantity</th><th>Source</th><th>Created by</th></tr></thead>
+          : <><thead className="stock-history"><tr><th>ID</th><th>Date</th><th>Product</th><th>Warehouse</th><th>Type</th><th className="stock-num">Quantity</th><th>Source</th><th>Created by</th></tr></thead>
             <tbody>{movementPage.rows.map((row) => <tr key={row.transaction_id}>
-              <td>{row.transaction_id}</td><td><ProductCell variant={variantById.get(row.variant_id)} id={row.variant_id} /></td><td>{warehouseName(row.warehouse_id)}</td>
+              <td>{row.transaction_id}</td><td>{row.created_at ? <>{new Date(row.created_at).toLocaleDateString('en-US')}<br /><small>{new Date(row.created_at).toLocaleTimeString('en-US')}</small></> : '—'}</td><td><ProductCell variant={variantById.get(row.variant_id)} id={row.variant_id} /></td><td>{warehouseName(row.warehouse_id)}</td>
               <td>{TYPE_LABELS[row.type] ?? row.type}</td><td className={'stock-num ' + (row.type === 'OUT' ? 'stock-out' : 'stock-in')}><strong>{row.type === 'OUT' ? '−' : '+'}{row.quantity}</strong></td>
               <td>{source(row)}</td><td>{row.created_by === null ? '—' : 'User #' + row.created_by}</td>
             </tr>)}</tbody></>}

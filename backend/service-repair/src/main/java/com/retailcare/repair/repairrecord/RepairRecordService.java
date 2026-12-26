@@ -41,7 +41,10 @@ public class RepairRecordService {
 
     private static final String NOT_FOUND = "Không tìm thấy phiếu sửa chữa";
     private static final String NOT_OWNER = "Khách hàng không sở hữu yêu cầu sửa chữa này";
+    private static final String HANDOVER_NOTE = "Kỹ thuật viên đã xác nhận bàn giao máy, chờ khách hàng xác nhận";
     private static final String AUTO_RETURN_NOTE = "Hệ thống tự động xác nhận đã nhận máy sau 24 giờ";
+    private static final List<RepairStatus> RETURNABLE_STATUSES = List.of(
+            RepairStatus.COMPLETED, RepairStatus.CANCELLED, RepairStatus.UNREPAIRABLE);
 
     private final RepairRecordRepository records;
     private final RepairHistoryRepository histories;
@@ -79,18 +82,47 @@ public class RepairRecordService {
     }
 
     /**
-     * UC-04: RECEIVED -> DIAGNOSING (Technician takes the job), DIAGNOSING / REPAIRING -> UNREPAIRABLE (Technician),
-     * COMPLETED / CANCELLED / UNREPAIRABLE -> RETURNED (owning Customer confirms device receipt for non-repudiation).
+     * UC-04: RECEIVED -> DIAGNOSING (Technician takes the job), DIAGNOSING / REPAIRING -> UNREPAIRABLE (Technician).
+     * For RETURNED (two-party non-repudiation):
+     * 1. Assigned Technician confirms handover first -> records {@code handedOverAt}, notifies Customer, status stays
+     *    COMPLETED/CANCELLED/UNREPAIRABLE.
+     * 2. Owning Customer confirms receipt afterwards -> transitions status to RETURNED (or auto-confirms after 24h).
      */
     @Transactional
     public RepairRecordResult updateStatus(Caller caller, Long repairId, UUID idempotencyKey, UpdateRepairStatusCommand command) {
         RepairStatus to = RepairStatus.valueOf(command.getStatus().name());
         if (to == RepairStatus.RETURNED) {
-            caller.requireCustomer();
             long userId = caller.userId();
             return execute(repairId, command.getRepairId(), idempotencyKey, userId, command, () -> {
                 RepairRecord record = lock(repairId);
+                if (!caller.isCustomer()) {
+                    requireTechnician(record, userId);
+                    if (!record.getStatus().canMoveTo(RepairStatus.RETURNED)) {
+                        throw ApiException.invalidTransition(record.getStatus(), RepairStatus.RETURNED);
+                    }
+                    if (record.getStatus() == RepairStatus.COMPLETED && !isPaidInFull(record)) {
+                        throw ApiException.validation("Vui lòng hoàn tất thanh toán trước khi xác nhận bàn giao máy", "payment");
+                    }
+                    if (record.getHandedOverAt() == null) {
+                        record.setHandedOverAt(OffsetDateTime.now());
+                    }
+                    String note = StringUtils.hasText(command.getNote()) ? command.getNote() : HANDOVER_NOTE;
+                    RepairHistory history = histories.save(new RepairHistory(record, record.getStatus(), userId, note));
+                    if (notifications != null) {
+                        notifications.publish(resolveCustomerUserId(record.getCustomerId()), record.getRepairId(), "HANDOVER_PENDING_CUSTOMER");
+                    }
+                    log.info("repair_id={} technician handover confirmed by user_id={}, awaiting customer", record.getRepairId(), userId);
+                    return mapper.toResult(record, history);
+                }
                 caller.requireOwnerOf(record.getCustomerId(), customers, NOT_OWNER);
+                if (!record.getStatus().canMoveTo(RepairStatus.RETURNED)) {
+                    throw ApiException.invalidTransition(record.getStatus(), RepairStatus.RETURNED);
+                }
+                if (record.getHandedOverAt() == null) {
+                    throw ApiException.validation(
+                            "Kỹ thuật viên chưa xác nhận bàn giao máy. Vui lòng chờ kỹ thuật viên xác nhận bàn giao trước.",
+                            "handed_over_at");
+                }
                 if (record.getStatus() == RepairStatus.COMPLETED && !isPaidInFull(record)) {
                     throw ApiException.validation("Vui lòng thanh toán đủ chi phí trước khi xác nhận đã nhận máy", "payment");
                 }
@@ -116,15 +148,18 @@ public class RepairRecordService {
         });
     }
 
-    /** Auto-confirms COMPLETED repairs that have been paid in full and unconfirmed past {@code after}. */
+    /** Auto-confirms technician-handed-over repairs that remain unconfirmed by the customer past {@code after}. */
     @Transactional
     public int autoConfirmOverdueReturns(Duration after) {
         OffsetDateTime cutoff = OffsetDateTime.now().minus(after);
-        List<RepairRecord> candidates = records.findByStatusAndCompletedAtBefore(RepairStatus.COMPLETED, cutoff);
+        List<RepairRecord> candidates = records.findByStatusInAndHandedOverAtBefore(RETURNABLE_STATUSES, cutoff);
         int confirmed = 0;
         for (RepairRecord candidate : candidates) {
             RepairRecord locked = records.findLockedByRepairId(candidate.getRepairId()).orElse(null);
-            if (locked == null || locked.getStatus() != RepairStatus.COMPLETED || !isPaidInFull(locked)) {
+            if (locked == null || !RETURNABLE_STATUSES.contains(locked.getStatus()) || locked.getHandedOverAt() == null) {
+                continue;
+            }
+            if (locked.getStatus() == RepairStatus.COMPLETED && !isPaidInFull(locked)) {
                 continue;
             }
             transition(locked, RepairStatus.RETURNED, 0L, AUTO_RETURN_NOTE, r -> { }, "AUTO_RETURNED");

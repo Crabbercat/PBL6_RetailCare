@@ -115,17 +115,36 @@ class RepairRecordServiceTest {
     }
 
     @Test
-    void technicianCannotMarkReturned() {
-        assertError(() -> service.updateStatus(Caller.technician(TECHNICIAN), REPAIR_ID, KEY,
-                status(UpdateRepairStatusCommand.StatusEnum.RETURNED)),
-                CodeEnum.FORBIDDEN);
-        verifyNoInteractions(records);
+    void technicianHandoverRecordsTimestampAndAwaitsCustomerConfirmation() {
+        RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+        record.setCost(BigDecimal.ZERO);
+
+        RepairRecordResult result = service.updateStatus(Caller.technician(TECHNICIAN), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.RETURNED));
+
+        assertThat(result.getStatus()).isEqualTo(RepairRecordResult.StatusEnum.COMPLETED);
+        assertThat(result.getHandedOverAt()).isNotNull();
+        assertThat(record.getStatus()).isEqualTo(RepairStatus.COMPLETED);
+        assertThat(record.getHandedOverAt()).isNotNull();
+        assertThat(savedHistory().getUpdatedBy()).isEqualTo(TECHNICIAN);
     }
 
     @Test
-    void owningCustomerConfirmsReturnedWhenPaidOrFree() {
+    void customerCannotConfirmReturnedBeforeTechnicianConfirmsHandover() {
         RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
         record.setCost(BigDecimal.ZERO);
+
+        assertError(() -> service.updateStatus(Caller.customer(CUSTOMER_USER), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.RETURNED)),
+                CodeEnum.VALIDATION_ERROR);
+        verify(histories, never()).save(any());
+    }
+
+    @Test
+    void owningCustomerConfirmsReturnedAfterTechnicianHandover() {
+        RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+        record.setCost(BigDecimal.ZERO);
+        record.setHandedOverAt(java.time.OffsetDateTime.now().minusMinutes(5));
 
         RepairRecordResult result = service.updateStatus(Caller.customer(CUSTOMER_USER), REPAIR_ID, KEY,
                 status(UpdateRepairStatusCommand.StatusEnum.RETURNED));
@@ -136,7 +155,8 @@ class RepairRecordServiceTest {
 
     @Test
     void otherCustomerCannotConfirmReturned() {
-        givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+        RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+        record.setHandedOverAt(java.time.OffsetDateTime.now().minusMinutes(5));
 
         assertError(() -> service.updateStatus(Caller.customer(OTHER_CUSTOMER_USER), REPAIR_ID, KEY,
                 status(UpdateRepairStatusCommand.StatusEnum.RETURNED)),
@@ -150,6 +170,7 @@ class RepairRecordServiceTest {
                 idempotency, ACCOUNTS, paymentRepo);
         RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
         record.setCost(new BigDecimal("1500000"));
+        record.setHandedOverAt(java.time.OffsetDateTime.now().minusMinutes(5));
         when(paymentRepo.findByRepairRecordRepairIdOrderByCreatedAtAsc(any())).thenReturn(java.util.List.of());
 
         assertError(() -> paymentAware.updateStatus(Caller.customer(CUSTOMER_USER), REPAIR_ID, KEY,
@@ -159,14 +180,14 @@ class RepairRecordServiceTest {
     }
 
     @Test
-    void autoConfirmOverdueReturnsMarksPaidCompletedRecordsAsReturned() {
+    void autoConfirmOverdueReturnsMarksHandedOverRecordsAsReturned() {
         ServiceRequest request = new ServiceRequest(CUSTOMER, TECHNICIAN, "Sửa nguồn");
         request.addItem(1503L, "Vỏ trầy");
         RepairRecord overdue = request.getItems().getFirst().getRepairRecord();
         overdue.setStatus(RepairStatus.COMPLETED);
         overdue.setCost(BigDecimal.ZERO);
-        overdue.setCompletedAt(java.time.OffsetDateTime.now().minusHours(25));
-        when(records.findByStatusAndCompletedAtBefore(org.mockito.Mockito.eq(RepairStatus.COMPLETED), any()))
+        overdue.setHandedOverAt(java.time.OffsetDateTime.now().minusHours(25));
+        when(records.findByStatusInAndHandedOverAtBefore(any(), any()))
                 .thenReturn(java.util.List.of(overdue));
         when(records.findLockedByRepairId(any())).thenReturn(Optional.of(overdue));
 

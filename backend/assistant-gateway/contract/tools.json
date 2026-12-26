@@ -226,7 +226,7 @@
       "roles": [
         "TECHNICIAN"
       ],
-      "description": "Đổi trạng thái phiếu: nhận việc (DIAGNOSING), không sửa được (UNREPAIRABLE, bắt buộc note) (UC-04). Sửa xong thì dùng complete_repair. Việc xác nhận đã nhận máy (RETURNED) do khách hàng tự thực hiện.",
+      "description": "Đổi trạng thái phiếu: nhận việc (DIAGNOSING), không sửa được (UNREPAIRABLE, bắt buộc note), hoặc xác nhận bàn giao máy cho khách (RETURNED) (UC-04). Lưu ý: khi kỹ thuật viên chọn RETURNED, hệ thống ghi nhận bàn giao và gửi thông báo cho khách, cần thêm bên khách hàng xác nhận thì mới hoàn tất chuyển sang Đã trả máy (hoặc tự chốt sau 24 giờ). Sửa xong thì dùng complete_repair.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -240,9 +240,10 @@
             "type": "string",
             "enum": [
               "DIAGNOSING",
-              "UNREPAIRABLE"
+              "UNREPAIRABLE",
+              "RETURNED"
             ],
-            "description": "DIAGNOSING: nhận việc; UNREPAIRABLE: không sửa được (bắt buộc note)"
+            "description": "DIAGNOSING: nhận việc; UNREPAIRABLE: không sửa được (bắt buộc note); RETURNED: xác nhận đã bàn giao máy (chờ khách hàng xác nhận)"
           },
           "note": {
             "description": "Ghi chú; bắt buộc khi status là UNREPAIRABLE",
@@ -282,7 +283,7 @@
       "roles": [
         "CUSTOMER"
       ],
-      "description": "Khách hàng xác nhận đã nhận lại máy (chuyển phiếu từ Đã sửa xong, Đã hủy hoặc Không sửa được sang Đã trả máy). Chỉ gọi khi khách hàng yêu cầu xác nhận đã nhận máy.",
+      "description": "Khách hàng xác nhận đã nhận lại máy để hoàn tất chuyển sang Đã trả máy. Chỉ thực hiện được sau khi kỹ thuật viên đã xác nhận bàn giao máy trước đó.",
       "parameters": {
         "type": "object",
         "properties": {

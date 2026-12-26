@@ -33,7 +33,7 @@ describe('argsSchema', () => {
     expect(status.safeParse({ repair_id: 1, status: 'DONE' })).toMatchObject({ success: false, error: { issues: [{ path: ['status'] }] } });
     expect(status.safeParse({ repair_id: 1, status: 'UNREPAIRABLE' })).toMatchObject({ success: false, error: { issues: [{ path: ['note'], message: 'bắt buộc' }] } });
     expect(status.safeParse({ repair_id: 1, status: 'DIAGNOSING' }).success).toBe(true);
-    expect(status.safeParse({ repair_id: 1, status: 'RETURNED' }).success).toBe(false);
+    expect(status.safeParse({ repair_id: 1, status: 'RETURNED' }).success).toBe(true);
   });
 
   it('accepts missing arguments as an empty object for tools without any', () => {

@@ -42,6 +42,11 @@ properties:
     format: date-time
     nullable: true
     description: Thời điểm hoàn tất
+  handed_over_at:
+    type: string
+    format: date-time
+    nullable: true
+    description: Thời điểm kỹ thuật viên xác nhận bàn giao máy (chờ khách hàng xác nhận)
   history_id:
     type: integer
     format: int64

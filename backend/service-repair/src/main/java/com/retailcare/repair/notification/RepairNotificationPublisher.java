@@ -30,9 +30,11 @@ public class RepairNotificationPublisher {
         if (!enabled || userId == null) return;
         String message = switch (status) {
             case "COMPLETED" -> "Phiếu sửa chữa #" + repairId
-                    + " đã hoàn tất. Vui lòng xác nhận đã nhận máy sau khi lấy máy (quá 24 giờ hệ thống sẽ tự động xác nhận).";
+                    + " đã sửa xong. Vui lòng đến cửa hàng để nhận lại máy.";
+            case "HANDOVER_PENDING_CUSTOMER" -> "Phiếu sửa chữa #" + repairId
+                    + " đã được kỹ thuật viên xác nhận bàn giao máy. Vui lòng xác nhận đã nhận máy trong vòng 24 giờ (quá 24 giờ hệ thống sẽ tự động xác nhận).";
             case "AUTO_RETURNED" -> "Phiếu sửa chữa #" + repairId
-                    + " đã được hệ thống tự động xác nhận đã nhận máy sau 24 giờ.";
+                    + " đã được hệ thống tự động xác nhận đã nhận máy sau 24 giờ kể từ khi kỹ thuật viên bàn giao.";
             default -> "Repair #" + repairId + " status " + status;
         };
         try {

@@ -37,3 +37,8 @@ properties:
     type: string
     enum: [RECEIVED, DIAGNOSING, WAITING_FOR_CUSTOMER_APPROVAL, CANCELLED, REPAIRING, COMPLETED, UNREPAIRABLE, RETURNED]
     description: Trạng thái hiện tại của phiếu sửa chữa (luôn là RECEIVED khi vừa tạo)
+  handed_over_at:
+    type: string
+    format: date-time
+    nullable: true
+    description: Thời điểm kỹ thuật viên xác nhận bàn giao máy (chờ khách hàng xác nhận)

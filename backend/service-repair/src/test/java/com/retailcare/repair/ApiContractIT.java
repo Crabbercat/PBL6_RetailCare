@@ -43,6 +43,7 @@ class ApiContractIT extends IntegrationTest {
                 new CompleteRepairCommand(rejected, "Đã thay IC nguồn"))).isEqualTo(409);
         assertThat(sendAsCustomer(post(records(approved) + "/payments"),
                 java.util.Map.of("customerId", CUSTOMER, "amount", 1500000)).getResponse().getStatus()).isEqualTo(201);
+        assertThat(status(approved, UpdateRepairStatusCommand.StatusEnum.RETURNED)).isEqualTo(200);
         assertThat(sendAsCustomer(patch(records(approved) + "/status"),
                 new UpdateRepairStatusCommand(approved, UpdateRepairStatusCommand.StatusEnum.RETURNED))
                 .getResponse().getStatus()).isEqualTo(200);

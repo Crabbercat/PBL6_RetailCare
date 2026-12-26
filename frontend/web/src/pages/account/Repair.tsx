@@ -121,32 +121,35 @@ export default function Repair() {
   };
 
   const confirmReturned = async () => {
-    if (!record || !user || !customerId) return;
+    if (!record || !user) return;
     setSaving(true); setDetailError(''); setMessage('');
     try {
       await updateRepairStatus(record.repairId, user.userId, 'RETURNED');
-      setMessage(`Đã xác nhận nhận lại máy cho phiếu #${record.repairId}.`);
+      setMessage(isCustomer
+        ? `Đã xác nhận nhận lại máy cho phiếu #${record.repairId}.`
+        : `Đã xác nhận bàn giao máy cho phiếu #${record.repairId}. Đang chờ khách hàng xác nhận (tự chốt sau 24 giờ).`);
       await refreshDetail();
-      await loadRequests(customerId);
+      await loadRequests(isCustomer ? (customerId ?? undefined) : undefined);
     }
-    catch (reason) { setDetailError(reason instanceof Error ? reason.message : 'Unable to confirm device receipt'); }
+    catch (reason) { setDetailError(reason instanceof Error ? reason.message : 'Unable to update return confirmation'); }
     finally { setSaving(false); }
   };
 
   if (!user) return <div className="container page"><p>Please sign in to create a repair request.</p><Link to="/auth/login" className="btn btn--primary">Sign in</Link></div>;
   const paid = payments.filter((item) => item.status === 'SUCCESS').reduce((sum, item) => sum + Number(item.amount), 0);
   const remaining = record?.cost === null || record?.cost === undefined ? 0 : Number(record.cost) - paid;
-  const completedRepairIds = isCustomer
-    ? items.flatMap((req) => req.items.filter((i) => i.status === 'COMPLETED').map((i) => i.repairId))
+  const returnableStatuses = new Set(['COMPLETED', 'CANCELLED', 'UNREPAIRABLE']);
+  const pendingReturnRepairIds = isCustomer
+    ? items.flatMap((req) => req.items.filter((i) => returnableStatuses.has(i.status) && Boolean(i.handedOverAt)).map((i) => i.repairId))
     : [];
-  const canConfirmReturn = isCustomer && record !== null && (
-    (record.status === 'COMPLETED' && remaining <= 0)
-    || record.status === 'CANCELLED'
-    || record.status === 'UNREPAIRABLE'
-  );
+  const isReturnableRecord = record !== null && returnableStatuses.has(record.status);
+  const canTechnicianHandover = !isCustomer && isReturnableRecord && !record.handedOverAt
+    && (record.status !== 'COMPLETED' || remaining <= 0);
+  const canCustomerConfirmReturn = isCustomer && isReturnableRecord && Boolean(record.handedOverAt)
+    && (record.status !== 'COMPLETED' || remaining <= 0);
   return (
     <div className="container page">
-      <RepairAssistantSplit title="Repair & warranty support" onDataChanged={refreshAll} completedRepairIds={completedRepairIds}>
+      <RepairAssistantSplit title="Repair & warranty support" onDataChanged={refreshAll} pendingReturnRepairIds={pendingReturnRepairIds}>
         {error && <p className="form-error" role="alert">{error}</p>}
         {message && <p className="form-success" role="status">{message}</p>}
         {isCustomer && (
@@ -190,14 +193,26 @@ export default function Repair() {
             {isCustomer && remaining > 0 && (record.status === 'REPAIRING' || record.status === 'COMPLETED') && (
               <button className="btn btn--primary" disabled={saving} onClick={() => void pay()}>Pay remaining {money(remaining)}</button>
             )}
-            {canConfirmReturn && (
+            {canTechnicianHandover && (
+              <div>
+                <button className="btn btn--primary" disabled={saving} onClick={() => void confirmReturned()}>
+                  {saving ? 'Đang xác nhận...' : 'Xác nhận đã bàn giao máy'}
+                </button>
+                <p><small>Sau khi xác nhận, hệ thống sẽ gửi thông báo yêu cầu khách hàng xác nhận đã nhận máy (tự chốt sau 24 giờ).</small></p>
+              </div>
+            )}
+            {!isCustomer && isReturnableRecord && record.handedOverAt && (
+              <p><small>Đã xác nhận bàn giao lúc {new Date(record.handedOverAt).toLocaleString('vi-VN')} — đang chờ khách hàng xác nhận đã nhận máy (tự chốt sau 24 giờ).</small></p>
+            )}
+            {isCustomer && isReturnableRecord && !record.handedOverAt && (
+              <p><small>Chờ kỹ thuật viên xác nhận bàn giao máy tại quầy trước khi bạn xác nhận đã nhận máy.</small></p>
+            )}
+            {canCustomerConfirmReturn && (
               <div>
                 <button className="btn btn--primary" disabled={saving} onClick={() => void confirmReturned()}>
                   {saving ? 'Đang xác nhận...' : 'Xác nhận đã nhận máy'}
                 </button>
-                {record.status === 'COMPLETED' && (
-                  <p><small>Nếu quá 24 giờ sau khi hoàn tất, hệ thống sẽ tự động xác nhận đã nhận máy.</small></p>
-                )}
+                <p><small>Kỹ thuật viên đã xác nhận bàn giao máy. Nếu quá 24 giờ không xác nhận, hệ thống sẽ tự động xác nhận.</small></p>
               </div>
             )}
             <h3>Status history</h3>

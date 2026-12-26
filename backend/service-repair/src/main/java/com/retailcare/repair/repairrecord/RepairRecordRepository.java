@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,5 +15,5 @@ public interface RepairRecordRepository extends JpaRepository<RepairRecord, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<RepairRecord> findLockedByRepairId(Long repairId);
 
-    List<RepairRecord> findByStatusAndCompletedAtBefore(RepairStatus status, OffsetDateTime cutoff);
+    List<RepairRecord> findByStatusInAndHandedOverAtBefore(Collection<RepairStatus> statuses, OffsetDateTime cutoff);
 }

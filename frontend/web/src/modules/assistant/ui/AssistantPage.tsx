@@ -18,6 +18,8 @@ export interface AssistantPageProps {
   imageHosts?: readonly string[];
   /** Show the numbers of each LLM call under the answer (test page only, ADR-025). */
   showMetrics?: boolean;
+  /** Optional proactive assistant message shown when the conversation has not started yet. */
+  proactiveMessage?: string;
 }
 
 export function useAssistantSnapshot(controller: AssistantController): AssistantSnapshot {
@@ -142,7 +144,7 @@ function ConsentNotice({ controller }: { controller: AssistantController }) {
   );
 }
 
-export function AssistantPage({ controller, quickReplies = [], onNavigate, imageHosts = [], showMetrics = false }: AssistantPageProps) {
+export function AssistantPage({ controller, quickReplies = [], onNavigate, imageHosts = [], showMetrics = false, proactiveMessage }: AssistantPageProps) {
   const options: ViewOptions = { onNavigate, imageHosts, showMetrics };
   const snapshot = useAssistantSnapshot(controller);
   const [text, setText] = useState('');
@@ -172,10 +174,16 @@ export function AssistantPage({ controller, quickReplies = [], onNavigate, image
 
       <div className="ra-list" ref={listRef} aria-live="polite">
         {snapshot.messages.length === 0 && (
-          <div className="ra-empty">
-            <Bot size={32} />
-            <p>Xin chào! Mình có thể giải thích quy trình sửa chữa, trạng thái phiếu và mã lỗi{snapshot.featureLevel === 'GOAL' || snapshot.featureLevel === 'GOAL_R' ? ', và tra cứu phiếu của bạn' : ''}.</p>
-          </div>
+          proactiveMessage ? (
+            <div className="ra-msg ra-msg--assistant" role="status">
+              <SafeMarkdown text={proactiveMessage} onNavigate={onNavigate} imageHosts={imageHosts} />
+            </div>
+          ) : (
+            <div className="ra-empty">
+              <Bot size={32} />
+              <p>Xin chào! Mình có thể giải thích quy trình sửa chữa, trạng thái phiếu và mã lỗi{snapshot.featureLevel === 'GOAL' || snapshot.featureLevel === 'GOAL_R' ? ', và tra cứu phiếu của bạn' : ''}.</p>
+            </div>
+          )
         )}
         {snapshot.messages.map((message) => <MessageView key={message.id} message={message} controller={controller} options={options} />)}
         {snapshot.pendingAction && (

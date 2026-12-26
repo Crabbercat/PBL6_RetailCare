@@ -226,7 +226,7 @@
       "roles": [
         "TECHNICIAN"
       ],
-      "description": "Đổi trạng thái phiếu: nhận việc (DIAGNOSING), không sửa được (UNREPAIRABLE, bắt buộc note), đã trả máy cho khách (RETURNED) (UC-04). Sửa xong thì dùng complete_repair, không dùng RETURNED. Không dùng để đồng ý hay từ chối thay khách.",
+      "description": "Đổi trạng thái phiếu: nhận việc (DIAGNOSING), không sửa được (UNREPAIRABLE, bắt buộc note) (UC-04). Sửa xong thì dùng complete_repair. Việc xác nhận đã nhận máy (RETURNED) do khách hàng tự thực hiện.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -240,10 +240,9 @@
             "type": "string",
             "enum": [
               "DIAGNOSING",
-              "UNREPAIRABLE",
-              "RETURNED"
+              "UNREPAIRABLE"
             ],
-            "description": "DIAGNOSING: nhận việc; UNREPAIRABLE: không sửa được (bắt buộc note); RETURNED: đã trả máy"
+            "description": "DIAGNOSING: nhận việc; UNREPAIRABLE: không sửa được (bắt buộc note)"
           },
           "note": {
             "description": "Ghi chú; bắt buộc khi status là UNREPAIRABLE",
@@ -275,6 +274,32 @@
             }
           }
         }
+      }
+    },
+    {
+      "name": "confirm_device_returned",
+      "kind": "write",
+      "roles": [
+        "CUSTOMER"
+      ],
+      "description": "Khách hàng xác nhận đã nhận lại máy (chuyển phiếu từ Đã sửa xong, Đã hủy hoặc Không sửa được sang Đã trả máy). Chỉ gọi khi khách hàng yêu cầu xác nhận đã nhận máy.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repair_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Mã phiếu sửa chữa khách xác nhận đã nhận máy"
+          },
+          "note": {
+            "type": "string",
+            "description": "Ghi chú thêm của khách hàng (không bắt buộc)"
+          }
+        },
+        "required": [
+          "repair_id"
+        ]
       }
     },
     {

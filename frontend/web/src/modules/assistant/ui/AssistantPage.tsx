@@ -133,8 +133,8 @@ function ConsentNotice({ controller }: { controller: AssistantController }) {
   return (
     <div className="ra-consent" role="region" aria-label="Thu thập dữ liệu">
       <p>
-        Để cải thiện trợ lý, nội dung trò chuyện có thể được lưu (đã ẩn danh mã người dùng, lưu tối đa 180 ngày) để huấn luyện mô hình.
-        Bạn vẫn dùng trợ lý bình thường nếu từ chối.
+        Để cải thiện Steve, nội dung trò chuyện có thể được lưu (đã ẩn danh mã người dùng, lưu tối đa 180 ngày) để huấn luyện mô hình.
+        Bạn vẫn dùng Steve bình thường nếu từ chối.
       </p>
       <div>
         <button type="button" className="ra-btn ra-btn--primary" disabled={busy} onClick={() => choose(true)}>Đồng ý</button>
@@ -181,7 +181,7 @@ export function AssistantPage({ controller, quickReplies = [], onNavigate, image
           ) : (
             <div className="ra-empty">
               <Bot size={32} />
-              <p>Xin chào! Mình có thể giải thích quy trình sửa chữa, trạng thái phiếu và mã lỗi{snapshot.featureLevel === 'GOAL' || snapshot.featureLevel === 'GOAL_R' ? ', và tra cứu phiếu của bạn' : ''}.</p>
+              <p>Tôi là Steve, một AI hỗ trợ thông tin sửa chữa cho hệ thống RetailCare.</p>
             </div>
           )
         )}
@@ -216,7 +216,7 @@ export function AssistantPage({ controller, quickReplies = [], onNavigate, image
         <input
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder={snapshot.status === 'unavailable' ? 'Trợ lý tạm thời không khả dụng' : 'Nhập câu hỏi…'}
+          placeholder={snapshot.status === 'unavailable' ? 'Steve tạm thời không khả dụng' : 'Ask Steve…'}
           maxLength={4000}
           aria-label="Tin nhắn"
         />

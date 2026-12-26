@@ -306,7 +306,7 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
       const config = await fetchConfig(host);
       configured = config.feature_level;
       if (configured === 'OFF') {
-        set({ status: 'unavailable', featureLevel: 'OFF', consent: config.consent, error: { code: 'UNAVAILABLE', message: 'Trợ lý đang tắt.', retryable: false } });
+        set({ status: 'unavailable', featureLevel: 'OFF', consent: config.consent, error: { code: 'UNAVAILABLE', message: 'Steve đang tắt.', retryable: false } });
         return false;
       }
       configureTools(config.tools);

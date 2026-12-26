@@ -92,7 +92,7 @@ export function RepairAssistantSplit({ title, onDataChanged, pendingReturnRepair
     (async () => {
       const [module, ui] = await Promise.all([import('./index'), import('./ui')]);
       const role = module.roleFromRoleId(user.roleId);
-      if (!role) throw new Error('Vai trò của tài khoản này chưa hỗ trợ trợ lý sửa chữa.');
+      if (!role) throw new Error('Vai trò của tài khoản này chưa hỗ trợ Steve.');
       let customerId: number | null = null;
       if (role === 'CUSTOMER') {
         const customers = await listCustomers();
@@ -124,7 +124,7 @@ export function RepairAssistantSplit({ title, onDataChanged, pendingReturnRepair
       }
       setLoaded({ controller, Page: ui.AssistantPage, role });
     })().catch((reason: unknown) => {
-      if (!cancelled) setLoadError(reason instanceof Error ? reason.message : 'Không thể khởi tạo trợ lý sửa chữa.');
+      if (!cancelled) setLoadError(reason instanceof Error ? reason.message : 'Không thể khởi tạo Steve.');
     });
 
     return () => {
@@ -135,11 +135,11 @@ export function RepairAssistantSplit({ title, onDataChanged, pendingReturnRepair
   }, [open, user?.userId, user?.roleId, user?.username]);
 
   const chatPanel = mode !== 'closed' ? (
-    <aside className={`ra-dock ra-dock--${mode}`} aria-label="Trợ lý sửa chữa">
+    <aside className={`ra-dock ra-dock--${mode}`} aria-label="Steve">
       <header className="ra-dock__head">
         <span className="ra-dock__title">
           <span className="ra-dock__badge" aria-hidden><Bot size={17} /></span>
-          <span>Trợ lý sửa chữa</span>
+          <span>Steve</span>
         </span>
         <div className="ra-dock__actions">
           {showFullToggle && (
@@ -147,7 +147,7 @@ export function RepairAssistantSplit({ title, onDataChanged, pendingReturnRepair
               type="button"
               className="ra-dock__btn"
               onClick={() => setPreferFull((prev) => !prev)}
-              aria-label={mode === 'full' ? 'Hiển thị chia đôi màn hình' : 'Hiển thị trợ lý toàn màn hình'}
+              aria-label={mode === 'full' ? 'Hiển thị chia đôi màn hình' : 'Hiển thị Steve toàn màn hình'}
             >
               {mode === 'full' ? <Columns2 size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}
               <span>{mode === 'full' ? 'Chia đôi' : 'Toàn màn hình'}</span>
@@ -157,7 +157,7 @@ export function RepairAssistantSplit({ title, onDataChanged, pendingReturnRepair
             type="button"
             className="ra-dock__btn"
             onClick={() => setOpen(false)}
-            aria-label="Ẩn trợ lý AI"
+            aria-label="Ẩn Steve"
           >
             <X size={15} aria-hidden />
             <span>Đóng</span>
@@ -167,7 +167,7 @@ export function RepairAssistantSplit({ title, onDataChanged, pendingReturnRepair
 
       <div className="ra-dock__body">
         {loadError && <p className="ra-dock__notice ra-dock__notice--error" role="alert">{loadError}</p>}
-        {!loadError && !loaded && <p className="ra-dock__notice" role="status">Đang tải trợ lý…</p>}
+        {!loadError && !loaded && <p className="ra-dock__notice" role="status">Đang tải Steve…</p>}
         {loaded && (() => {
           const hasPendingReturn = loaded.role === 'CUSTOMER' && pendingReturnRepairIds.length > 0;
           const idList = pendingReturnRepairIds.map((id) => `#${id}`).join(', ');
@@ -204,7 +204,7 @@ export function RepairAssistantSplit({ title, onDataChanged, pendingReturnRepair
             aria-expanded={open}
           >
             <Bot size={17} aria-hidden />
-            <span>{open ? 'Ẩn trợ lý AI' : 'Mở trợ lý AI'}</span>
+            <span>{open ? 'Hide Steve' : 'Ask Steve'}</span>
           </button>
         )}
       </div>

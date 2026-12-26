@@ -112,18 +112,18 @@ export class EmptyReplyError extends Error {
 export function toAssistantError(error: unknown): AssistantError {
   if (error instanceof EmptyReplyError) {
     return error.doneReason === 'length'
-      ? { code: 'EMPTY_REPLY', message: 'Trợ lý không trả lời được vì hội thoại quá dài. Hãy bắt đầu hội thoại mới.', retryable: false }
-      : { code: 'EMPTY_REPLY', message: 'Trợ lý chưa đưa ra câu trả lời. Bạn thử hỏi lại nhé.', retryable: true };
+      ? { code: 'EMPTY_REPLY', message: 'Steve không trả lời được vì hội thoại quá dài. Hãy bắt đầu hội thoại mới.', retryable: false }
+      : { code: 'EMPTY_REPLY', message: 'Steve chưa đưa ra câu trả lời. Bạn thử hỏi lại nhé.', retryable: true };
   }
   if (error instanceof GatewayError) {
     if (error.status === 401) return { code: 'AUTH_EXPIRED', message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', retryable: false };
     if (error.status === 429) return { code: 'RATE_LIMITED', message: 'Bạn gửi hơi nhanh, vui lòng thử lại sau ít phút.', retryable: true };
     if (error.status === 503 || error.status === 504 || error.status === 502) {
-      return { code: 'UNAVAILABLE', message: 'Trợ lý tạm thời không khả dụng. Bạn vẫn thao tác được trên giao diện thường.', retryable: true };
+      return { code: 'UNAVAILABLE', message: 'Steve tạm thời không khả dụng. Bạn vẫn thao tác được trên giao diện thường.', retryable: true };
     }
   }
   if (error instanceof TypeError) {
-    return { code: 'UNAVAILABLE', message: 'Không kết nối được tới trợ lý. Bạn vẫn thao tác được trên giao diện thường.', retryable: true };
+    return { code: 'UNAVAILABLE', message: 'Không kết nối được tới Steve. Bạn vẫn thao tác được trên giao diện thường.', retryable: true };
   }
-  return { code: 'INTERNAL', message: 'Trợ lý gặp lỗi, vui lòng thử lại.', retryable: true };
+  return { code: 'INTERNAL', message: 'Steve gặp lỗi, vui lòng thử lại.', retryable: true };
 }

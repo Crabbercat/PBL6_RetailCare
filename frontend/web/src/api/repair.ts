@@ -9,7 +9,7 @@ export type RepairHistory = { historyId: number; repairId: number; updatedBy: nu
 export type RepairPayment = { paymentId: number; repairId: number; customerId: number; amount: number; provider: string; providerTransactionId: string; status: 'SUCCESS' | 'FAILED' | 'REFUNDED'; createdAt: string };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await authFetch(repairApiUrl(`/api/repair-service/v1${path}`), {
+  const response = await authFetch(repairApiUrl(path), {
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     body: typeof init?.body === 'string' && !path.includes('/payments')

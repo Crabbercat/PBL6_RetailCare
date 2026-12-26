@@ -1,5 +1,6 @@
 import { Bot, Columns2, Maximize2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { authFetch } from '../../api/authFetch';
 import { listCustomers } from '../../api/sales';
@@ -38,16 +39,16 @@ export interface RepairAssistantSplitProps {
 
 /**
  * Reusable split-view wrapper for repair screens (Customer /repair and future Staff /operations).
- * - Desktop (>= 780px content width): splits 50/50 by default, with a toggle between split and full.
- * - Narrow / mobile (< 780px): closed by default; when opened, displays full width without the split toggle.
+ * - Renders the chatbot in a fixed portal independent of the page scrollbar, elevated above the layout.
+ * - Desktop (>= 780px viewport): splits 50/50 by default, with a toggle between split and full.
+ * - Narrow / mobile (< 780px): closed by default; when opened, displays full viewport without the split toggle.
  * - Monitoring metrics, test account picker, and transcript export are intentionally excluded.
  */
 export function RepairAssistantSplit({ title, onDataChanged, children }: RepairAssistantSplitProps) {
   const { user, session, signOut } = useAuth();
   const navigate = useNavigate();
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [containerWidth, setContainerWidth] = useState<number>(() =>
-    typeof window !== 'undefined' ? Math.max(0, window.innerWidth - 320) : 0);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 0);
   const [open, setOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? defaultOpenForViewport(window.innerWidth) : false);
   const [preferFull, setPreferFull] = useState(false);
@@ -64,18 +65,21 @@ export function RepairAssistantSplit({ title, onDataChanged, children }: RepairA
   sessionTokenRef.current = session?.accessToken ?? null;
 
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const measure = () => setContainerWidth(el.getBoundingClientRect().width);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width;
-      if (typeof width === 'number') setContainerWidth(width);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  const { mode, showFullToggle } = resolveSplitState(viewportWidth, open && Boolean(user), preferFull);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('ra-split-active', mode === 'split');
+    root.classList.toggle('ra-full-active', mode === 'full');
+    return () => {
+      root.classList.remove('ra-split-active', 'ra-full-active');
+    };
+  }, [mode]);
 
   useEffect(() => {
     if (!open || !user) return;
@@ -128,13 +132,55 @@ export function RepairAssistantSplit({ title, onDataChanged, children }: RepairA
     };
   }, [open, user?.userId, user?.roleId, user?.username]);
 
-  const { mode, showFullToggle } = resolveSplitState(containerWidth, open, preferFull);
-  const splitClass = mode === 'closed'
-    ? 'ra-split'
-    : `ra-split ra-split--open ra-split--${mode}`;
+  const chatPanel = mode !== 'closed' ? (
+    <aside className={`ra-dock ra-dock--${mode}`} aria-label="Trợ lý sửa chữa">
+      <header className="ra-dock__head">
+        <span className="ra-dock__title">
+          <span className="ra-dock__badge" aria-hidden><Bot size={17} /></span>
+          <span>Trợ lý sửa chữa</span>
+        </span>
+        <div className="ra-dock__actions">
+          {showFullToggle && (
+            <button
+              type="button"
+              className="ra-dock__btn"
+              onClick={() => setPreferFull((prev) => !prev)}
+              aria-label={mode === 'full' ? 'Hiển thị chia đôi màn hình' : 'Hiển thị trợ lý toàn màn hình'}
+            >
+              {mode === 'full' ? <Columns2 size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}
+              <span>{mode === 'full' ? 'Chia đôi' : 'Toàn màn hình'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="ra-dock__btn"
+            onClick={() => setOpen(false)}
+            aria-label="Ẩn trợ lý AI"
+          >
+            <X size={15} aria-hidden />
+            <span>Đóng</span>
+          </button>
+        </div>
+      </header>
+
+      <div className="ra-dock__body">
+        {loadError && <p className="ra-dock__notice ra-dock__notice--error" role="alert">{loadError}</p>}
+        {!loadError && !loaded && <p className="ra-dock__notice" role="status">Đang tải trợ lý…</p>}
+        {loaded && (
+          <loaded.Page
+            controller={loaded.controller}
+            quickReplies={QUICK_REPLIES[loaded.role]}
+            imageHosts={__ASSISTANT_CONFIG__.imageHosts}
+            showMetrics={false}
+            onNavigate={(path) => navigate(path)}
+          />
+        )}
+      </div>
+    </aside>
+  ) : null;
 
   return (
-    <div className="ra-split-wrap" ref={containerRef}>
+    <div className="ra-split-wrap">
       <div className="ra-split-bar">
         <h1 className="page__title">{title}</h1>
         {user && (
@@ -150,56 +196,9 @@ export function RepairAssistantSplit({ title, onDataChanged, children }: RepairA
         )}
       </div>
 
-      <div className={splitClass}>
-        <div className="ra-split__web">{children}</div>
+      <div className="ra-split__web">{children}</div>
 
-        {open && user && (
-          <aside className="ra-split__chat" aria-label="Trợ lý sửa chữa">
-            <header className="ra-split__chat-head">
-              <span className="ra-split__chat-title">
-                <Bot size={18} aria-hidden />
-                <span>Trợ lý sửa chữa</span>
-              </span>
-              <div className="ra-split__chat-actions">
-                {showFullToggle && (
-                  <button
-                    type="button"
-                    className="ra-split__head-btn"
-                    onClick={() => setPreferFull((prev) => !prev)}
-                    aria-label={mode === 'full' ? 'Hiển thị chia đôi màn hình' : 'Hiển thị trợ lý toàn màn hình'}
-                  >
-                    {mode === 'full' ? <Columns2 size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}
-                    <span>{mode === 'full' ? 'Chia đôi' : 'Toàn màn hình'}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="ra-split__head-btn"
-                  onClick={() => setOpen(false)}
-                  aria-label="Ẩn trợ lý AI"
-                >
-                  <X size={15} aria-hidden />
-                  <span>Đóng</span>
-                </button>
-              </div>
-            </header>
-
-            <div className="ra-split__chat-body">
-              {loadError && <p className="ra-split__notice ra-split__notice--error" role="alert">{loadError}</p>}
-              {!loadError && !loaded && <p className="ra-split__notice" role="status">Đang tải trợ lý…</p>}
-              {loaded && (
-                <loaded.Page
-                  controller={loaded.controller}
-                  quickReplies={QUICK_REPLIES[loaded.role]}
-                  imageHosts={__ASSISTANT_CONFIG__.imageHosts}
-                  showMetrics={false}
-                  onNavigate={(path) => navigate(path)}
-                />
-              )}
-            </div>
-          </aside>
-        )}
-      </div>
+      {chatPanel && typeof document !== 'undefined' ? createPortal(chatPanel, document.body) : null}
     </div>
   );
 }

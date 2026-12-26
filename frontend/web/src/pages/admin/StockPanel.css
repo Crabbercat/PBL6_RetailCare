@@ -1,0 +1,15 @@
+/* The product list opens over the edge of the card. */
+.stock-form { overflow: visible; padding-bottom: 24px; }
+.stock-form form, .stock-form > p { margin-inline: 24px; }
+.stock-picked { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--admin-border); border-radius: 8px; background: var(--color-background); }
+.stock-submit { display: flex; align-items: flex-start; padding-top: 26px; }
+.stock-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.stock-filters .admin-search { width: 260px; }
+.stock-filters select { width: auto; max-width: 240px; min-height: 38px; padding: 7px 10px; border: 1px solid var(--admin-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; }
+.stock-table .po-product { white-space: normal; min-width: 260px; }
+.stock-table td { max-width: 420px; }
+.admin-table .stock-num { text-align: right; font-variant-numeric: tabular-nums; }
+.stock-in strong { color: var(--color-success); }
+.stock-out strong { color: var(--color-danger); }
+.stock-pages { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 16px; border-top: 1px solid var(--admin-border); color: var(--admin-muted); font-size: .84rem; }
+.stock-pages .admin-button:disabled { cursor: not-allowed; }

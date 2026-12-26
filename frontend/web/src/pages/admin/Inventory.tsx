@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { createInventoryTableRow, createInventoryTransaction, deleteInventoryTableRow, listInventory, listInventoryTable, updateInventoryTableRow, type InventoryRow, type InventoryTable } from '../../api/inventory';
+import './Admin.css';
 
 const TABLES: Array<{ key: InventoryTable; label: string }> = [
   { key: 'products', label: 'Products' }, { key: 'categories', label: 'Categories' }, { key: 'product_variants', label: 'Variants' },

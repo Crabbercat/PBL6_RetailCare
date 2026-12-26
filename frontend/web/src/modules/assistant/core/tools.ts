@@ -82,9 +82,9 @@ export interface ToolExecutor<A = Record<string, unknown>> {
 }
 
 type ServiceRequestResult = { request_id: number; customer_id: number; description: string; created_at: string;
-  items: { item_id: number; variant_id: number; condition: string; repair_id: number; status: RepairStatus }[] };
+  items: { item_id: number; variant_id: number; condition: string; repair_id: number; status: RepairStatus; handed_over_at?: string | null }[] };
 type RepairRecordResult = { repair_id: number; item_id: number; technician_id: number | null; status: RepairStatus;
-  diagnosis: string | null; type: string | null; cost: number | null; repair_result: string | null; completed_at: string | null };
+  diagnosis: string | null; type: string | null; cost: number | null; repair_result: string | null; completed_at: string | null; handed_over_at?: string | null };
 
 // What the model gets back (docs/chatbot/ADR.md): status labels only, no codes (ADR-018); who did something as
 // "bạn" / "kỹ thuật viên khác" / "khách hàng", never a user id, since no API gives staff names (ADR-021); times in
@@ -149,6 +149,7 @@ function summarizeRecord(record: RepairRecordResult, ctx: ToolContext) {
     cost_label: record.cost === null ? null : formatMoney(record.cost),
     repair_result: record.repair_result,
     completed_at: formatTime(record.completed_at, ctx.timeZone),
+    ...(record.handed_over_at ? { handed_over_at: formatTime(record.handed_over_at, ctx.timeZone) } : {}),
   };
 }
 
@@ -313,15 +314,18 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     summarize: (data, ctx) => summarizeRecord(data as RepairRecordResult, ctx),
     recordId: (args) => args.repair_id,
     card: (args, _ctx, current) => ({
-      title: 'Cập nhật trạng thái sửa chữa',
+      title: args.status === 'RETURNED' ? 'Xác nhận bàn giao máy (chờ khách xác nhận)' : 'Cập nhật trạng thái sửa chữa',
       target: `Phiếu sửa chữa #${args.repair_id}`,
       fields: [
         repairIdField(args.repair_id),
         { key: 'status', label: 'Trạng thái mới', value: args.status, type: 'enum', editable: true, required: true, options: STATUS_OPTIONS },
         { key: 'note', label: 'Ghi chú', value: args.note ?? '', type: 'longtext', editable: true, required: args.status === 'UNREPAIRABLE' },
       ],
-      statusChange: { from: label(current), to: STATUS_LABELS[args.status] },
-      irreversible: args.status === 'UNREPAIRABLE' || args.status === 'RETURNED',
+      statusChange: {
+        from: label(current),
+        to: args.status === 'RETURNED' ? 'Chờ khách hàng xác nhận đã nhận máy' : STATUS_LABELS[args.status],
+      },
+      irreversible: args.status === 'UNREPAIRABLE',
     }),
     changed: recordChanged,
   }),

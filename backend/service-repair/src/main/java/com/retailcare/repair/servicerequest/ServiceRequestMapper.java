@@ -16,5 +16,6 @@ public interface ServiceRequestMapper {
 
     @Mapping(target = "repairId", source = "repairRecord.repairId")
     @Mapping(target = "status", source = "repairRecord.status")
+    @Mapping(target = "handedOverAt", source = "repairRecord.handedOverAt")
     ServiceRequestItemResult toResult(ServiceRequestItem item);
 }

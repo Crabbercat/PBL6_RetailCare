@@ -2,9 +2,9 @@ import { repairApiUrl } from './baseUrls';
 import { authFetch } from './authFetch';
 
 export type RepairStatus = 'RECEIVED' | 'DIAGNOSING' | 'WAITING_FOR_CUSTOMER_APPROVAL' | 'CANCELLED' | 'REPAIRING' | 'COMPLETED' | 'UNREPAIRABLE' | 'RETURNED';
-export type RepairItem = { itemId: number; unitId?: number | null; variantId: number; condition: string; repairId: number; status: RepairStatus };
+export type RepairItem = { itemId: number; unitId?: number | null; variantId: number; condition: string; repairId: number; status: RepairStatus; handedOverAt?: string | null };
 export type ServiceRequest = { requestId: number; customerId: number; createdBy: number; description: string; createdAt: string; items: RepairItem[] };
-export type RepairRecord = { repairId: number; itemId: number; technicianId: number | null; status: RepairStatus; diagnosis: string | null; type: 'WARRANTY' | 'REPAIR' | null; cost: number | null; repairResult: string | null; completedAt: string | null };
+export type RepairRecord = { repairId: number; itemId: number; technicianId: number | null; status: RepairStatus; diagnosis: string | null; type: 'WARRANTY' | 'REPAIR' | null; cost: number | null; repairResult: string | null; completedAt: string | null; handedOverAt?: string | null };
 export type RepairHistory = { historyId: number; repairId: number; updatedBy: number; status: RepairStatus; note: string | null; createdAt: string };
 export type RepairPayment = { paymentId: number; repairId: number; customerId: number; amount: number; provider: string; providerTransactionId: string; status: 'SUCCESS' | 'FAILED' | 'REFUNDED'; createdAt: string };
 

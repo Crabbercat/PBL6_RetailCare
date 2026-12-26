@@ -108,7 +108,7 @@ public class ServiceProxyController {
         String query = request.getQueryString();
         String target = baseUrl.replaceAll("/+$", "") + targetPath + (query == null ? "" : "?" + query);
         RestClient.RequestBodySpec spec = client.method(HttpMethod.valueOf(request.getMethod()))
-                .uri(target);
+                .uri(java.net.URI.create(target));
         java.util.Collections.list(request.getHeaderNames()).forEach(name -> {
             String normalizedName = name.toLowerCase(Locale.ROOT);
             if (!HOP_BY_HOP_HEADERS.contains(normalizedName)

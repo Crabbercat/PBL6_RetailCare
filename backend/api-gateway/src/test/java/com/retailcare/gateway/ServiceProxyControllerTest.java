@@ -75,6 +75,26 @@ class ServiceProxyControllerTest {
     }
 
     @Test
+    void preservesPercentEncodedUtf8QueryStringsWithoutDoubleEncoding() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ServiceProxyController controller = new ServiceProxyController(builder.build(),
+                "http://catalog.test", "http://inventory.test", "http://sales.test",
+                "http://identity.test", "http://repair.test");
+        MockHttpServletRequest request = new MockHttpServletRequest(HttpMethod.GET.name(), "/api/v1/sales/customers");
+        request.setQueryString("keyword=Nguy%E1%BB%85n%20V%C4%83n%20Th%E1%BB%AD&size=10");
+
+        server.expect(requestTo(java.net.URI.create("http://sales.test/api/customers?keyword=Nguy%E1%BB%85n%20V%C4%83n%20Th%E1%BB%AD&size=10")))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+
+        var response = controller.proxy("sales", request, null);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        server.verify();
+    }
+
+    @Test
     void rewritesProcurementRoute() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();

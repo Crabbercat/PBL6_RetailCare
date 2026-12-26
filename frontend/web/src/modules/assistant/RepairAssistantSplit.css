@@ -61,6 +61,11 @@ html.ra-full-active body {
   min-width: 0;
 }
 
+.ra-split__web .status-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* Fixed, elevated chatbot panel — completely independent of the page scrollbar, stays below navbar/popovers. */
 .ra-dock {
   position: fixed;

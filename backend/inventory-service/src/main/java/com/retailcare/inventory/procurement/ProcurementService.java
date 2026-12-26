@@ -28,6 +28,7 @@ public class ProcurementService {
     public Map<String, Object> createOrder(PurchaseOrderRequest request) {
         if (request == null || request.supplierId() == null || !repository.supplierExists(request.supplierId())) bad("Supplier does not exist");
         if (request.items() == null || request.items().isEmpty()) bad("At least one purchase order item is required");
+        if (request.warehouseId() != null && !repository.warehouseExists(request.warehouseId())) bad("Warehouse does not exist");
         BigDecimal total = BigDecimal.ZERO;
         for (PurchaseOrderItem item : request.items()) {
             if (item == null || item.variantId() == null || !repository.variantExists(item.variantId()) || item.quantity() == null || item.quantity() < 1 || item.unitPrice() == null || item.unitPrice().signum() < 0) bad("Each purchase order item requires an existing variant, positive quantity and non-negative unit price");
@@ -35,12 +36,13 @@ public class ProcurementService {
         }
         int orderId = repository.createOrder(request.supplierId(), request.createdBy(), total);
         request.items().forEach(item -> repository.addItem(orderId, item.variantId(), item.quantity(), item.unitPrice()));
+        if (request.warehouseId() != null) repository.recordWarehouse(orderId, request.createdBy(), request.warehouseId());
         return repository.purchaseOrders().stream().filter(row -> ((Number) row.get("purchase_order_id")).intValue() == orderId).findFirst().orElseThrow();
     }
 
     private static String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     private static void bad(String message) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message); }
     public record SupplierRequest(String name, String phone, String email, String address) { }
-    public record PurchaseOrderRequest(@JsonAlias("supplier_id") Integer supplierId, @JsonAlias("created_by") Integer createdBy, List<PurchaseOrderItem> items) { }
+    public record PurchaseOrderRequest(@JsonAlias("supplier_id") Integer supplierId, @JsonAlias("created_by") Integer createdBy, List<PurchaseOrderItem> items, @JsonAlias("warehouse_id") Integer warehouseId) { }
     public record PurchaseOrderItem(@JsonAlias("variant_id") Integer variantId, Integer quantity, @JsonAlias("unit_price") BigDecimal unitPrice) { }
 }

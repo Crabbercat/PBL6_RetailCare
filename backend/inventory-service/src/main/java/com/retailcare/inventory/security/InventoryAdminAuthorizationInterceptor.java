@@ -1,11 +1,13 @@
 package com.retailcare.inventory.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.retailcare.inventory.controller.ReceivingController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.io.IOException;
@@ -42,10 +44,15 @@ public class InventoryAdminAuthorizationInterceptor implements HandlerIntercepto
         if (claims == null || !hasValidIdentity(claims.get("sub"), claims.get("role_id"))) {
             return reject(response, HttpStatus.UNAUTHORIZED, "Bearer token is invalid or expired");
         }
-        if (claimAsLong(claims.get("role_id")) != 1L) {
+        long roleId = claimAsLong(claims.get("role_id"));
+        // Purchase orders are handled by staff and managers too; the controller checks each action.
+        boolean staffAllowed = roleId <= 3 && handler instanceof HandlerMethod method
+                && ReceivingController.class.isAssignableFrom(method.getBeanType());
+        if (roleId != 1L && !staffAllowed) {
             return reject(response, HttpStatus.FORBIDDEN, "Administrator permission is required");
         }
         request.setAttribute("inventory.actor",claimAsLong(claims.get("sub")));
+        request.setAttribute("inventory.role", roleId);
         return true;
     }
 

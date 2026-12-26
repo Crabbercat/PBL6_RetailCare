@@ -26,7 +26,7 @@ public class ProcurementController {
     @PostMapping("/purchase-orders")
     public ResponseEntity<Map<String, Object>> createOrder(@RequestBody ProcurementService.PurchaseOrderRequest request) {
         // The creator is the signed-in user; a createdBy value in the body is ignored.
-        var order = new ProcurementService.PurchaseOrderRequest(request.supplierId(), InventoryActorInterceptor.currentActor(), request.items());
+        var order = new ProcurementService.PurchaseOrderRequest(request.supplierId(), InventoryActorInterceptor.currentActor(), request.items(), request.warehouseId());
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createOrder(order));
     }
 }

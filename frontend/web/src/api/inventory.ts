@@ -7,6 +7,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> { const r
 export function listInventory() { return request<InventoryRow[]>(inventoryApiUrl('')); }
 export function createInventoryTransaction(transaction: InventoryTransaction) { return request<void>(inventoryApiUrl('/transactions'), { method: 'POST', body: JSON.stringify({ warehouse_id: transaction.warehouseId, variant_id: transaction.variantId, quantity: transaction.quantity, type: transaction.type, idempotency_key: transaction.idempotencyKey }) }); }
 
+// Readable by staff and managers, unlike the admin-only table used by listWarehouses.
+export function listWarehouseOptions() { return request<{ warehouse_id: number; name: string; status: string | null }[]>(inventoryApiUrl('/warehouses')); }
 export function listCategories() { return request<Record<string, unknown>[]>(catalogApiUrl('/admin/categories')); }
 export function listProducts() { return request<Record<string, unknown>[]>(catalogApiUrl('/admin/products')); }
 export function listProductVariants() { return request<Record<string, unknown>[]>(catalogApiUrl('/admin/product_variants')); }

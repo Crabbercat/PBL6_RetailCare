@@ -49,9 +49,11 @@ public class ReceivingController {
 
     @GetMapping("/{id}")
     public Map<String,Object> details(@PathVariable int id) {
-        return Map.of("order",db.queryForMap("SELECT purchase_order_id,status FROM purchase_orders WHERE purchase_order_id=?",id),
+        var order=db.queryForMap("SELECT purchase_order_id,status FROM purchase_orders WHERE purchase_order_id=?",id);
+        order.put("warehouse_id",plannedWarehouse(id));
+        return Map.of("order",order,
                 "items",db.queryForList("""
-                    SELECT i.variant_id,SUM(i.quantity) AS ordered,
+                    SELECT i.variant_id,SUM(i.quantity) AS ordered,SUM(i.quantity*i.unit_price) AS line_total,
                       COALESCE((SELECT SUM(h.quantity) FROM receiving_history h
                       WHERE h.po_id=? AND h.variant_id=i.variant_id),0) AS received
                     FROM purchase_order_items i WHERE i.purchase_order_id=? GROUP BY i.variant_id
@@ -64,7 +66,10 @@ public class ReceivingController {
     @PostMapping("/{id}")
     @Transactional
     public Map<String,Object> apply(@PathVariable int id,@RequestAttribute("inventory.actor") long actor,
+                                    @RequestAttribute("inventory.role") long role,
                                     @RequestBody Command cmd) {
+        if (role>2 && !Set.of("SUBMIT","RECEIVE").contains(String.valueOf(cmd.action())))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Manager permission is required");
         String status=db.queryForObject("SELECT status FROM purchase_orders WHERE purchase_order_id=? FOR UPDATE",String.class,id);
         String next;
         String key=null;
@@ -82,6 +87,8 @@ public class ReceivingController {
                 throw invalid();
             }
             if (!Set.of("APPROVED","PARTIAL").contains(status)) throw invalid();
+            Integer planned=plannedWarehouse(id);
+            if (planned!=null && !planned.equals(cmd.warehouseId())) throw invalid();
             long pending=db.queryForObject("""
                 SELECT COALESCE(SUM(quantity),0) - (SELECT COALESCE(SUM(quantity),0) FROM receiving_history
                 WHERE po_id=? AND variant_id=?) FROM purchase_order_items WHERE purchase_order_id=? AND variant_id=?
@@ -104,6 +111,12 @@ public class ReceivingController {
             """,Boolean.class,id,id))) next="RECEIVED";
         db.update("UPDATE purchase_orders SET status=? WHERE purchase_order_id=?",next,id);
         return details(id);
+    }
+
+    /** Warehouse chosen when the order was created; null for orders made before that was recorded. */
+    private Integer plannedWarehouse(int id) {
+        return db.queryForList("SELECT warehouse_id FROM receiving_history WHERE po_id=? AND action='CREATE' ORDER BY id",Integer.class,id)
+                .stream().findFirst().orElse(null);
     }
 
     private ResponseStatusException invalid() {

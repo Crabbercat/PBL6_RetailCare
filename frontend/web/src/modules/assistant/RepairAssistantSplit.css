@@ -1,7 +1,33 @@
-/* Widen the account container when the repair assistant split view is open on desktop. */
-.account-layout:has(.ra-split--open) {
-  max-width: 1520px;
-  gap: clamp(24px, 3vw, 40px);
+/* Reserve right half of viewport for the fixed split chatbot so the web page scrolls independently on the left. */
+html.ra-split-active .layout {
+  padding-right: 50vw;
+}
+
+html.ra-split-active .account-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding-block: 24px 56px;
+}
+
+html.ra-split-active .account-menu > nav {
+  display: none;
+}
+
+html.ra-split-active .account-menu details {
+  display: block;
+}
+
+html.ra-split-active .account-menu details nav {
+  margin-top: 8px;
+}
+
+html.ra-split-active .account-id {
+  margin: 0 0 14px;
+}
+
+html.ra-full-active,
+html.ra-full-active body {
+  overflow: hidden;
 }
 
 .ra-split-wrap {
@@ -29,80 +55,96 @@
   gap: 8px;
 }
 
-.ra-split {
-  display: grid;
-  gap: 20px;
-  min-width: 0;
-  align-items: start;
-}
-
-.ra-split--split {
-  grid-template-columns: minmax(380px, 1fr) minmax(380px, 1fr);
-}
-
 .ra-split__web {
   display: grid;
   gap: 20px;
   min-width: 0;
 }
 
-.ra-split--full .ra-split__web {
-  display: none;
-}
-
-.ra-split__chat {
+/* Fixed, elevated chatbot panel — completely independent of the page scrollbar, stays below navbar/popovers. */
+.ra-dock {
+  position: fixed;
+  z-index: 50;
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  height: calc(100vh - 108px);
-  min-height: 520px;
   background: var(--color-surface);
-  border: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--color-primary) 30%, var(--color-border));
   border-radius: 20px;
-  box-shadow: 0 3px 14px rgb(20 35 55 / 6%);
+  box-shadow:
+    0 18px 42px rgb(15 23 42 / 16%),
+    0 4px 12px rgb(15 23 42 / 9%);
   overflow: hidden;
 }
 
-.ra-split--split .ra-split__chat {
-  position: sticky;
-  top: 84px;
+.ra-dock--split {
+  top: 76px;
+  right: 16px;
+  bottom: 16px;
+  width: calc(50vw - 24px);
+  min-width: 380px;
 }
 
-.ra-split--full .ra-split__chat {
-  height: calc(100dvh - 180px);
-  min-height: 460px;
+.ra-dock--full {
+  top: 76px;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
 }
 
-.ra-split__chat-head {
+@media (max-width: 560px) {
+  .ra-dock--full {
+    top: 64px;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    border-radius: 0;
+    border-width: 0;
+  }
+}
+
+.ra-dock__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 16px;
+  padding: 13px 16px;
   border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
+  background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
+  flex: none;
 }
 
-.ra-split__chat-title {
+.ra-dock__title {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 650;
-  font-size: 0.95rem;
+  gap: 9px;
+  font-weight: 700;
+  font-size: 0.975rem;
   color: var(--color-text);
 }
 
-.ra-split__chat-actions {
+.ra-dock__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  flex: none;
+}
+
+.ra-dock__actions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-.ra-split__head-btn {
+.ra-dock__btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 10px;
+  padding: 6px 11px;
   min-height: 34px;
   border-radius: 10px;
   border: 1px solid var(--color-border);
@@ -115,18 +157,19 @@
   transition: background-color 0.15s, border-color 0.15s;
 }
 
-.ra-split__head-btn:hover {
+.ra-dock__btn:hover {
   background: var(--color-surface-secondary);
+  border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-border));
 }
 
-.ra-split__chat-body {
+.ra-dock__body {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-.ra-split__notice {
+.ra-dock__notice {
   margin: auto;
   padding: 20px;
   text-align: center;
@@ -134,6 +177,6 @@
   font-size: 0.9rem;
 }
 
-.ra-split__notice--error {
+.ra-dock__notice--error {
   color: var(--color-danger);
 }

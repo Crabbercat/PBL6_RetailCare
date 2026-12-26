@@ -6,7 +6,7 @@ import type { ToolCall } from '@langchain/core/messages/tool';
 import type {
   AssistantController, AssistantError, AssistantHost, AssistantSnapshot, ChatMessage, FeatureLevel, PendingAction,
 } from '../contract';
-import { AuthExpiredError, currentStatus, executeTool } from './executor';
+import { AuthExpiredError, currentStatus, executeTool, lookUpNames } from './executor';
 import { turnMetrics } from './metrics';
 import { createChatFetch, EmptyReplyError, fetchConfig, postEvent, putConsent, toAssistantError, type ChatFetchHooks } from './gateway';
 import { buildAgentGraph, CONFIRM_NODE, confirmableCall, pendingToolCalls, type AgentGraph, type Decision } from './graph';
@@ -261,8 +261,11 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     const call = confirmableCall(pendingToolCalls(messages), offered)!;
     const def = offered.get(call.name)!;
     const args = def.schema.parse(call.args) as Record<string, unknown>;
-    const status = def.recordId ? await currentStatus(host, def.recordId(args), ctx) : null;
-    const card = def.card!(args, ctx, status);
+    const [status, names] = await Promise.all([
+      def.recordId ? currentStatus(host, def.recordId(args), ctx) : Promise.resolve(null),
+      def.cardLookups ? lookUpNames(host, def.cardLookups(args, ctx)) : Promise.resolve(undefined),
+    ]);
+    const card = def.card!(args, ctx, status, names);
     const action: PendingAction = {
       id: call.id ?? uuid(),
       tool: def.name,

@@ -224,4 +224,23 @@ describe('what the model gets back (ADR-018, ADR-021, ADR-034)', () => {
     expect(summary).toMatchObject({ created_at: '24/11/2026 23:14', items: [{ status_label: 'Chờ khách hàng xác nhận' }] });
     expect(JSON.stringify(summary)).not.toContain('WAITING_FOR');
   });
+
+  it('create_service_request card includes looked-up customer and device names', () => {
+    const def = toolDef('create_service_request');
+    const args = { customer_id: 1, description: 'Không lên nguồn', items: [{ variant_id: 900011, condition: 'Đổ nước' }] };
+    expect(def.cardLookups?.(args, ctx)).toEqual({ customers: [1], variants: [900011] });
+    const withNames = def.card!(args, ctx, null, {
+      customers: new Map([[1, 'Nguyễn Văn Thử']]),
+      variants: new Map([[900011, 'TestPhone 5 256GB']]),
+    });
+    expect(withNames.target).toBe('Nguyễn Văn Thử (#1)');
+    expect(withNames.fields).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'customer_name', label: 'Tên khách hàng', value: 'Nguyễn Văn Thử', editable: false }),
+      expect.objectContaining({ key: 'device_names', label: 'Tên thiết bị', value: 'TestPhone 5 256GB (#900011) — Đổ nước', editable: false }),
+    ]));
+    const withoutNames = def.card!(args, ctx, null);
+    expect(withoutNames.target).toBe('Khách hàng #1');
+    expect(withoutNames.fields.map((f) => f.key)).not.toContain('customer_name');
+    expect(withoutNames.fields.map((f) => f.key)).not.toContain('device_names');
+  });
 });

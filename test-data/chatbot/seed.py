@@ -102,9 +102,15 @@ def load_seed():
         for variant in product.get("variants", []):
             need(all(text(variant.get(f)) for f in ["key", "sku", "name"]), f'catalog.products["{product.get("name")}"].variants: cần key, sku, name')
             variants.add(variant.get("key"))
+    seen_serials = set()
     for repair in data.get("repairs", []):
         where = f"repairs.{repair.get('key')}"
-        need(all(text(repair.get(f)) for f in ["key", "description", "condition"]), f"{where}: cần key, description, condition")
+        need(all(text(repair.get(f)) for f in ["key", "description", "condition", "serialNumber"]),
+             f"{where}: cần key, description, condition, serialNumber")
+        if text(repair.get("serialNumber")):
+            sn = repair["serialNumber"].strip()
+            need(sn not in seen_serials, f'{where}.serialNumber: trùng "{sn}"')
+            seen_serials.add(sn)
         need(repair.get("customer") in customers, f'{where}.customer: không có khách "{repair.get("customer")}"')
         need(repair.get("variant") in variants, f'{where}.variant: không có biến thể "{repair.get("variant")}"')
         for step in repair.get("steps", []):
@@ -197,6 +203,7 @@ def reset(data, config, sql, log):
     usernames = [a["username"] for a in data["accounts"]]
     emails = [a["email"] for a in data["accounts"]]
     phones = [c["phone"] for c in data["customers"]]
+    serials = [r["serialNumber"] for r in data["repairs"]]
     category = data["catalog"]["category"]["name"]
     product_names = [p["name"] for p in data["catalog"]["products"]]
     skus = [v["sku"].lower() for p in data["catalog"]["products"] for v in p["variants"]]
@@ -231,10 +238,24 @@ def reset(data, config, sql, log):
         SELECT count(*) FROM seeded;""").splitlines()[-1]
     log(f"đã xoá {removed} yêu cầu sửa chữa cũ")
 
+    unit_conds = [f"serial_number IN ({literals(serials)})" if serials else "",
+                  f"customer_id IN ({numbers(customer_ids)})" if customer_ids else ""]
+    unit_where = " OR ".join(c for c in unit_conds if c) or "false"
+    order_conds = [f"customer_id IN ({numbers(customer_ids)})" if customer_ids else "",
+                   f"order_id IN (SELECT oi.order_id FROM order_items oi JOIN product_units pu ON pu.order_item_id = oi.order_item_id WHERE {unit_where})"]
+    order_where = " OR ".join(c for c in order_conds if c) or "false"
+    sales_statements = [
+        f"DELETE FROM warranties WHERE unit_id IN (SELECT unit_id FROM product_units WHERE {unit_where});",
+        f"DELETE FROM product_units WHERE {unit_where};",
+        f"DELETE FROM order_items WHERE order_id IN (SELECT order_id FROM orders WHERE {order_where});",
+        f"DELETE FROM orders WHERE {order_where};",
+    ]
     if customer_ids:
-        sql(config["salesDb"], f"DELETE FROM customers WHERE customer_id IN ({numbers(customer_ids)});")
-    sql(config["salesDb"], reset_counters([("customers", "customer_id")]))
-    log(f"đã xoá {len(customer_ids)} khách hàng cũ")
+        sales_statements.append(f"DELETE FROM customers WHERE customer_id IN ({numbers(customer_ids)});")
+    sql(config["salesDb"], " ".join(sales_statements) + reset_counters([
+        ("customers", "customer_id"), ("orders", "order_id"), ("order_items", "order_item_id"),
+        ("product_units", "unit_id"), ("warranties", "warranty_id")]))
+    log(f"đã xoá {len(customer_ids)} khách hàng cũ và thiết bị đã bán liên quan")
 
     statements = []
     if variant_ids:
@@ -301,9 +322,25 @@ def seed(data, config, api, sql, log):
 
     repair_api = "/api/v1/repair"
     for repair in data["repairs"]:
+        customer_id = int(ids["customers"][repair["customer"]])
+        variant_id = int(ids["variants"][repair["variant"]])
+        serial_sql = repair["serialNumber"].replace("'", "''")
+        unit_id = int(sql(config["salesDb"], f"""
+            WITH o AS (
+                INSERT INTO orders (customer_id, created_by, total_amount, warehouse_id, status)
+                VALUES ({customer_id}, {int(staff['userId'])}, 0, 1, 'COMPLETED')
+                RETURNING order_id
+            ), oi AS (
+                INSERT INTO order_items (order_id, variant_id, quantity, unit_price, subtotal)
+                SELECT order_id, {variant_id}, 1, 0, 0 FROM o
+                RETURNING order_item_id
+            )
+            INSERT INTO product_units (order_item_id, customer_id, serial_number, sold_at, status)
+            SELECT order_item_id, {customer_id}, '{serial_sql}', NOW(), 'SOLD' FROM oi
+            RETURNING unit_id;""").splitlines()[-1])
         created = api("POST", f"{repair_api}/service-requests", token=token, idempotent=True, body={
-            "created_by": staff["userId"], "customer_id": ids["customers"][repair["customer"]], "description": repair["description"],
-            "items": [{"variant_id": ids["variants"][repair["variant"]], "condition": repair["condition"]}]})[1]
+            "created_by": staff["userId"], "customer_id": customer_id, "description": repair["description"],
+            "items": [{"variant_id": variant_id, "unit_id": unit_id, "serial_number": repair["serialNumber"], "condition": repair["condition"]}]})[1]
         repair_id = created["items"][0]["repair_id"]
         for step in repair["steps"]:
             actor = sessions[step["as"]]

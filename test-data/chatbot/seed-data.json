@@ -85,6 +85,7 @@
       "key": "RECEIVED",
       "customer": "own",
       "variant": "laptop",
+      "serialNumber": "TEST-SN-001",
       "description": "Laptop không lên nguồn sau khi bị đổ nước",
       "condition": "Không lên nguồn, đèn sạc không sáng",
       "steps": []
@@ -93,6 +94,7 @@
       "key": "DIAGNOSING",
       "customer": "own",
       "variant": "phone-128",
+      "serialNumber": "TEST-SN-002",
       "description": "Điện thoại sập nguồn khi còn 30% pin",
       "condition": "Pin phồng nhẹ, máy nóng khi sạc",
       "steps": [
@@ -106,6 +108,7 @@
       "key": "WAITING",
       "customer": "own",
       "variant": "phone-256",
+      "serialNumber": "TEST-SN-003",
       "description": "Màn hình điện thoại bị sọc xanh",
       "condition": "Màn hình có sọc dọc, cảm ứng vẫn nhận",
       "steps": [
@@ -127,6 +130,7 @@
       "key": "REPAIRING",
       "customer": "own",
       "variant": "laptop",
+      "serialNumber": "TEST-SN-004",
       "description": "Bàn phím laptop liệt vài phím",
       "condition": "Liệt phím A, S, D",
       "steps": [
@@ -152,6 +156,7 @@
       "key": "COMPLETED",
       "customer": "own",
       "variant": "phone-128",
+      "serialNumber": "TEST-SN-005",
       "description": "Điện thoại không nhận sạc",
       "condition": "Cắm sạc không vào điện",
       "steps": [
@@ -181,6 +186,7 @@
       "key": "OTHER_TECHNICIAN",
       "customer": "own",
       "variant": "phone-256",
+      "serialNumber": "TEST-SN-006",
       "description": "Loa ngoài điện thoại rè",
       "condition": "Loa rè khi mở to",
       "steps": [
@@ -194,6 +200,7 @@
       "key": "OTHER_CUSTOMER",
       "customer": "other",
       "variant": "laptop",
+      "serialNumber": "TEST-SN-007",
       "description": "Laptop của khách khác: quạt kêu to",
       "condition": "Quạt kêu to, máy nóng",
       "steps": [

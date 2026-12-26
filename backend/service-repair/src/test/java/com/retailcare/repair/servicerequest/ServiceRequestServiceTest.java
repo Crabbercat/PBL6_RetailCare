@@ -138,9 +138,9 @@ class ServiceRequestServiceTest {
     @Test
     void onlyATechnicianCreatesRequests() {
         assertThatThrownBy(() -> service.create(Caller.customer(CUSTOMER_USER), UUID.randomUUID(), new CreateServiceRequestCommand(
-                CUSTOMER, "Máy không lên nguồn", List.of(new CreateServiceRequestItemCommand(1503L, "Vỏ trầy")))))
+                CUSTOMER, "Máy không lên nguồn", List.of(new CreateServiceRequestItemCommand(1503L, "Vỏ trầy").unitId(31L)))))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.result().getCode()).isEqualTo(CodeEnum.FORBIDDEN));
-        verifyNoInteractions(idempotency, repository);
+        verifyNoInteractions(idempotency, repository, devices);
     }
 
     @Test

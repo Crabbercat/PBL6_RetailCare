@@ -40,7 +40,7 @@ class WebLayerTest {
     private static final Caller TECHNICIAN = Caller.technician(7L);
     private static final String CREATE_BODY = """
             {"created_by": 7, "customer_id": 42, "description": "Máy không lên nguồn",
-             "items": [{"variant_id": 1503, "condition": "Vỏ trầy"}]}""";
+             "items": [{"unit_id": 9000, "serial_number": "SN-9000", "variant_id": 1503, "condition": "Vỏ trầy"}]}""";
 
     @Autowired
     private MockMvc mvc;

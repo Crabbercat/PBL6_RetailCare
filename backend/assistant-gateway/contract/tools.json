@@ -117,9 +117,10 @@
       "name": "get_repair_history",
       "kind": "read",
       "roles": [
-        "TECHNICIAN"
+        "TECHNICIAN",
+        "CUSTOMER"
       ],
-      "description": "Xem lịch sử đổi trạng thái của một phiếu sửa chữa (UC-06). Trang tự hiện lịch sử thành dòng thời gian cho người dùng; chỉ cần tóm tắt một câu (trạng thái hiện tại, mốc gần nhất), không liệt kê lại từng mốc.",
+      "description": "Xem lịch sử đổi trạng thái của một phiếu sửa chữa theo repair_id (UC-06). Trang tự hiện lịch sử thành dòng thời gian cho người dùng; chỉ cần tóm tắt một câu (trạng thái hiện tại, mốc gần nhất), không liệt kê lại từng mốc.",
       "parameters": {
         "type": "object",
         "properties": {

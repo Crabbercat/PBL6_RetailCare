@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { createInventoryTableRow, createInventoryTransaction, deleteInventoryTableRow, listInventory, listInventoryTable, updateInventoryTableRow, type InventoryRow, type InventoryTable } from '../../api/inventory';
 
@@ -51,6 +51,7 @@ export default function Inventory() {
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [transaction, setTransaction] = useState({ warehouseId: '', variantId: '', quantity: '', type: 'IN' as 'IN' | 'OUT' });
+  const pendingTransaction = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const load = () => { setError(''); Promise.all([listInventoryTable(selected), listInventory()]).then(([tableRows, inventoryRows]) => { setRows(tableRows); setInventory(inventoryRows); }).catch((e) => setError(e instanceof Error ? e.message : 'Unable to load inventory')); };
   useEffect(load, [selected]);
@@ -71,8 +72,11 @@ export default function Inventory() {
     try { await deleteInventoryTableRow(selected, Number(row[primaryKey])); load(); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete record'); }
   };
   const submitTransaction = async () => {
-    setSaving(true);
-    try { await createInventoryTransaction({ warehouseId: Number(transaction.warehouseId), variantId: Number(transaction.variantId), quantity: Number(transaction.quantity), type: transaction.type }); setTransaction({ warehouseId: '', variantId: '', quantity: '', type: 'IN' }); load(); }
+    // Retrying the same form after a lost response must not move stock twice.
+    const fingerprint = JSON.stringify(transaction);
+    if (pendingTransaction.current?.fingerprint !== fingerprint) pendingTransaction.current = { fingerprint, key: `web-stock:${crypto.randomUUID()}` };
+    setSaving(true); setError('');
+    try { await createInventoryTransaction({ idempotencyKey: pendingTransaction.current.key, warehouseId: Number(transaction.warehouseId), variantId: Number(transaction.variantId), quantity: Number(transaction.quantity), type: transaction.type }); pendingTransaction.current = null; setTransaction({ warehouseId: '', variantId: '', quantity: '', type: 'IN' }); load(); }
     catch (e) { setError(e instanceof Error ? e.message : 'Unable to save transaction'); } finally { setSaving(false); }
   };
 

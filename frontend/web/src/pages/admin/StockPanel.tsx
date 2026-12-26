@@ -2,16 +2,16 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getProducts } from '../../api/catalog';
 import { createInventoryTransaction, listInventoryRecords, listInventoryTransactions, listWarehouseOptions } from '../../api/inventory';
 import { plain, ProductCell, ProductSearch, toVariants, type Variant } from './ProductPicker';
+import { TablePager, usePaging } from './TablePager';
 import './StockPanel.css';
 
 type Stock = { inventory_id: number; warehouse_id: number; variant_id: number; quantity: number; updated_at: string | null };
 type Movement = { transaction_id: number; warehouse_id: number; variant_id: number; quantity: number; type: string; created_by: number | null; idempotency_key: string | null; order_id: number | null };
 type Warehouse = { warehouse_id: number; name: string; status: string | null };
 
-const PAGE_SIZE = 20;
 const TYPE_LABELS: Record<string, string> = { IN: 'Stock in', OUT: 'Stock out', SEED_OPENING: 'Opening stock' };
 
-function errorMessage(error: unknown) {
+export function errorMessage(error: unknown) {
   const text = error instanceof Error ? error.message : 'Unable to save transaction';
   try { return String(JSON.parse(text).message ?? text); } catch { return text; }
 }
@@ -33,7 +33,6 @@ export default function StockPanel({ view }: { view: 'inventory' | 'inventory_tr
   const [search, setSearch] = useState('');
   const [warehouseFilter, setWarehouseFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
-  const [page, setPage] = useState(0);
   const [type, setType] = useState<'IN' | 'OUT'>('IN');
   const [warehouseId, setWarehouseId] = useState('');
   const [variant, setVariant] = useState<Variant>();
@@ -51,7 +50,6 @@ export default function StockPanel({ view }: { view: 'inventory' | 'inventory_tr
     } catch (e) { setError(errorMessage(e)); } finally { setLoading(false); }
   }
   useEffect(() => { void load(); }, []);
-  useEffect(() => { setSearch(''); setWarehouseFilter(''); setTypeFilter(''); setPage(0); setNotice(undefined); }, [view]);
 
   const variantById = new Map(variants.map((item) => [item.id, item]));
   const warehouseName = (id: number) => warehouses.find((warehouse) => warehouse.warehouse_id === id)?.name ?? 'Warehouse #' + id;
@@ -65,9 +63,10 @@ export default function StockPanel({ view }: { view: 'inventory' | 'inventory_tr
   const stockRows = view === 'inventory' ? stock.filter(matches).sort((a, b) => label(a).localeCompare(label(b)) || a.warehouse_id - b.warehouse_id) : [];
   const movementRows = view === 'inventory' ? [] : movements.filter((row) => matches(row) && (!typeFilter || row.type === typeFilter)).sort((a, b) => b.transaction_id - a.transaction_id);
   const count = view === 'inventory' ? stockRows.length : movementRows.length;
-  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-  const current = Math.min(page, pages - 1);
-  const slice = <T,>(rows: T[]) => rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const stockPage = usePaging(stockRows);
+  const movementPage = usePaging(movementRows);
+  const paging = view === 'inventory' ? stockPage : movementPage;
+  const { setPage } = paging;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -122,22 +121,18 @@ export default function StockPanel({ view }: { view: 'inventory' | 'inventory_tr
       {count > 0 ? <div className="admin-table-wrap"><table className="admin-table stock-table">
         {view === 'inventory'
           ? <><thead><tr><th>Product</th><th>Warehouse</th><th className="stock-num">Quantity</th><th>Updated</th></tr></thead>
-            <tbody>{slice(stockRows).map((row) => <tr key={row.inventory_id}>
+            <tbody>{stockPage.rows.map((row) => <tr key={row.inventory_id}>
               <td><ProductCell variant={variantById.get(row.variant_id)} id={row.variant_id} /></td><td>{warehouseName(row.warehouse_id)}</td>
               <td className="stock-num"><strong>{row.quantity}</strong></td><td>{row.updated_at ? new Date(row.updated_at).toLocaleString('en-US') : '—'}</td>
             </tr>)}</tbody></>
           : <><thead><tr><th>ID</th><th>Product</th><th>Warehouse</th><th>Type</th><th className="stock-num">Quantity</th><th>Source</th><th>Created by</th></tr></thead>
-            <tbody>{slice(movementRows).map((row) => <tr key={row.transaction_id}>
+            <tbody>{movementPage.rows.map((row) => <tr key={row.transaction_id}>
               <td>{row.transaction_id}</td><td><ProductCell variant={variantById.get(row.variant_id)} id={row.variant_id} /></td><td>{warehouseName(row.warehouse_id)}</td>
               <td>{TYPE_LABELS[row.type] ?? row.type}</td><td className={'stock-num ' + (row.type === 'OUT' ? 'stock-out' : 'stock-in')}><strong>{row.type === 'OUT' ? '−' : '+'}{row.quantity}</strong></td>
               <td>{source(row)}</td><td>{row.created_by === null ? '—' : 'User #' + row.created_by}</td>
             </tr>)}</tbody></>}
       </table></div> : <p className="admin-empty">{loading ? 'Loading…' : 'No records match.'}</p>}
-      {pages > 1 && <div className="stock-pages">
-        <button type="button" className="admin-button" disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button>
-        <span>Page {current + 1} of {pages}</span>
-        <button type="button" className="admin-button" disabled={current === pages - 1} onClick={() => setPage(current + 1)}>Next</button>
-      </div>}
+      <TablePager {...paging} />
     </section>
   </>;
 }

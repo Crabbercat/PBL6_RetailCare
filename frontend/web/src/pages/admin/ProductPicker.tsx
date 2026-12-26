@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import type { CatalogProduct } from '../../api/catalog';
 import './ProductPicker.css';
 
-export type Variant = { id: number; label: string; search: string; image?: string; price: number | null; stock: number };
+export type Variant = { id: number; label: string; search: string; image?: string; price: number | null; stock: number; note?: string };
 
 const MAX_RESULTS = 8;
 export const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
@@ -36,7 +36,7 @@ export function ProductCell({ variant, id, unitPrice, showStock }: { variant?: V
     <span className="po-thumb">{variant?.image && <img src={variant.image} alt="" loading="lazy" />}</span>
     <div>
       <strong>{variant?.label ?? 'Variant #' + id}</strong>
-      <small>Selling price: {price === null ? 'not set' : money(price)}{showStock && variant && ` · In stock: ${variant.stock}`}</small>
+      <small>{variant?.note ?? <>Selling price: {price === null ? 'not set' : money(price)}{showStock && variant && ` · In stock: ${variant.stock}`}</>}</small>
       {price !== null && unitPrice !== undefined && unitPrice >= price && <small className="po-warning">Unit price is not below the selling price</small>}
     </div>
   </div>;

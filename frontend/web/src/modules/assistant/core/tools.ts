@@ -98,6 +98,10 @@ function technicianLabel(technicianId: number | null, ctx: ToolContext): string 
 
 /** Who made a status change. Only the customer approves or rejects, so those rows are the customer's. */
 function changedByLabel(status: RepairStatus, updatedBy: number, ctx: ToolContext): string {
+  if (status === 'RETURNED') {
+    if (updatedBy === 0) return 'hệ thống';
+    return ctx.role === 'CUSTOMER' ? 'bạn' : 'khách hàng';
+  }
   if (status === 'REPAIRING' || status === 'CANCELLED') return ctx.role === 'CUSTOMER' ? 'bạn' : 'khách hàng';
   if (ctx.role === 'TECHNICIAN' && updatedBy === ctx.userId) return 'bạn';
   return ctx.role === 'CUSTOMER' ? 'kỹ thuật viên' : 'kỹ thuật viên khác';

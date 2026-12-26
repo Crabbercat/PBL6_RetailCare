@@ -110,7 +110,7 @@ describe('contract and executors', () => {
     expect(Object.keys(EXECUTORS).sort()).toEqual(CONTRACT.map((tool) => tool.name).sort());
     expect(TOOLS).toHaveLength(CONTRACT.length);
     expect(contractFor('TECHNICIAN', 'GOAL')).toHaveLength(10);
-    expect(contractFor('CUSTOMER', 'GOAL')).toHaveLength(5);
+    expect(contractFor('CUSTOMER', 'GOAL')).toHaveLength(6);
   });
 
   it('takes name, kind, description and argument rules from the contract', () => {
@@ -122,7 +122,7 @@ describe('contract and executors', () => {
   it('leaves out a tool it cannot run instead of running something unknown', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const unknown: ContractTool = { name: 'delete_everything', kind: 'write', roles: ['TECHNICIAN'], description: 'd', parameters: { type: 'object' } };
-    expect(buildTools([unknown, ...contractFor('CUSTOMER', 'GOAL_R')]).map((def) => def.name)).toEqual(['list_service_requests', 'get_service_request', 'get_repair_record']);
+    expect(buildTools([unknown, ...contractFor('CUSTOMER', 'GOAL_R')]).map((def) => def.name)).toEqual(['list_service_requests', 'get_service_request', 'get_repair_record', 'get_repair_history']);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('delete_everything'));
     warn.mockRestore();
   });
@@ -205,6 +205,15 @@ describe('what the model gets back (ADR-018, ADR-021, ADR-034)', () => {
       { status_label: 'Đã tiếp nhận', changed_by: 'bạn', note: null, at: '24/11/2026 23:14' },
       { status_label: 'Đang chẩn đoán', changed_by: 'kỹ thuật viên khác', note: null, at: '24/11/2026 23:15' },
       { status_label: 'Đang sửa chữa', changed_by: 'khách hàng', note: 'Đồng ý', at: '25/11/2026 00:00' },
+    ]);
+    const customerCtx = { role: 'CUSTOMER' as const, userId: 2, customerId: 1, timeZone: 'Asia/Ho_Chi_Minh' };
+    const returnedSummary = toolDef('get_repair_history').summarize([
+      { status: 'RETURNED', updated_by: 2, note: null, created_at: '2026-11-24T18:00:00Z' },
+      { status: 'RETURNED', updated_by: 0, note: 'Tự động', created_at: '2026-11-25T18:00:00Z' },
+    ], customerCtx, { repair_id: 7007 }) as Record<string, unknown>[];
+    expect(returnedSummary).toEqual([
+      { status_label: 'Đã trả máy', changed_by: 'bạn', note: null, at: '25/11/2026 01:00' },
+      { status_label: 'Đã trả máy', changed_by: 'hệ thống', note: 'Tự động', at: '26/11/2026 01:00' },
     ]);
   });
 

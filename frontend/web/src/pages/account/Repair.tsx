@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listCustomers, listProductUnits, type ProductUnit } from '../../api/sales';
-import { createServiceRequest, getRepairHistory, getRepairRecord, listRepairPayments, listServiceRequests, payRepair, submitCustomerDecision, type RepairHistory, type RepairPayment, type RepairRecord, type ServiceRequest } from '../../api/repair';
+import { createServiceRequest, getRepairHistory, getRepairRecord, listRepairPayments, listServiceRequests, payRepair, submitCustomerDecision, updateRepairStatus, type RepairHistory, type RepairPayment, type RepairRecord, type ServiceRequest } from '../../api/repair';
 import { useAuth } from '../../auth/AuthContext';
 import { RepairAssistantSplit } from '../../modules/assistant/RepairAssistantSplit';
 
@@ -120,12 +120,33 @@ export default function Repair() {
     finally { setSaving(false); }
   };
 
+  const confirmReturned = async () => {
+    if (!record || !user || !customerId) return;
+    setSaving(true); setDetailError(''); setMessage('');
+    try {
+      await updateRepairStatus(record.repairId, user.userId, 'RETURNED');
+      setMessage(`Đã xác nhận nhận lại máy cho phiếu #${record.repairId}.`);
+      await refreshDetail();
+      await loadRequests(customerId);
+    }
+    catch (reason) { setDetailError(reason instanceof Error ? reason.message : 'Unable to confirm device receipt'); }
+    finally { setSaving(false); }
+  };
+
   if (!user) return <div className="container page"><p>Please sign in to create a repair request.</p><Link to="/auth/login" className="btn btn--primary">Sign in</Link></div>;
   const paid = payments.filter((item) => item.status === 'SUCCESS').reduce((sum, item) => sum + Number(item.amount), 0);
   const remaining = record?.cost === null || record?.cost === undefined ? 0 : Number(record.cost) - paid;
+  const completedRepairIds = isCustomer
+    ? items.flatMap((req) => req.items.filter((i) => i.status === 'COMPLETED').map((i) => i.repairId))
+    : [];
+  const canConfirmReturn = isCustomer && record !== null && (
+    (record.status === 'COMPLETED' && remaining <= 0)
+    || record.status === 'CANCELLED'
+    || record.status === 'UNREPAIRABLE'
+  );
   return (
     <div className="container page">
-      <RepairAssistantSplit title="Repair & warranty support" onDataChanged={refreshAll}>
+      <RepairAssistantSplit title="Repair & warranty support" onDataChanged={refreshAll} completedRepairIds={completedRepairIds}>
         {error && <p className="form-error" role="alert">{error}</p>}
         {message && <p className="form-success" role="status">{message}</p>}
         {isCustomer && (
@@ -166,8 +187,18 @@ export default function Repair() {
                 <button className="btn btn--ghost" disabled={saving} onClick={() => void decide('REJECT')}>Reject quotation</button>
               </div>
             )}
-            {isCustomer && remaining > 0 && record.status === 'REPAIRING' && (
+            {isCustomer && remaining > 0 && (record.status === 'REPAIRING' || record.status === 'COMPLETED') && (
               <button className="btn btn--primary" disabled={saving} onClick={() => void pay()}>Pay remaining {money(remaining)}</button>
+            )}
+            {canConfirmReturn && (
+              <div>
+                <button className="btn btn--primary" disabled={saving} onClick={() => void confirmReturned()}>
+                  {saving ? 'Đang xác nhận...' : 'Xác nhận đã nhận máy'}
+                </button>
+                {record.status === 'COMPLETED' && (
+                  <p><small>Nếu quá 24 giờ sau khi hoàn tất, hệ thống sẽ tự động xác nhận đã nhận máy.</small></p>
+                )}
+              </div>
             )}
             <h3>Status history</h3>
             {history.length ? (

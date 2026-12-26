@@ -121,7 +121,7 @@ func TestToolContract(t *testing.T) {
 	if strings.Join(read, ",") != "get_repair_history,get_repair_record,get_service_request,list_service_requests,search_customers,search_product_variants" {
 		t.Errorf("technician reads %v", read)
 	}
-	if len(names(Technician, LevelGoal)) != 10 || len(names(Customer, LevelGoal)) != 4 {
+	if len(names(Technician, LevelGoal)) != 10 || len(names(Customer, LevelGoal)) != 5 {
 		t.Errorf("GOAL counts %d %d", len(names(Technician, LevelGoal)), len(names(Customer, LevelGoal)))
 	}
 	for _, tool := range tools {

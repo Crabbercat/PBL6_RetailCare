@@ -28,12 +28,19 @@ public class RepairNotificationPublisher {
 
     public void publish(Long userId, Long repairId, String status) {
         if (!enabled || userId == null) return;
+        String message = switch (status) {
+            case "COMPLETED" -> "Phiếu sửa chữa #" + repairId
+                    + " đã hoàn tất. Vui lòng xác nhận đã nhận máy sau khi lấy máy (quá 24 giờ hệ thống sẽ tự động xác nhận).";
+            case "AUTO_RETURNED" -> "Phiếu sửa chữa #" + repairId
+                    + " đã được hệ thống tự động xác nhận đã nhận máy sau 24 giờ.";
+            default -> "Repair #" + repairId + " status " + status;
+        };
         try {
             client.post().uri("/api/v1/users/{userId}/notifications", userId)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Internal-Notification-Token", token)
                     .body(Map.of(
-                            "message", "Repair #" + repairId + " status " + status,
+                            "message", message,
                             "eventKey", "repair:" + repairId + ":" + status))
                     .retrieve().toBodilessEntity();
         } catch (RuntimeException exception) {

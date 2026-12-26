@@ -364,6 +364,25 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     }),
     changed: recordChanged,
   }),
+  confirm_device_returned: executor<{ repair_id: number; note?: string }>({
+    operationId: 'updateRepairStatus',
+    autofill: ['updated_by', 'status'],
+    request: (args, ctx) => ({ method: 'PATCH', path: `/repair-records/${args.repair_id}/status`, body: { ...args, status: 'RETURNED', updated_by: ctx.userId } }),
+    activity: (args) => `Xác nhận đã nhận máy phiếu #${args.repair_id}`,
+    summarize: (data, ctx) => summarizeRecord(data as RepairRecordResult, ctx),
+    recordId: (args) => args.repair_id,
+    card: (args, _ctx, current) => ({
+      title: 'Xác nhận đã nhận máy',
+      target: `Phiếu sửa chữa #${args.repair_id}`,
+      fields: [
+        repairIdField(args.repair_id),
+        { key: 'note', label: 'Ghi chú', value: args.note ?? '', type: 'longtext', editable: true, required: false },
+      ],
+      statusChange: { from: label(current ?? 'COMPLETED'), to: STATUS_LABELS.RETURNED },
+      irreversible: true,
+    }),
+    changed: recordChanged,
+  }),
 };
 
 /** A contract tool this app can run: the Gateway's definition plus the local executor and argument validator. */

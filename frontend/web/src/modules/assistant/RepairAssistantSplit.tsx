@@ -34,6 +34,8 @@ type LoadedAssistant = {
 export interface RepairAssistantSplitProps {
   title: string;
   onDataChanged?(): void;
+  /** Repair IDs currently in COMPLETED state for the signed-in customer, used for proactive pickup reminders. */
+  completedRepairIds?: number[];
   children: ReactNode;
 }
 
@@ -44,7 +46,7 @@ export interface RepairAssistantSplitProps {
  * - Narrow / mobile (< 780px): closed by default; when opened, displays full viewport without the split toggle.
  * - Monitoring metrics, test account picker, and transcript export are intentionally excluded.
  */
-export function RepairAssistantSplit({ title, onDataChanged, children }: RepairAssistantSplitProps) {
+export function RepairAssistantSplit({ title, onDataChanged, completedRepairIds = [], children }: RepairAssistantSplitProps) {
   const { user, session, signOut } = useAuth();
   const navigate = useNavigate();
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
@@ -166,15 +168,26 @@ export function RepairAssistantSplit({ title, onDataChanged, children }: RepairA
       <div className="ra-dock__body">
         {loadError && <p className="ra-dock__notice ra-dock__notice--error" role="alert">{loadError}</p>}
         {!loadError && !loaded && <p className="ra-dock__notice" role="status">Đang tải trợ lý…</p>}
-        {loaded && (
-          <loaded.Page
-            controller={loaded.controller}
-            quickReplies={QUICK_REPLIES[loaded.role]}
-            imageHosts={__ASSISTANT_CONFIG__.imageHosts}
-            showMetrics={false}
-            onNavigate={(path) => navigate(path)}
-          />
-        )}
+        {loaded && (() => {
+          const hasCompleted = loaded.role === 'CUSTOMER' && completedRepairIds.length > 0;
+          const idList = completedRepairIds.map((id) => `#${id}`).join(', ');
+          const proactiveMessage = hasCompleted
+            ? `Phiếu sửa chữa **${idList}** của bạn đã hoàn tất. Bạn đã nhận lại máy chưa? Vui lòng xác nhận đã nhận máy (nếu quá 24 giờ hệ thống sẽ tự động xác nhận).`
+            : undefined;
+          const quickReplies = hasCompleted
+            ? [...completedRepairIds.map((id) => `Xác nhận đã nhận máy phiếu #${id}`), ...QUICK_REPLIES.CUSTOMER]
+            : QUICK_REPLIES[loaded.role];
+          return (
+            <loaded.Page
+              controller={loaded.controller}
+              quickReplies={quickReplies}
+              proactiveMessage={proactiveMessage}
+              imageHosts={__ASSISTANT_CONFIG__.imageHosts}
+              showMetrics={false}
+              onNavigate={(path) => navigate(path)}
+            />
+          );
+        })()}
       </div>
     </aside>
   ) : null;

@@ -48,6 +48,9 @@ function deleteAdminRow(path: string, id: number) {
 
 export function createCategory(values: Record<string, unknown>) { return createAdminRow('/admin/categories', values); }
 export function createProduct(values: Record<string, unknown>) { return createAdminRow('/admin/products', values); }
+export type NewVariant = { name: string; sku: string; price: number; image_url: string | null };
+/** Saves the product, its variants and prices together, or nothing at all. */
+export function createProductWithVariants(values: Record<string, unknown>, variants: NewVariant[]) { return createAdminRow('/admin/products/with-variants', { ...values, variants }); }
 export function createProductVariant(values: Record<string, unknown>) { return createAdminRow('/admin/product_variants', values); }
 export function createProductPrice(values: Record<string, unknown>) { return createAdminRow('/admin/product_prices', values); }
 export function createWarehouse(values: Record<string, unknown>) { return createAdminRow('/admin/warehouses', values); }

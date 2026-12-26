@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import type { CatalogProduct } from '../../api/catalog';
 import './ProductPicker.css';
 
-export type Variant = { id: number; label: string; search: string; image?: string; price: number | null; stock: number; note?: string };
+export type Variant = { id: number; label: string; search: string; image?: string; price: number | null; stock: number; note?: string; inactive?: boolean };
 
 const MAX_RESULTS = 8;
 export const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
@@ -26,7 +26,7 @@ export function toVariants(products: CatalogProduct[]): Variant[] {
     // The SKU is shown only when two variants would otherwise look the same.
     label: uses.get(label)! > 1 ? `${label} (${product.sku ?? '#' + id})` : label,
     search: plain([label, product.brand, product.sku].filter(Boolean).join(' ')),
-    image: product.image, price: product.price, stock: product.quantity,
+    image: product.image, price: product.price, stock: product.quantity, inactive: product.status === 'INACTIVE',
   })).sort((a, b) => a.label.localeCompare(b.label));
 }
 

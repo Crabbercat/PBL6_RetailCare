@@ -43,14 +43,16 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
   const loadDetail = async (id: number) => setDetail(await call<Detail>('catalog', '/admin/receiving/' + id));
 
   const loadStock = async () => {
-    const [products, stock] = await Promise.all([getProducts(), listStockLevels()]);
+    const [products, stock] = await Promise.all([getProducts({ includeInactive: true }), listStockLevels()]);
     const levels = new Map<string, LowStock>();
     for (const row of stock) {
       const key = row.warehouse_id + ':' + row.variant_id;
       levels.set(key, { variantId: row.variant_id, warehouseId: row.warehouse_id, quantity: (levels.get(key)?.quantity ?? 0) + row.quantity });
     }
-    setVariants(toVariants(products));
-    setLowStock([...levels.values()].filter((level) => level.quantity <= LOW_STOCK_LIMIT).sort((a, b) => a.quantity - b.quantity || a.variantId - b.variantId));
+    const options = toVariants(products);
+    const discontinued = new Set(options.filter((variant) => variant.inactive).map((variant) => variant.id));
+    setVariants(options);
+    setLowStock([...levels.values()].filter((level) => level.quantity <= LOW_STOCK_LIMIT && !discontinued.has(level.variantId)).sort((a, b) => a.quantity - b.quantity || a.variantId - b.variantId));
   };
 
   async function run(task: () => Promise<string | void>) {
@@ -180,7 +182,7 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
           <option value="" disabled>Choose warehouse</option>{warehouseOptions}
         </select></label>
       </div>
-      <ProductSearch variants={variants.filter((variant) => !lines.some((line) => line.variant.id === variant.id))}
+      <ProductSearch variants={variants.filter((variant) => !variant.inactive && !lines.some((line) => line.variant.id === variant.id))}
         onPick={(variant) => setLines((current) => [...current, { variant, quantity: '1', unitPrice: '' }])} />
       <div className="po-table">
         {!lines.length && <p className="po-empty">No products yet. Search above to add one.</p>}

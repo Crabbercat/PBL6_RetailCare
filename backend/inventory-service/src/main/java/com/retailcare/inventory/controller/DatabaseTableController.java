@@ -80,6 +80,8 @@ public class DatabaseTableController {
             @RequestBody Map<String, Object> values) {
         TableMetadata metadata = getTableMetadata(table);
         validateValues(metadata, values, false);
+        requireUniqueSku(metadata, values, -1);
+        requireValidRecord(metadata, values, null);
 
         String sql;
         Object[] parameters;
@@ -113,6 +115,8 @@ public class DatabaseTableController {
             @RequestBody Map<String, Object> values) {
         TableMetadata metadata = getTableMetadata(table);
         validateValues(metadata, values, true);
+        requireUniqueSku(metadata, values, id);
+        requireValidRecord(metadata, values, id);
         if (values.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cần cung cấp ít nhất một cột để cập nhật.");
         }
@@ -224,6 +228,55 @@ public class DatabaseTableController {
         validateBusinessValues(metadata.tableName(), values);
     }
 
+    private void requireUniqueSku(TableMetadata metadata, Map<String, Object> values, long id) {
+        if (!metadata.tableName().equals("product_variants") || !values.containsKey("sku")) {
+            return;
+        }
+        String sku = String.valueOf(values.get("sku")).trim();
+        if (Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM product_variants WHERE lower(sku) = lower(?) AND variant_id <> ?)",
+                Boolean.class, sku, id))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU already exists: " + sku);
+        }
+    }
+
+    /** Rules that need the stored record or other records, not only the values that were sent. */
+    private void requireValidRecord(TableMetadata metadata, Map<String, Object> values, Long id) {
+        String table = metadata.tableName();
+        if (id == null && Set.of("products", "categories", "warehouses", "suppliers").contains(table)
+                && values.get("name") == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name is required");
+        }
+        if (table.equals("categories") && values.get("name") != null) {
+            String name = String.valueOf(values.get("name")).trim();
+            if (Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                    "SELECT EXISTS (SELECT 1 FROM categories WHERE lower(name) = lower(?) AND category_id <> ?)",
+                    Boolean.class, name, id == null ? -1 : id))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Category already exists: " + name);
+            }
+        }
+        if (table.equals("categories") && id != null && values.get("parent_id") != null) {
+            Integer parentId = positiveInteger(values.get("parent_id"));
+            if (parentId != null && Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                    WITH RECURSIVE parents AS (
+                      SELECT category_id, parent_id FROM categories WHERE category_id = ?
+                      UNION SELECT c.category_id, c.parent_id FROM categories c JOIN parents p ON c.category_id = p.parent_id
+                    ) SELECT EXISTS (SELECT 1 FROM parents WHERE category_id = ?)
+                    """, Boolean.class, parentId, id))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A category cannot be placed inside itself");
+            }
+        }
+        if (table.equals("product_prices") && (values.containsKey("start_at") || values.containsKey("end_at"))) {
+            Map<String, Object> stored = id == null ? Map.of() : findRow(metadata, id);
+            Map<String, Object> sent = convertValues(metadata, values);
+            Object start = sent.containsKey("start_at") ? sent.get("start_at") : stored.get("start_at");
+            Object end = sent.containsKey("end_at") ? sent.get("end_at") : stored.get("end_at");
+            if (start instanceof Timestamp from && end instanceof Timestamp to && !to.after(from)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The end time must be after the start time");
+            }
+        }
+    }
+
     private void validateBusinessValues(String table, Map<String, Object> values) {
         for (String column : List.of("quantity")) {
             if (values.containsKey(column) && positiveInteger(values.get(column)) == null) {
@@ -308,7 +361,7 @@ public class DatabaseTableController {
     private static ResponseStatusException conflict() {
         return new ResponseStatusException(
                 HttpStatus.CONFLICT,
-                "Dữ liệu vi phạm ràng buộc của database hoặc đang được bản ghi khác sử dụng."
+                "This record is still used by other data, or a value is not allowed"
         );
     }
 

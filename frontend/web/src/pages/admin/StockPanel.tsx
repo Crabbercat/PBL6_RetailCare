@@ -44,7 +44,7 @@ export default function StockPanel({ view }: { view: 'inventory' | 'inventory_tr
   async function load() {
     setError('');
     try {
-      const [products, warehouseRows, stockRows, movementRows] = await Promise.all([getProducts(), listWarehouseOptions(), listInventoryRecords(), listInventoryTransactions()]);
+      const [products, warehouseRows, stockRows, movementRows] = await Promise.all([getProducts({ includeInactive: true }), listWarehouseOptions(), listInventoryRecords(), listInventoryTransactions()]);
       setVariants(toVariants(products)); setWarehouses(warehouseRows);
       setStock(stockRows as Stock[]); setMovements(movementRows as Movement[]);
     } catch (e) { setError(errorMessage(e)); } finally { setLoading(false); }

@@ -14,3 +14,7 @@
 .stock-pages { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 16px; border-top: 1px solid var(--admin-border); color: var(--admin-muted); font-size: .84rem; }
 .stock-pages .admin-button:disabled { cursor: not-allowed; }
 .stock-actions { display: flex; gap: 10px; }
+.variant-drafts { display: grid; gap: 14px; padding-top: 16px; border-top: 1px solid var(--admin-border); }
+.variant-draft { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 40px; align-items: end; gap: 12px; }
+.variant-add { justify-self: start; }
+@media (max-width: 760px) { .variant-draft { grid-template-columns: minmax(0, 1fr); } }

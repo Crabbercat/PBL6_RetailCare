@@ -38,5 +38,17 @@ class ReceivingControllerTest {
         assertThat(db.queryForObject("SELECT status FROM purchase_orders",String.class)).isEqualTo("RECEIVED");
         assertThat(db.queryForObject("SELECT quantity FROM inventory",Integer.class)).isEqualTo(3);
         assertThat(db.queryForObject("SELECT count(*) FROM inventory_transactions",Integer.class)).isEqualTo(2);
+
+        // A rejected order can never be received, so stock stays the same.
+        db.update("INSERT INTO purchase_orders VALUES(8,'DRAFT')");
+        db.update("INSERT INTO purchase_order_items VALUES(8,12,5,5000)");
+        db.update("INSERT INTO receiving_history(po_id,actor_id,action,warehouse_id) VALUES(8,3,'CREATE',1)");
+        controller.apply(8,3,3,new Command("SUBMIT",null,null,null,null));
+        assertThatThrownBy(()->controller.apply(8,3,3,new Command("REJECT",null,null,null,null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Manager permission");
+        controller.apply(8,2,2,new Command("REJECT",null,null,null,null));
+        assertThat(db.queryForObject("SELECT status FROM purchase_orders WHERE purchase_order_id=8",String.class)).isEqualTo("REJECTED");
+        assertThatThrownBy(()->controller.apply(8,3,3,new Command("RECEIVE",12,1,5,"invoice-D"))).isInstanceOf(ResponseStatusException.class);
+        assertThat(db.queryForObject("SELECT quantity FROM inventory",Integer.class)).isEqualTo(3);
     }
 }

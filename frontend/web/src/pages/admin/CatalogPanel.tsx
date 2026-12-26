@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { getProducts, type CatalogProduct } from '../../api/catalog';
-import { createInventoryTableRow, deleteInventoryTableRow, listInventoryTable, updateInventoryTableRow, type InventoryTable } from '../../api/inventory';
+import { createInventoryTableRow, createProductWithVariants, deleteInventoryTableRow, listInventoryTable, updateInventoryTableRow, type InventoryTable } from '../../api/inventory';
 import { money, plain, ProductCell, ProductSearch, toVariants, type Variant } from './ProductPicker';
 import { errorMessage } from './StockPanel';
 import { TablePager, usePaging } from './TablePager';
@@ -117,6 +117,11 @@ function describe(table: CatalogTable, rows: Row[], { products, categories, supp
   }
 }
 
+type VariantDraft = { key: number; name: string; sku: string; price: string; image: string };
+const emptyVariant = (key: number): VariantDraft => ({ key, name: '', sku: '', price: '', image: '' });
+const digits = (value: string) => value.replace(/[^0-9]/g, '').slice(0, 12);
+const grouped = (value: string) => value && Number(value).toLocaleString('vi-VN');
+
 function toInput(value: unknown, field: Field) {
   if (value === null || value === undefined) return '';
   if (field.kind === 'money') return String(Math.round(Number(value)));
@@ -139,6 +144,7 @@ export default function CatalogPanel({ table }: { table: CatalogTable }) {
   const [selectedFilters, setSelectedFilters] = useState<string[]>([]);
   const [editing, setEditing] = useState<Row>();
   const [values, setValues] = useState<Record<string, string>>({ status: 'ACTIVE' });
+  const [drafts, setDrafts] = useState<VariantDraft[]>([emptyVariant(0)]);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string }>();
   const [addedId, setAddedId] = useState<unknown>();
@@ -147,7 +153,7 @@ export default function CatalogPanel({ table }: { table: CatalogTable }) {
   async function load() {
     setError('');
     try {
-      const [tableRows, products, categories, suppliers, catalog] = await Promise.all([listInventoryTable(table), listInventoryTable('products'), listInventoryTable('categories'), listInventoryTable('suppliers'), getProducts()]);
+      const [tableRows, products, categories, suppliers, catalog] = await Promise.all([listInventoryTable(table), listInventoryTable('products'), listInventoryTable('categories'), listInventoryTable('suppliers'), getProducts({ includeInactive: true })]);
       setRows(tableRows); setLookups({ products, categories, suppliers, catalog });
     } catch (e) { setError(errorMessage(e)); } finally { setLoading(false); }
   }
@@ -159,7 +165,10 @@ export default function CatalogPanel({ table }: { table: CatalogTable }) {
     && words.every((word) => plain(view.search(row)).includes(word))).sort((a, b) => Number(b[view.id] === addedId) - Number(a[view.id] === addedId) || Number(b[view.id]) - Number(a[view.id]));
   const paging = usePaging(visible);
 
-  const resetForm = () => { setEditing(undefined); setValues({ status: 'ACTIVE' }); };
+  // A new product is saved with its variants and prices, so it can be sold right away.
+  const withVariants = table === 'products' && !editing;
+  const setDraft = (key: number, change: Partial<VariantDraft>) => setDrafts((current) => current.map((draft) => draft.key === key ? { ...draft, ...change } : draft));
+  const resetForm = () => { setDrafts([emptyVariant(0)]); setEditing(undefined); setValues({ status: 'ACTIVE' }); };
   const setValue = (column: string, value: string) => setValues((current) => ({ ...current, [column]: value }));
 
   function startEdit(row: Row) {
@@ -176,11 +185,15 @@ export default function CatalogPanel({ table }: { table: CatalogTable }) {
     const changed = view.fields.filter((field) => (values[field.column] ?? '') !== (editing ? toInput(editing[field.column], field) : ''));
     if (editing && !changed.length) { setNotice({ ok: false, text: 'Nothing has changed.' }); return; }
     const payload = Object.fromEntries(changed.map((field) => [field.column, toValue(values[field.column] ?? '', field)]));
+    if (withVariants && drafts.some((draft) => !Number(draft.price))) { setNotice({ ok: false, text: 'Enter a price above 0 for every variant.' }); return; }
     setSaving(true); setNotice(undefined);
     try {
       if (editing) await updateInventoryTableRow(table, Number(editing[view.id]), payload); else {
         // Keep the new record on the first row even when older records have higher IDs.
-        setAddedId((await createInventoryTableRow(table, payload))[view.id]); setSearch(''); setSelectedFilters([]);
+        const created = withVariants
+          ? await createProductWithVariants(payload, drafts.map((draft) => ({ name: draft.name.trim(), sku: draft.sku.trim(), price: Number(draft.price), image_url: draft.image.trim() || null })))
+          : await createInventoryTableRow(table, payload);
+        setAddedId(created[view.id]); setSearch(''); setSelectedFilters([]);
       }
       setNotice({ ok: true, text: editing ? `Saved changes to ${view.noun} #${editing[view.id]}.` : `New ${view.noun} added.` });
       if (!editing) paging.setPage(0);
@@ -214,7 +227,7 @@ export default function CatalogPanel({ table }: { table: CatalogTable }) {
         : field.kind === 'select' ? <select {...common}><option value="" disabled={field.required}>{field.required ? 'Choose' : 'None'}</option>
           {value && !field.options?.some((option) => option.value === value) && <option value={value}>{value}</option>}
           {field.options?.filter((option) => !(field.column === 'parent_id' && option.value === String(editing?.category_id))).map((option) => <option key={option.value} value={option.value}>{option.text}</option>)}</select>
-        : field.kind === 'money' ? <input {...common} inputMode="numeric" value={value && Number(value).toLocaleString('vi-VN')} onChange={(event) => setValue(field.column, event.target.value.replace(/[^0-9]/g, '').slice(0, 12))} />
+        : field.kind === 'money' ? <input {...common} inputMode="numeric" value={grouped(value)} onChange={(event) => setValue(field.column, digits(event.target.value))} />
         : <input {...common} type={field.kind === 'datetime' ? 'datetime-local' : field.type ?? 'text'} maxLength={field.kind ? undefined : 255} />}
     </label>;
   }
@@ -224,6 +237,17 @@ export default function CatalogPanel({ table }: { table: CatalogTable }) {
       <div className="admin-workspace__header"><div><h2>{editing ? `Edit ${view.noun} #${editing[view.id]}` : 'Add ' + view.noun}</h2><p className="admin-muted">{editing ? view.name(editing) : 'Fill in the form to add a new record.'}</p></div></div>
       <form className="admin-form-grid inventory-transaction-form" onSubmit={(event) => void save(event)}>
         {view.fields.map(renderField)}
+        {withVariants && <div className="admin-field--wide variant-drafts">
+          <div><strong>Variants and prices</strong><p className="admin-muted">Add one row for each colour or size customers can buy.</p></div>
+          {drafts.map((draft, index) => <div key={draft.key} className="variant-draft">
+            <label className="admin-field">Variant name<input required maxLength={255} placeholder="e.g. Black 256GB" value={draft.name} onChange={(event) => setDraft(draft.key, { name: event.target.value })} /></label>
+            <label className="admin-field">SKU<input required maxLength={100} value={draft.sku} onChange={(event) => setDraft(draft.key, { sku: event.target.value })} /></label>
+            <label className="admin-field">Price (VND)<input required inputMode="numeric" value={grouped(draft.price)} onChange={(event) => setDraft(draft.key, { price: digits(event.target.value) })} /></label>
+            <label className="admin-field">Image URL<input maxLength={500} placeholder="Optional" value={draft.image} onChange={(event) => setDraft(draft.key, { image: event.target.value })} /></label>
+            <button type="button" className="po-remove" aria-label={'Remove variant ' + (index + 1)} disabled={drafts.length === 1} onClick={() => setDrafts((current) => current.filter((item) => item.key !== draft.key))}>×</button>
+          </div>)}
+          <button type="button" className="admin-button variant-add" onClick={() => setDrafts((current) => [...current, emptyVariant(Math.max(...current.map((item) => item.key)) + 1)])}>Add another variant</button>
+        </div>}
         <div className="admin-field--wide stock-actions"><button className="admin-button admin-button--primary" aria-busy={saving} disabled={saving}>{editing ? 'Save changes' : 'Add ' + view.noun}</button>
           {editing && <button type="button" className="admin-button" onClick={() => { resetForm(); setNotice(undefined); }}>Cancel</button>}</div>
       </form>

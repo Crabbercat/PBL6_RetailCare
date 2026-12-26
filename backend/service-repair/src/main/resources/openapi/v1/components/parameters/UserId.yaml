@@ -1,0 +1,12 @@
+name: X-RetailCare-User-Id
+in: header
+required: true
+description: |
+  user_id của người gọi. API Gateway chèn header này sau khi xác minh access token và xoá bản do client tự gửi
+  (điều kiện tiên quyết P1). Repair dùng giá trị này làm created_by / updated_by và để kiểm tra quyền; với
+  Customer, so với customers.user_id bên Sales của customer_id. Các trường định danh trong body bị bỏ qua.
+  Thiếu header hoặc không phải số nguyên -> 401 UNAUTHORIZED.
+schema:
+  type: integer
+  format: int64
+example: 7

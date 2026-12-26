@@ -1,0 +1,14 @@
+{
+  "mappings": [
+    {
+      "request": { "method": "GET", "url": "/api/customers/42" },
+      "response": { "status": 200, "headers": { "Content-Type": "application/json" },
+                    "jsonBody": { "customerId": 42, "userId": 420, "fullname": "Khách hàng thử" } }
+    },
+    {
+      "request": { "method": "GET", "url": "/api/customers/43" },
+      "response": { "status": 200, "headers": { "Content-Type": "application/json" },
+                    "jsonBody": { "customerId": 43, "userId": 430, "fullname": "Khách hàng khác" } }
+    }
+  ]
+}

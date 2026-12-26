@@ -23,7 +23,7 @@
           "const RepairRecordDetailResult = obj(recordProps);",
           "const RepairRecordResult = obj(Object.assign({}, recordProps, { history_id: int, changed_at: { type: 'string' } }));",
           "const RepairHistoryResult = obj({ history_id: int, repair_id: int, updated_by: int, status, note: nStr, created_at: { type: 'string' } });",
-          "const ErrorResult = obj({ code: { type: 'string', enum: ['FORBIDDEN', 'NOT_FOUND', 'INVALID_TRANSITION', 'VALIDATION_ERROR', 'IDEMPOTENCY_KEY_MISMATCH', 'INTERNAL_ERROR'] }, message: { type: 'string' }, details: { type: 'array', items: { type: 'string' } } }, ['code', 'message']);",
+          "const ErrorResult = obj({ code: { type: 'string', enum: ['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND', 'INVALID_TRANSITION', 'VALIDATION_ERROR', 'IDEMPOTENCY_KEY_MISMATCH', 'INTERNAL_ERROR'] }, message: { type: 'string' }, details: { type: 'array', items: { type: 'string' } } }, ['code', 'message']);",
           "const arrayOf = (s) => ({ type: 'array', items: s });",
           "",
           "const path = pm.request.url.getPath();",
@@ -69,6 +69,14 @@
     {
       "key": "other_customer_id",
       "value": "43"
+    },
+    {
+      "key": "customer_user_id",
+      "value": "420"
+    },
+    {
+      "key": "other_customer_user_id",
+      "value": "430"
     },
     {
       "key": "variant_id",
@@ -162,6 +170,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -181,7 +197,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -219,6 +235,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -238,7 +262,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn sau khi rơi nước\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -260,6 +284,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -279,7 +311,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Mô tả khác lần đầu\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Mô tả khác lần đầu\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Màn hình nứt góc trái, vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -301,6 +333,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -320,7 +360,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": []\n}"
+              "raw": "{\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": []\n}"
             }
           },
           "event": [
@@ -342,6 +382,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -361,7 +409,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"customer_id\": {{customer_id}},\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -383,6 +431,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -402,7 +458,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": [\n    {\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": [\n    {\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -424,6 +480,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -439,7 +503,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
+              "raw": "{\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -459,7 +523,16 @@
           "name": "Xem danh sách yêu cầu → 200, có yêu cầu vừa tạo",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/service-requests",
               "host": [
@@ -487,7 +560,16 @@
           "name": "Lọc theo customer_id chủ sở hữu → 200, chỉ yêu cầu của khách đó",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/service-requests?customer_id={{customer_id}}",
               "host": [
@@ -523,7 +605,16 @@
           "name": "Lọc theo khách hàng khác → 200, không thấy yêu cầu vừa tạo",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/service-requests?customer_id={{other_customer_id}}",
               "host": [
@@ -557,7 +648,16 @@
           "name": "Xem chi tiết yêu cầu → 200",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/service-requests/{{request_id_1}}",
               "host": [
@@ -587,21 +687,24 @@
           "name": "Xem chi tiết với customer_id chủ sở hữu → 200",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/service-requests/{{request_id_1}}?customer_id={{customer_id}}",
+              "raw": "{{baseUrl}}/service-requests/{{request_id_1}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "service-requests",
                 "{{request_id_1}}"
-              ],
-              "query": [
-                {
-                  "key": "customer_id",
-                  "value": "{{customer_id}}"
-                }
               ]
             }
           },
@@ -621,21 +724,24 @@
           "name": "Xem chi tiết với khách hàng khác → 403 FORBIDDEN",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{other_customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/service-requests/{{request_id_1}}?customer_id={{other_customer_id}}",
+              "raw": "{{baseUrl}}/service-requests/{{request_id_1}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "service-requests",
                 "{{request_id_1}}"
-              ],
-              "query": [
-                {
-                  "key": "customer_id",
-                  "value": "{{other_customer_id}}"
-                }
               ]
             }
           },
@@ -656,7 +762,16 @@
           "name": "Xem chi tiết yêu cầu không tồn tại → 404 NOT_FOUND",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/service-requests/{{missing_id}}",
               "host": [
@@ -693,6 +808,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -714,7 +837,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"REPAIRING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"status\": \"REPAIRING\"\n}"
             }
           },
           "event": [
@@ -736,6 +859,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -757,7 +888,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"status\": \"UNREPAIRABLE\"\n}"
             }
           },
           "event": [
@@ -778,6 +909,14 @@
           "request": {
             "method": "PATCH",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -800,7 +939,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -821,6 +960,14 @@
           "request": {
             "method": "PATCH",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -843,7 +990,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -881,6 +1028,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -902,7 +1057,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -924,6 +1079,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{other_technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -945,7 +1108,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Bo mạch chủ chập cháy, không còn linh kiện thay thế\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Bo mạch chủ chập cháy, không còn linh kiện thay thế\"\n}"
             }
           },
           "event": [
@@ -967,6 +1130,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -988,7 +1159,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [
@@ -1009,6 +1180,14 @@
           "request": {
             "method": "PUT",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1031,7 +1210,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -1053,6 +1232,14 @@
             "method": "PUT",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -1074,7 +1261,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": -1\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": -1\n}"
             }
           },
           "event": [
@@ -1096,6 +1283,14 @@
             "method": "PUT",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -1117,7 +1312,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"FREE\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"FREE\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1139,6 +1334,14 @@
             "method": "PUT",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -1160,7 +1363,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"diagnosis\": \"\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1181,6 +1384,14 @@
           "request": {
             "method": "PUT",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1203,7 +1414,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"diagnosis\": \"Hỏng IC nguồn\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1224,6 +1435,14 @@
           "request": {
             "method": "PUT",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{other_technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1246,7 +1465,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1267,6 +1486,14 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1289,7 +1516,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -1310,6 +1537,14 @@
           "request": {
             "method": "PUT",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1332,7 +1567,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1358,6 +1593,14 @@
             "method": "PUT",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -1379,7 +1622,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -1400,6 +1643,14 @@
           "request": {
             "method": "PUT",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1422,7 +1673,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -1443,6 +1694,14 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1465,7 +1724,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"MAYBE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"decision\": \"MAYBE\"\n}"
             }
           },
           "event": [
@@ -1486,6 +1745,14 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1508,7 +1775,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -1529,6 +1796,14 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{other_customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1551,7 +1826,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{other_customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -1572,6 +1847,14 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1594,7 +1877,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -1630,6 +1913,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -1651,7 +1942,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -1673,6 +1964,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -1694,7 +1993,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"decision\": \"REJECT\"\n}"
             }
           },
           "event": [
@@ -1715,6 +2014,14 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1737,7 +2044,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"decision\": \"REJECT\"\n}"
             }
           },
           "event": [
@@ -1758,6 +2065,14 @@
           "request": {
             "method": "PUT",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1780,7 +2095,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"repair_result\": \"\"\n}"
             }
           },
           "event": [
@@ -1801,6 +2116,14 @@
           "request": {
             "method": "PUT",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1823,7 +2146,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã sửa\"\n}"
+              "raw": "{\n  \"repair_id\": {{missing_id}},\n  \"repair_result\": \"Đã sửa\"\n}"
             }
           },
           "event": [
@@ -1845,6 +2168,14 @@
             "method": "PUT",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{other_technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -1866,7 +2197,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{other_technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -1888,6 +2219,14 @@
             "method": "PUT",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -1909,7 +2248,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -1935,6 +2274,14 @@
             "method": "PUT",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -1956,7 +2303,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -1978,6 +2325,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -1999,7 +2354,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -2021,6 +2376,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2042,7 +2405,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [
@@ -2067,6 +2430,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2088,7 +2459,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [
@@ -2108,21 +2479,24 @@
           "name": "Khách xem phiếu sửa chữa → 200 RETURNED",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}?customer_id={{customer_id}}",
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "repair-records",
                 "{{repair_id_1}}"
-              ],
-              "query": [
-                {
-                  "key": "customer_id",
-                  "value": "{{customer_id}}"
-                }
               ]
             }
           },
@@ -2144,7 +2518,16 @@
           "name": "Xem lịch sử sửa chữa → 200",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/history",
               "host": [
@@ -2186,6 +2569,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2205,7 +2596,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy sạc không vào pin\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id_2}},\n      \"serial_number\": \"{{serial_number_2}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Cổng sạc lỏng\"\n    }\n  ]\n}"
+              "raw": "{\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy sạc không vào pin\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id_2}},\n      \"serial_number\": \"{{serial_number_2}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Cổng sạc lỏng\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -2226,6 +2617,14 @@
           "request": {
             "method": "PATCH",
             "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -2248,7 +2647,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -2274,6 +2673,14 @@
             "method": "PUT",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2295,7 +2702,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"WARRANTY\",\n  \"cost\": 0\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"WARRANTY\",\n  \"cost\": 0\n}"
             }
           },
           "event": [
@@ -2321,6 +2728,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2342,7 +2757,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"REJECT\",\n  \"note\": \"Chi phí cao hơn dự kiến\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"decision\": \"REJECT\",\n  \"note\": \"Chi phí cao hơn dự kiến\"\n}"
             }
           },
           "event": [
@@ -2367,6 +2782,14 @@
             "method": "PUT",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2388,7 +2811,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"repair_result\": \"Đã thay IC nguồn, máy hoạt động bình thường\"\n}"
             }
           },
           "event": [
@@ -2410,6 +2833,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2431,7 +2862,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -2453,6 +2884,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2474,7 +2913,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [
@@ -2497,7 +2936,16 @@
           "name": "Xem lịch sử sửa chữa → 200",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/repair-records/{{repair_id_2}}/history",
               "host": [
@@ -2539,6 +2987,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2558,7 +3014,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"created_by\": {{technician_id}},\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Hai máy hỏng sau khi rơi nước\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Không lên nguồn\"\n    },\n    {\n      \"unit_id\": {{unit_id_2}},\n      \"serial_number\": \"{{serial_number_2}}\",\n      \"variant_id\": {{variant_id_2}},\n      \"condition\": \"Màn hình sọc\"\n    }\n  ]\n}"
+              "raw": "{\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Hai máy hỏng sau khi rơi nước\",\n  \"items\": [\n    {\n      \"unit_id\": {{unit_id}},\n      \"serial_number\": \"{{serial_number}}\",\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Không lên nguồn\"\n    },\n    {\n      \"unit_id\": {{unit_id_2}},\n      \"serial_number\": \"{{serial_number_2}}\",\n      \"variant_id\": {{variant_id_2}},\n      \"condition\": \"Màn hình sọc\"\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -2584,6 +3040,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2605,7 +3069,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -2631,6 +3095,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2652,7 +3124,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Bo mạch chủ chập cháy, không còn linh kiện thay thế\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Bo mạch chủ chập cháy, không còn linh kiện thay thế\"\n}"
             }
           },
           "event": [
@@ -2677,6 +3149,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2698,7 +3178,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -2720,6 +3200,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2741,7 +3229,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_3}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [
@@ -2764,7 +3252,16 @@
           "name": "A: Xem lịch sử → 200",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/repair-records/{{repair_id_3}}/history",
               "host": [
@@ -2800,6 +3297,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2821,7 +3326,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"DIAGNOSING\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"status\": \"DIAGNOSING\"\n}"
             }
           },
           "event": [
@@ -2847,6 +3352,14 @@
             "method": "PUT",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2868,7 +3381,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"diagnosis\": \"Hỏng IC nguồn do vào nước\",\n  \"type\": \"REPAIR\",\n  \"cost\": 1500000\n}"
             }
           },
           "event": [
@@ -2894,6 +3407,14 @@
             "method": "POST",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2915,7 +3436,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"decision\": \"APPROVE\"\n}"
             }
           },
           "event": [
@@ -2940,6 +3461,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -2961,7 +3490,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"status\": \"UNREPAIRABLE\"\n}"
             }
           },
           "event": [
@@ -2983,6 +3512,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -3004,7 +3541,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Phát sinh lỗi IC màn hình, không có linh kiện thay thế\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"status\": \"UNREPAIRABLE\",\n  \"note\": \"Phát sinh lỗi IC màn hình, không có linh kiện thay thế\"\n}"
             }
           },
           "event": [
@@ -3030,6 +3567,14 @@
             "method": "PATCH",
             "header": [
               {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -3051,7 +3596,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+              "raw": "{\n  \"repair_id\": {{repair_id_4}},\n  \"status\": \"RETURNED\"\n}"
             }
           },
           "event": [
@@ -3074,7 +3619,16 @@
           "name": "B: Xem lịch sử → 200",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/repair-records/{{repair_id_4}}/history",
               "host": [
@@ -3107,7 +3661,16 @@
           "name": "Xem chi tiết yêu cầu → 200, cả 2 phiếu RETURNED",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/service-requests/{{request_id_3}}",
               "host": [
@@ -3142,7 +3705,16 @@
           "name": "Xem phiếu sửa chữa (Technician) → 200",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}",
               "host": [
@@ -3170,21 +3742,24 @@
           "name": "Xem phiếu với khách hàng khác → 403 FORBIDDEN",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{other_customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}?customer_id={{other_customer_id}}",
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "repair-records",
                 "{{repair_id_1}}"
-              ],
-              "query": [
-                {
-                  "key": "customer_id",
-                  "value": "{{other_customer_id}}"
-                }
               ]
             }
           },
@@ -3205,7 +3780,16 @@
           "name": "Xem phiếu không tồn tại → 404 NOT_FOUND",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/repair-records/{{missing_id}}",
               "host": [
@@ -3234,7 +3818,16 @@
           "name": "Xem lịch sử phiếu không tồn tại → 404 NOT_FOUND",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/repair-records/{{missing_id}}/history",
               "host": [
@@ -3255,6 +3848,495 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "pm.test('code = NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06. Danh tính & phân quyền (P1)",
+      "item": [
+        {
+          "name": "Thiếu header danh tính (không qua API Gateway) → 401 UNAUTHORIZED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('code = UNAUTHORIZED', () => pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vai trò không thuộc Technician/Customer → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "9"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer tạo yêu cầu → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_id\": {{customer_id}},\n  \"description\": \"Máy không lên nguồn\",\n  \"items\": [\n    {\n      \"variant_id\": {{variant_id}},\n      \"condition\": \"Vỏ trầy\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer ghi chẩn đoán → 403",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_2}}/diagnosis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_2}}",
+                "diagnosis"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"diagnosis\": \"Tự chẩn đoán\",\n  \"type\": \"REPAIR\",\n  \"cost\": 0\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technician quyết định thay khách → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_2}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_2}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"decision\": \"APPROVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Body khai updated_by của KTV được giao, header là KTV khác → 403 (body bị bỏ qua)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{other_technician_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "3"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"updated_by\": {{technician_id}},\n  \"status\": \"RETURNED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Body khai customer_id chủ sở hữu, header là khách khác → 403 (body bị bỏ qua)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{other_customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_2}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_2}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"repair_id\": {{repair_id_2}},\n  \"customer_id\": {{customer_id}},\n  \"decision\": \"APPROVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer xem lịch sử phiếu của khách khác → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{other_customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "history"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer xem danh sách của mình (customer_id gắn với tài khoản) → 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests?customer_id={{customer_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ],
+              "query": [
+                {
+                  "key": "customer_id",
+                  "value": "{{customer_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('chỉ có yêu cầu của chính khách hàng', () => {",
+                  "  const own = Number(pm.collectionVariables.get('customer_id'));",
+                  "  pm.expect(pm.response.json().length).to.be.above(0);",
+                  "  pm.response.json().forEach((r) => pm.expect(r.customer_id).to.eql(own));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer xem danh sách của khách khác → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests?customer_id={{other_customer_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ],
+              "query": [
+                {
+                  "key": "customer_id",
+                  "value": "{{other_customer_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code = FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer xem danh sách không truyền customer_id → 422",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-requests"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('code = VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
                 ]
               }
             }

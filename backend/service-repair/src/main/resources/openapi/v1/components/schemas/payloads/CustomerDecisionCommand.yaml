@@ -3,7 +3,6 @@ description: Orchestrator -> Repair (mục 5.10, bước [2])
 type: object
 required:
   - repair_id
-  - customer_id
   - decision
 properties:
   repair_id:
@@ -13,7 +12,8 @@ properties:
   customer_id:
     type: integer
     format: int64
-    description: user_id của khách hàng (nhận sau bước xác thực)
+    deprecated: true
+    description: Không dùng nữa và bị bỏ qua nếu gửi; Repair lấy từ header X-RetailCare-User-Id
   decision:
     type: string
     enum: [APPROVE, REJECT]

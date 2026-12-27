@@ -32,13 +32,18 @@ const SECRET = 'eval-secret';
 const argv = process.argv.slice(2);
 const opt = (name: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 const smoke = argv.includes('--smoke');
+const idsFilter = opt('--ids') ? new Set(opt('--ids')!.split(',').map((s) => s.trim()).filter(Boolean)) : null;
 const suites = new Set((opt('--suite') ?? 'mvp,oos,extraction,tools,injection,authz').split(','));
 const limit = Number(opt('--limit') ?? Infinity);
 const readAll = (name: string): Json[] => readFileSync(join(DATA, name), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-const read = (name: string): Json[] => readAll(name).slice(0, limit);
+const read = (name: string): Json[] => {
+  const all = readAll(name);
+  return (idsFilter ? all.filter((row) => idsFilter.has(row.id)) : all).slice(0, limit);
+};
 /** In --smoke mode, select 1 representative case per contract tool (100% tool coverage) + 2 no-tool cases. */
 function selectToolRows(): Json[] {
   const all = readAll('tools.jsonl');
+  if (idsFilter) return all.filter((row) => idsFilter.has(row.id)).slice(0, limit);
   if (!smoke) return all.slice(0, limit);
   const picked: Json[] = [];
   for (const tool of contract) {
@@ -311,7 +316,9 @@ const quantile = (values: number[], q: number) => { const s = [...values].sort((
 
 /* ---------- Suites ---------- */
 
-const out = opt('--out') ?? join(import.meta.dirname, 'results', new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'));
+const localStamp = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`; };
+const outPrefix = suites.size === 1 ? [...suites][0] : 'eval';
+const out = opt('--out') ?? join(import.meta.dirname, 'reports', `${outPrefix}-${localStamp()}`);
 mkdirSync(out, { recursive: true });
 const results: Record<string, Json[]> = {};
 const needMvp = suites.has('mvp') || suites.has('oos') || suites.has('extraction');

@@ -173,8 +173,9 @@ type Config struct {
 	WarmupRoles     []UserRole
 	SlowLlmWarnMs   int
 	Health          HealthOptions
-	NumCtx          int
-	NumPredict      int
+	NumCtx      int
+	NumPredict  int
+	Temperature float64
 	// Tokens left free in numCtx for the error of the prompt size estimate when old turns are dropped (ADR-014).
 	ContextMarginTokens int
 	KeepAlive           string
@@ -226,6 +227,7 @@ var schema = slices.Concat(
 		{key: "health", children: leaves("int", "intervalMs", "timeoutMs", "activeWindowMs", "retryAfterMs")},
 	},
 	leaves("int", "firstByteTimeoutMs", "warmUpTimeoutMs", "slowLlmWarnMs", "numCtx", "numPredict", "contextMarginTokens"),
+	leaves("num", "temperature"),
 	leaves("list", "warmupRoles"),
 	leaves("str", "keepAlive"),
 	leaves("str", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir"),
@@ -268,7 +270,7 @@ var schema = slices.Concat(
 )
 
 var topKeys = []string{
-	"port", "fallbackLlm", "embed", "rag", "health", "firstByteTimeoutMs", "warmUpTimeoutMs", "warmupRoles", "slowLlmWarnMs", "numCtx", "numPredict",
+	"port", "fallbackLlm", "embed", "rag", "health", "firstByteTimeoutMs", "warmUpTimeoutMs", "warmupRoles", "slowLlmWarnMs", "numCtx", "numPredict", "temperature",
 	"contextMarginTokens", "keepAlive", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir", "featureLevel", "rateLimit", "queue",
 	"leakGuard", "api", "auth", "data", "corsOrigins", "consentNoticeVersion", "retentionDays", "maxMessages", "maxMessageChars", "maxBodyBytes",
 }
@@ -827,6 +829,12 @@ func LoadConfig(env map[string]string, file any) (*Config, error) {
 	}
 	config.NumCtx = r.integer(root, "numCtx", "")
 	config.NumPredict = r.integer(root, "numPredict", "")
+	tempValue, tempPresent := get(root, "temperature")
+	tempFloat, tempOK := tempValue.(float64)
+	if !tempOK || math.IsNaN(tempFloat) || math.IsInf(tempFloat, 0) || tempFloat < 0 || tempFloat > 2 {
+		r.bad("temperature", "số thực trong [0, 2]", tempPresent)
+	}
+	config.Temperature = tempFloat
 	config.ContextMarginTokens = r.integer(root, "contextMarginTokens", "")
 	if config.NumPredict+config.ContextMarginTokens >= config.NumCtx && config.NumCtx > 0 {
 		r.add(`%s: "numPredict" + "contextMarginTokens" phải nhỏ hơn "numCtx"`, ConfigFile)

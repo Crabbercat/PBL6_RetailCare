@@ -52,6 +52,10 @@ public class CatalogRepository {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM product_variants WHERE lower(sku) = lower(?) )", Boolean.class, sku));
     }
 
+    public List<Map<String, Object>> variantsBySku(String sku) {
+        return jdbc.queryForList("SELECT variant_id, product_id, sku, name, specifications, status, image_url FROM product_variants WHERE lower(sku) = lower(?) ORDER BY variant_id", sku);
+    }
+
     public int createProduct(Integer categoryId, String name, String brand, String description, String status) {
         return jdbc.queryForObject("INSERT INTO products(category_id, name, brand, description, status) VALUES (?, ?, ?, ?, ?) RETURNING product_id",
                 Integer.class, categoryId, name, brand, description, status);

@@ -30,7 +30,7 @@ class ProcurementServiceTest {
         when(repository.supplierExists(7)).thenReturn(true);
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
-                () -> service.createOrder(new ProcurementService.PurchaseOrderRequest(7, 2, List.of())));
+                () -> service.createOrder(new ProcurementService.PurchaseOrderRequest(7, 2, List.of(), null)));
 
         assertEquals(400, error.getStatusCode().value());
     }
@@ -42,7 +42,7 @@ class ProcurementServiceTest {
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> service.createOrder(new ProcurementService.PurchaseOrderRequest(7, 2,
-                        List.of(new ProcurementService.PurchaseOrderItem(99, 2, BigDecimal.TEN)))));
+                        List.of(new ProcurementService.PurchaseOrderItem(99, 2, BigDecimal.TEN)), null)));
 
         assertEquals(400, error.getStatusCode().value());
     }
@@ -51,15 +51,17 @@ class ProcurementServiceTest {
     void calculatesPurchaseOrderTotalFromItemsOnTheServer() {
         when(repository.supplierExists(7)).thenReturn(true);
         when(repository.variantExists(10)).thenReturn(true);
+        when(repository.warehouseExists(3)).thenReturn(true);
         when(repository.createOrder(eq(7), eq(2), eq(new BigDecimal("25.00")))).thenReturn(41);
         when(repository.purchaseOrders()).thenReturn(List.of(Map.of("purchase_order_id", 41)));
 
         service.createOrder(new ProcurementService.PurchaseOrderRequest(7, 2, List.of(
                 new ProcurementService.PurchaseOrderItem(10, 2, new BigDecimal("10.00")),
-                new ProcurementService.PurchaseOrderItem(10, 1, new BigDecimal("5.00")))));
+                new ProcurementService.PurchaseOrderItem(10, 1, new BigDecimal("5.00"))), 3));
 
         verify(repository).createOrder(7, 2, new BigDecimal("25.00"));
         verify(repository).addItem(41, 10, 2, new BigDecimal("10.00"));
         verify(repository).addItem(41, 10, 1, new BigDecimal("5.00"));
+        verify(repository).recordWarehouse(41, 2, 3);
     }
 }

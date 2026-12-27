@@ -1,12 +1,15 @@
 import { catalogApiUrl, inventoryApiUrl } from './baseUrls';
 import { authFetch } from './authFetch';
 export type InventoryRow = { inventoryId: number; warehouseId: number; variantId: number; quantity: number };
-export type InventoryTransaction = { warehouseId: number; variantId: number; quantity: number; type: 'IN' | 'OUT' };
+export type InventoryTransaction = { warehouseId: number; variantId: number; quantity: number; type: 'IN' | 'OUT'; idempotencyKey: string };
 export type InventoryTable = 'categories' | 'products' | 'product_variants' | 'product_prices' | 'warehouses' | 'inventory' | 'inventory_transactions' | 'suppliers' | 'purchase_orders' | 'purchase_order_items';
-async function request<T>(url: string, init?: RequestInit): Promise<T> { const response = await authFetch(url, { headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) }, ...init }); if (!response.ok) throw new Error((await response.text()) || `Inventory API failed (${response.status})`); if (response.status === 204) return undefined as T; return response.json() as Promise<T>; }
+async function request<T>(url: string, init?: RequestInit): Promise<T> { const response = await authFetch(url, { headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) }, ...init }); if (!response.ok) throw new Error((await response.text()) || `Inventory API failed (${response.status})`); const body = await response.text(); return (body ? JSON.parse(body) : undefined) as T; }
 export function listInventory() { return request<InventoryRow[]>(inventoryApiUrl('')); }
-export function createInventoryTransaction(transaction: InventoryTransaction) { return request<void>(inventoryApiUrl('/transactions'), { method: 'POST', body: JSON.stringify(transaction) }); }
+export function createInventoryTransaction(transaction: InventoryTransaction) { return request<void>(inventoryApiUrl('/transactions'), { method: 'POST', body: JSON.stringify({ warehouse_id: transaction.warehouseId, variant_id: transaction.variantId, quantity: transaction.quantity, type: transaction.type, idempotency_key: transaction.idempotencyKey }) }); }
 
+// Readable by staff and managers, unlike the admin-only table used by listWarehouses.
+export function listWarehouseOptions() { return request<{ warehouse_id: number; name: string; status: string | null }[]>(inventoryApiUrl('/warehouses')); }
+export function listStockLevels() { return request<{ warehouse_id: number; variant_id: number; quantity: number }[]>(inventoryApiUrl('')); }
 export function listCategories() { return request<Record<string, unknown>[]>(catalogApiUrl('/admin/categories')); }
 export function listProducts() { return request<Record<string, unknown>[]>(catalogApiUrl('/admin/products')); }
 export function listProductVariants() { return request<Record<string, unknown>[]>(catalogApiUrl('/admin/product_variants')); }
@@ -45,6 +48,9 @@ function deleteAdminRow(path: string, id: number) {
 
 export function createCategory(values: Record<string, unknown>) { return createAdminRow('/admin/categories', values); }
 export function createProduct(values: Record<string, unknown>) { return createAdminRow('/admin/products', values); }
+export type NewVariant = { name: string; sku: string; price: number; image_url: string | null };
+/** Saves the product, its variants and prices together, or nothing at all. */
+export function createProductWithVariants(values: Record<string, unknown>, variants: NewVariant[]) { return createAdminRow('/admin/products/with-variants', { ...values, variants }); }
 export function createProductVariant(values: Record<string, unknown>) { return createAdminRow('/admin/product_variants', values); }
 export function createProductPrice(values: Record<string, unknown>) { return createAdminRow('/admin/product_prices', values); }
 export function createWarehouse(values: Record<string, unknown>) { return createAdminRow('/admin/warehouses', values); }

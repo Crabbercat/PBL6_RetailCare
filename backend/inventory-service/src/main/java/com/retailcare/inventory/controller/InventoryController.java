@@ -5,6 +5,7 @@ import com.retailcare.inventory.dto.InventoryResponse;
 import com.retailcare.inventory.dto.TransactionRequest;
 import com.retailcare.inventory.entity.InventoryEntity;
 import com.retailcare.inventory.repository.InventoryRepository;
+import com.retailcare.inventory.security.InventoryActorInterceptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -68,7 +69,7 @@ public class InventoryController implements InventoryApi {
         if (warehouseId == null || variantId == null || quantity == null || quantity <= 0
                 || (!type.equals("IN") && !type.equals("OUT"))
                 || (idempotencyKey != null && idempotencyKey.length() > 150)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thông tin giao dịch nhập/xuất không hợp lệ.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid stock transaction");
         }
 
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
@@ -95,7 +96,7 @@ public class InventoryController implements InventoryApi {
         }
         if (rows.isEmpty()) {
             if (type.equals("OUT")) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Không đủ tồn kho để xuất hàng.");
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Not enough stock in this warehouse");
             }
             jdbcTemplate.update(
                     "INSERT INTO inventory (warehouse_id, variant_id, quantity, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
@@ -105,7 +106,7 @@ public class InventoryController implements InventoryApi {
             int currentQuantity = ((Number) row.get("quantity")).intValue();
             int updatedQuantity = type.equals("IN") ? currentQuantity + quantity : currentQuantity - quantity;
             if (updatedQuantity < 0) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Không đủ tồn kho để xuất hàng.");
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Not enough stock in this warehouse");
             }
             jdbcTemplate.update(
                     "UPDATE inventory SET quantity = ?, updated_at = CURRENT_TIMESTAMP WHERE inventory_id = ?",
@@ -113,9 +114,9 @@ public class InventoryController implements InventoryApi {
         }
 
         jdbcTemplate.update(
-                "INSERT INTO inventory_transactions (warehouse_id, variant_id, quantity, type, idempotency_key) "
-                        + "VALUES (?, ?, ?, ?, ?)",
-                warehouseId, variantId, quantity, type, idempotencyKey);
+                "INSERT INTO inventory_transactions (warehouse_id, variant_id, quantity, type, idempotency_key, created_by) "
+                        + "VALUES (?, ?, ?, ?, ?, ?)",
+                warehouseId, variantId, quantity, type, idempotencyKey, InventoryActorInterceptor.currentActor());
         return new ResponseEntity<>(HttpStatus.CREATED);
     }
 }

@@ -4,11 +4,11 @@ import { useAuth } from '../../auth/AuthContext';
 import { call } from '../../api/workflows';
 import { completeRepair, listServiceRequests, recordDiagnosis, updateRepairStatus, type RepairStatus, type ServiceRequest } from '../../api/repair';
 import CaseActivityPanel from '../account/CaseActivityPanel';
+import PurchaseOrders from './PurchaseOrders';
 import type { PaymentCase } from '../../api/sales';
 import '../account/Account.css';
 
 type Row = Record<string,string|number>;
-type Receipt = {order:Row; items:Row[]; history:Row[]};
 const sections = ['Repairs','Cases','Receiving','Access','Directory'];
 export default function Operations() {
   const {user} = useAuth();
@@ -17,8 +17,6 @@ export default function Operations() {
   const [notice,setNotice] = useState('');
   const [repairs,setRepairs] = useState<ServiceRequest[]>([]);
   const [cases,setCases] = useState<PaymentCase[]>([]);
-  const [orders,setOrders] = useState<Row[]>([]);
-  const [receipt,setReceipt] = useState<Receipt>();
   const [users,setUsers] = useState<Row[]>([]);
   const [roles,setRoles] = useState<Row[]>([]);
   const [permissions,setPermissions] = useState<Row[]>([]);
@@ -29,7 +27,6 @@ export default function Operations() {
   async function reload(tab:string) {
     if(tab==='Repairs') setRepairs(await listServiceRequests());
     if(tab==='Cases') setCases(await call<PaymentCase[]>('sales','/payment-cases'));
-    if(tab==='Receiving') setOrders(await call<Row[]>('catalog','/procurement/purchase-orders'));
     if(tab==='Access') {
       setUsers(await call<Row[]>('identity','/users'));
       setRoles(await call<Row[]>('identity','/roles'));
@@ -55,9 +52,6 @@ export default function Operations() {
       return updateRepairStatus(id,actor,action as RepairStatus,note);
     },true);
   }
-  function receive(id:number, data?:object) {
-    void run(async()=>{setReceipt(await call<Receipt>('catalog','/admin/receiving/'+id,data?'POST':'GET',data));},!!data);
-  }
   function sync(id:number,retry=false) {
     void run(async()=>{
       const rows=await call<Row[]>('sales','/payment-cases/'+id+'/inventory-operations'+(retry?'/retry':''),retry?'POST':'GET');
@@ -72,7 +66,7 @@ export default function Operations() {
   }
   return <div className="account-area"><div className="container page"><div className="account-content">
     <h1 className="page__title">Staff workspace</h1>
-    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{sections.slice(0,admin?5:2).map(tab=>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{sections.slice(0,admin?5:3).map(tab=>
       <button key={tab} disabled={busy} className={'btn '+(tab===section?'btn--primary':'btn--ghost')} onClick={()=>setSection(tab)}>{tab}</button>)}</div>
     {busy && <p role="status">Working…</p>}{notice && <p role="alert">{notice}</p>}
     {section==='Repairs' && <>
@@ -99,43 +93,7 @@ export default function Operations() {
       {operations[c.caseId]?.length===0 && <p>No inventory operations.</p>}
       {c.status==='APPROVED' && !!operations[c.caseId]?.length && <button disabled={busy} className="btn btn--ghost" onClick={()=>sync(c.caseId,true)}>Retry inventory sync</button>}
     </section>)}
-    {section==='Receiving' && admin && <section className="account-section">
-      <h2>Purchase orders</h2>
-      <details><summary>New purchase order</summary>
-        <form className="profile-form" onSubmit={e=>{
-          e.preventDefault(); const form=e.currentTarget; const f=new FormData(form);
-          void run(async()=>{
-            await call('catalog','/procurement/purchase-orders','POST',{supplierId:Number(f.get('supplier')),createdBy:actor,
-              items:[{variantId:Number(f.get('variant')),quantity:Number(f.get('quantity')),unitPrice:Number(f.get('price'))}]});
-            form.reset();
-          },true);
-        }}>
-          <label>Supplier ID<input name="supplier" required type="number" min="1"/></label>
-          <label>Variant ID<input name="variant" required type="number" min="1"/></label>
-          <label>Quantity<input name="quantity" required type="number" min="1"/></label>
-          <label>Unit price<input name="price" required type="number" min="0.01" step="0.01"/></label>
-          <button disabled={busy} className="btn btn--primary">Create draft</button>
-        </form>
-      </details>
-      <select aria-label="Purchase order" disabled={busy} value={receipt?.order.purchase_order_id??''} onChange={e=>receive(Number(e.target.value))}>
-        <option disabled value="">Select a purchase order</option>{orders.map(o=><option key={o.purchase_order_id} value={o.purchase_order_id}>#{o.purchase_order_id} · {o.status}</option>)}
-      </select>
-      {receipt && <>
-        {({'DRAFT':['SUBMIT'],'SUBMITTED':['APPROVE','REJECT']}[String(receipt.order.status)]??[]).map(action=>
-          <button className="btn btn--ghost" disabled={busy} key={action} onClick={()=>receive(Number(receipt.order.purchase_order_id),{action})}>{action}</button>)}
-        {receipt.items.map(item=><form key={receipt.order.purchase_order_id+':'+item.variant_id} className="profile-form" onSubmit={e=>{
-          e.preventDefault();const f=new FormData(e.currentTarget);
-          receive(Number(receipt.order.purchase_order_id),{action:'RECEIVE',variantId:item.variant_id,warehouseId:Number(f.get('warehouse')),quantity:Number(f.get('quantity')),receiptKey:f.get('receipt')});
-        }}><h2>Variant #{item.variant_id} · {item.received}/{item.ordered} received</h2>
-          {['APPROVED','PARTIAL'].includes(String(receipt.order.status)) && Number(item.received)<Number(item.ordered) && <>
-            <label>Warehouse ID<input type="number" min="1" required name="warehouse"/></label>
-            <label>Quantity<input type="number" min="1" max={Number(item.ordered)-Number(item.received)} required name="quantity"/></label>
-            <label>Unique receipt line reference<input name="receipt" required maxLength={100}/></label>
-            <button disabled={busy} className="btn btn--primary">Receive stock</button></>}
-        </form>)}
-        {receipt.history.map(h=><p key={h.id}>{h.created_at} · User #{h.actor_id} · {h.action} {h.quantity} {h.variant_id && '× variant #'+h.variant_id}</p>)}
-      </>}
-    </section>}
+    {section==='Receiving' && <PurchaseOrders canApprove={user.roleId!==3}/>}
     {section==='Directory' && admin && <DirectoryAdmin/>}
     {section==='Access' && admin && <>
       <section className="account-section"><h2>Users</h2>

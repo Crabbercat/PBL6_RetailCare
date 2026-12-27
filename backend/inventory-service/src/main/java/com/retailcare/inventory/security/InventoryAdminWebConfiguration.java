@@ -7,9 +7,12 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class InventoryAdminWebConfiguration implements WebMvcConfigurer {
     private final InventoryAdminAuthorizationInterceptor authorizationInterceptor;
+    private final InventoryAdminJwtVerifier tokenVerifier;
 
-    public InventoryAdminWebConfiguration(InventoryAdminAuthorizationInterceptor authorizationInterceptor) {
+    public InventoryAdminWebConfiguration(InventoryAdminAuthorizationInterceptor authorizationInterceptor,
+            InventoryAdminJwtVerifier tokenVerifier) {
         this.authorizationInterceptor = authorizationInterceptor;
+        this.tokenVerifier = tokenVerifier;
     }
 
     @Override
@@ -31,6 +34,8 @@ public class InventoryAdminWebConfiguration implements WebMvcConfigurer {
                 return true;
             }
         }).addPathPatterns("/api/v1/inventory/**","/api/purchase_orders/**");
+        registry.addInterceptor(new InventoryActorInterceptor(tokenVerifier))
+                .addPathPatterns("/api/v1/inventory/**", "/api/procurement/**");
         registry.addInterceptor(authorizationInterceptor)
                 .addPathPatterns("/api/admin/**");
     }

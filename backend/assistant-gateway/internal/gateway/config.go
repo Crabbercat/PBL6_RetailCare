@@ -87,7 +87,8 @@ type APIHeaders struct {
 
 // AuthConfig: what the Gateway expects in Identity Service's access tokens.
 type AuthConfig struct {
-	TokenType string
+	TokenType   string
+	AdminRoleID int
 	// role_id of the token -> assistant role (detailed-spec P2); the web page has the same table (core/roles.ts).
 	RoleByRoleID map[int]UserRole
 }
@@ -169,6 +170,7 @@ type Config struct {
 	FirstByteTimeoutMs int
 	// How long the warm-up request may take to load the model (a Modal cold start included).
 	WarmUpTimeoutMs int
+	SlowLlmWarnMs   int
 	Health          HealthOptions
 	NumCtx          int
 	NumPredict      int
@@ -221,7 +223,7 @@ var schema = slices.Concat(
 			leaves("num", "minScore"), leaves("int", "retryMs", "embedBatch"))},
 		{key: "health", children: leaves("int", "intervalMs", "timeoutMs", "activeWindowMs", "retryAfterMs")},
 	},
-	leaves("int", "firstByteTimeoutMs", "warmUpTimeoutMs", "numCtx", "numPredict", "contextMarginTokens"),
+	leaves("int", "firstByteTimeoutMs", "warmUpTimeoutMs", "slowLlmWarnMs", "numCtx", "numPredict", "contextMarginTokens"),
 	leaves("str", "keepAlive"),
 	leaves("str", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir"),
 	[]schemaNode{{key: "featureLevel", children: leaves("str", "TECHNICIAN", "CUSTOMER")}},
@@ -237,7 +239,7 @@ var schema = slices.Concat(
 				leaves("list", "allowMethods", "allowHeaders", "exposeHeaders"))}},
 			leaves("str", "guardDoneReason"),
 		)},
-		{key: "auth", children: slices.Concat(leaves("str", "tokenType"), leaves("json", "roleByRoleId"))},
+		{key: "auth", children: slices.Concat(leaves("str", "tokenType"), leaves("int", "adminRoleId"), leaves("json", "roleByRoleId"))},
 		{key: "data", children: slices.Concat(
 			leaves("str", "consentFile", "embeddingCacheFile"),
 			[]schemaNode{{key: "streams", children: leaves("str", "ops", "events", "conversations", "llmCalls")}},
@@ -262,7 +264,7 @@ var schema = slices.Concat(
 )
 
 var topKeys = []string{
-	"port", "fallbackLlm", "embed", "rag", "health", "firstByteTimeoutMs", "warmUpTimeoutMs", "numCtx", "numPredict",
+	"port", "fallbackLlm", "embed", "rag", "health", "firstByteTimeoutMs", "warmUpTimeoutMs", "slowLlmWarnMs", "numCtx", "numPredict",
 	"contextMarginTokens", "keepAlive", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir", "featureLevel", "rateLimit",
 	"leakGuard", "api", "auth", "data", "corsOrigins", "consentNoticeVersion", "retentionDays", "maxMessages", "maxMessageChars", "maxBodyBytes",
 }
@@ -595,8 +597,12 @@ func (r *reader) api(root jsonObject) APIConfig {
 }
 
 func (r *reader) auth(root jsonObject) AuthConfig {
-	auth := r.section(root, "auth", "auth", []string{"tokenType", "roleByRoleId"})
-	out := AuthConfig{TokenType: r.str(auth, "tokenType", "auth."), RoleByRoleID: map[int]UserRole{}}
+	auth := r.section(root, "auth", "auth", []string{"tokenType", "adminRoleId", "roleByRoleId"})
+	out := AuthConfig{
+		TokenType:    r.str(auth, "tokenType", "auth."),
+		AdminRoleID:  r.integer(auth, "adminRoleId", "auth."),
+		RoleByRoleID: map[int]UserRole{},
+	}
 	for id, role := range r.strMap(auth, "roleByRoleId", "auth.") {
 		number, err := strconv.Atoi(id)
 		if err != nil || !slices.Contains(Roles, UserRole(role)) {
@@ -800,6 +806,7 @@ func LoadConfig(env map[string]string, file any) (*Config, error) {
 	}
 	config.FirstByteTimeoutMs = r.integer(root, "firstByteTimeoutMs", "")
 	config.WarmUpTimeoutMs = r.integer(root, "warmUpTimeoutMs", "")
+	config.SlowLlmWarnMs = r.integer(root, "slowLlmWarnMs", "")
 	config.Health = HealthOptions{
 		IntervalMs:     r.integer(health, "intervalMs", "health."),
 		TimeoutMs:      r.integer(health, "timeoutMs", "health."),

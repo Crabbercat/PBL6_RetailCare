@@ -8,6 +8,7 @@
   },
   "firstByteTimeoutMs": 90000,
   "warmUpTimeoutMs": 300000,
+  "slowLlmWarnMs": 10000,
   "health": {
     "intervalMs": 120000,
     "timeoutMs": 5000,
@@ -76,6 +77,7 @@
   },
   "auth": {
     "tokenType": "access",
+    "adminRoleId": 1,
     "roleByRoleId": {
       "1": "TECHNICIAN",
       "2": "TECHNICIAN",

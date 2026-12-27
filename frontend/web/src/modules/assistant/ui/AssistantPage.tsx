@@ -150,7 +150,7 @@ export function AssistantPage({ controller, quickReplies = [], onNavigate, image
   const [text, setText] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const busy = ['thinking', 'streaming', 'calling_tool'].includes(snapshot.status);
-  const canSend = snapshot.status === 'idle' || snapshot.status === 'awaiting_confirmation' || (snapshot.status === 'unavailable' && !!snapshot.error?.retryable);
+  const canSend = !snapshot.queueBlocked && (snapshot.status === 'idle' || snapshot.status === 'awaiting_confirmation' || (snapshot.status === 'unavailable' && !!snapshot.error?.retryable));
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
@@ -201,7 +201,17 @@ export function AssistantPage({ controller, quickReplies = [], onNavigate, image
 
       {snapshot.error && (
         <div className="ra-error" role="alert">
-          <CircleAlert size={16} /> {snapshot.error.message}
+          <CircleAlert size={16} />
+          <span>{snapshot.error.message}</span>
+          {snapshot.error.retryable && snapshot.retryText && controller.retryLast && canSend && (
+            <button type="button" className="ra-btn" onClick={() => void controller.retryLast?.()}>Thử lại</button>
+          )}
+        </div>
+      )}
+
+      {!snapshot.error && snapshot.retryText && controller.retryLast && canSend && (
+        <div className="ra-quick">
+          <button type="button" onClick={() => void controller.retryLast?.()}>Thử lại câu vừa rồi</button>
         </div>
       )}
 

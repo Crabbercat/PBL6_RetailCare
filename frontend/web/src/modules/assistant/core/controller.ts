@@ -8,7 +8,7 @@ import type {
 } from '../contract';
 import { AuthExpiredError, currentStatus, executeTool, lookUpNames } from './executor';
 import { turnMetrics } from './metrics';
-import { createChatFetch, EmptyReplyError, fetchConfig, postEvent, putConsent, toAssistantError, type ChatFetchHooks } from './gateway';
+import { createChatFetch, EmptyReplyError, fetchConfig, fetchQueueStatus, GatewayError, postEvent, putConsent, toAssistantError, type ChatFetchHooks } from './gateway';
 import { buildAgentGraph, CONFIRM_NODE, confirmableCall, pendingToolCalls, type AgentGraph, type Decision } from './graph';
 import { buildTools, type ContractTool, type ToolContext, type ToolDef } from './tools';
 
@@ -69,6 +69,9 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
   let lastAnswerAt: number | null = null;
   let turnAbort: AbortController | null = null;
   let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+  let queuePollTimer: ReturnType<typeof setInterval> | null = null;
+  let lastUserMessageId: string | null = null;
+  let lastSentText: string | null = null;
   let pendingArgs: Record<string, unknown> | null = null;
   let pendingCallId: string | null = null;
 
@@ -207,6 +210,28 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     persist(messages);
   }
 
+  function clearQueuePoll() {
+    if (queuePollTimer) { clearInterval(queuePollTimer); queuePollTimer = null; }
+  }
+
+  function startQueuePoll(reason: 'user_limit' | 'queue_full') {
+    clearQueuePoll();
+    set({ queueBlocked: reason });
+    const pollMs = 3_000;
+    queuePollTimer = setInterval(() => {
+      if (disposed) { clearQueuePoll(); return; }
+      void fetchQueueStatus(host).then((st) => {
+        const unblocked = reason === 'user_limit'
+          ? st.user_pending < st.resume_below_per_user && !st.queue_full
+          : !st.queue_full;
+        if (unblocked) {
+          clearQueuePoll();
+          set({ queueBlocked: null });
+        }
+      }).catch(() => undefined);
+    }, pollMs);
+  }
+
   function clearPending() {
     if (expiryTimer) clearTimeout(expiryTimer);
     expiryTimer = null;
@@ -247,11 +272,29 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
         set({ status: 'idle' });
         return;
       }
+      if (error instanceof GatewayError && error.code === 'DUPLICATE_REQUEST') {
+        const dropId = lastUserMessageId;
+        lastUserMessageId = null;
+        if (dropId) removeMessage(dropId);
+        set({ status: 'idle', error: null });
+        return;
+      }
+      if (error instanceof GatewayError && (error.code === 'QUEUE_USER_LIMIT' || error.code === 'QUEUE_FULL')) {
+        addMessage({ id: uuid(), kind: 'assistant', text: error.message, streaming: false, createdAt: isoNow(now) });
+        set({ status: 'idle', error: null });
+        startQueuePoll(error.code === 'QUEUE_USER_LIMIT' ? 'user_limit' : 'queue_full');
+        return;
+      }
+      if (error instanceof GatewayError && error.code === 'QUEUE_EXPIRED') {
+        addMessage({ id: uuid(), kind: 'assistant', text: error.message, streaming: false, createdAt: isoNow(now) });
+        set({ status: 'idle', error: null, retryText: lastSentText });
+        return;
+      }
       const mapped: AssistantError = error instanceof AuthExpiredError
         ? { code: 'AUTH_EXPIRED', message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', retryable: false }
         : toAssistantError(error);
       if (mapped.code === 'AUTH_EXPIRED') host.onAuthExpired?.();
-      set({ status: 'idle', error: mapped });
+      set({ status: 'idle', error: mapped, retryText: mapped.retryable ? lastSentText : null });
     } finally {
       turnAbort = null;
     }
@@ -331,21 +374,31 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
 
     async send(text) {
       const message = text.trim();
-      if (disposed || !message) return;
+      if (disposed || !message || snapshot.queueBlocked) return;
       await ready;
       if (snapshot.status === 'unavailable' && snapshot.error?.retryable && !(await init())) return;
       if (snapshot.status === 'awaiting_confirmation') await expirePending();
       if (snapshot.status !== 'idle') throw new Error(`Cannot send while ${snapshot.status}`);
       if (snapshot.featureLevel !== configured) set({ featureLevel: configured });
+      set({ retryText: null });
       // Asking again right after an answer is a quality signal (detailed-spec 7.1); the export decides how to use it.
       if (lastAnswerAt !== null && snapshot.messages.at(-1)?.kind === 'assistant') {
         postEvent(host, { type: 'follow_up', conversation_id: conversationId, correlation_id: correlationId,
           seconds_since_answer: Math.round((now() - lastAnswerAt) / 1000) });
       }
-      addMessage({ id: uuid(), kind: 'user', text: message, createdAt: isoNow(now) });
+      const userMsgId = uuid();
+      lastUserMessageId = userMsgId;
+      lastSentText = message;
+      addMessage({ id: userMsgId, kind: 'user', text: message, createdAt: isoNow(now) });
       const human = new HumanMessage(message);
       const messages = threadSeeded ? [human] : [...seed, human];
       await run({ messages, iteration: 0, halted: null, decision: null });
+    },
+
+    async retryLast() {
+      const text = snapshot.retryText;
+      if (!text || snapshot.queueBlocked) return;
+      await this.send(text);
     },
 
     stop() {
@@ -359,13 +412,16 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     reset() {
       turnAbort?.abort();
       clearPending();
+      clearQueuePoll();
       try { storage?.removeItem(storageKey); } catch { /* ignore */ }
       conversationId = uuid();
       seed = [];
       threadId = uuid();
       threadSeeded = false;
+      lastUserMessageId = null;
+      lastSentText = null;
       set({
-        messages: [], pendingAction: null, error: null,
+        messages: [], pendingAction: null, error: null, queueBlocked: null, retryText: null,
         status: snapshot.status === 'unavailable' ? 'unavailable' : 'idle', featureLevel: configured,
       });
     },
@@ -417,6 +473,7 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     dispose() {
       turnAbort?.abort();
       clearPending();
+      clearQueuePoll();
       listeners.clear();
       disposed = true;
     },

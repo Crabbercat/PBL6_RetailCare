@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -52,6 +53,7 @@ type Deps struct {
 type app struct {
 	Deps
 	limiter *RateLimiter
+	queue   *RequestQueue
 	guard   LeakGuard
 }
 
@@ -148,10 +150,12 @@ func jsString(value any) string {
 func NewHandler(deps Deps) http.Handler {
 	config := deps.Config
 	a := &app{Deps: deps, limiter: NewRateLimiter(config.RateLimit.Requests, config.RateLimit.WindowMs, deps.Now),
+		queue: NewRequestQueue(config.Queue, time.Now),
 		guard: NewLeakGuard(config, deps.Prompts.Texts)}
 	base := config.API.BasePath
 	api := http.NewServeMux()
 	api.HandleFunc("GET "+base+"/config", a.config)
+	api.HandleFunc("GET "+base+"/queue/status", a.queueStatus)
 	api.HandleFunc("PUT "+base+"/consent", a.consent)
 	api.HandleFunc("POST "+base+"/events", a.events)
 	api.HandleFunc("POST "+base+"/chat", a.chat)
@@ -258,6 +262,10 @@ func (a *app) config(w http.ResponseWriter, r *http.Request) {
 		// The definitions the browser validates arguments against before it calls an API; the model gets the same ones.
 		Tools: ToolsFor(a.Tools, who.Role, configured),
 	})
+}
+
+func (a *app) queueStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.queue.Status(callerOf(r).UserRef))
 }
 
 func (a *app) consent(w http.ResponseWriter, r *http.Request) {
@@ -488,6 +496,52 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 	if conversationID == "" {
 		conversationID = "unknown"
 	}
+
+	lastMsg := messages[len(messages)-1]
+	isToolFollowUp := lastMsg.Role == "tool"
+	dedupKey := DedupKey(who.UserRef, conversationID, lastMsg.Role, lastMsg.Content)
+	release, waitMs, qErr := a.queue.Acquire(r.Context(), who.UserRef, dedupKey, isToolFollowUp)
+	if qErr != nil {
+		st := a.queue.Status(who.UserRef)
+		switch {
+		case errors.Is(qErr, ErrQueueDuplicate):
+			a.Logger.Emit("warn", "queue_rejected", map[string]any{
+				"correlation_id": correlationID, "user_ref": who.UserRef, "role": who.Role,
+				"reason": "duplicate", "queue_size": st.QueueSize, "user_pending": st.UserPending,
+			})
+			writeJSON(w, http.StatusConflict, errorBody("DUPLICATE_REQUEST", ""))
+		case errors.Is(qErr, ErrQueueUserLimit):
+			a.Logger.Emit("warn", "queue_rejected", map[string]any{
+				"correlation_id": correlationID, "user_ref": who.UserRef, "role": who.Role,
+				"reason": "user_limit", "queue_size": st.QueueSize, "user_pending": st.UserPending,
+			})
+			writeJSON(w, http.StatusTooManyRequests, errorBody("QUEUE_USER_LIMIT", a.Prompts.Texts.Queue.UserLimit))
+		case errors.Is(qErr, ErrQueueFull):
+			a.Logger.Emit("warn", "queue_rejected", map[string]any{
+				"correlation_id": correlationID, "user_ref": who.UserRef, "role": who.Role,
+				"reason": "queue_full", "queue_size": st.QueueSize, "user_pending": st.UserPending,
+			})
+			writeJSON(w, http.StatusServiceUnavailable, errorBody("QUEUE_FULL", a.Prompts.Texts.Queue.Full))
+		case errors.Is(qErr, ErrQueueExpired):
+			lastUserText := lastMsg.Content
+			for i := len(messages) - 1; i >= 0; i-- {
+				if messages[i].Role == "user" {
+					lastUserText = messages[i].Content
+					break
+				}
+			}
+			a.Logger.Emit("warn", "queue_expired", map[string]any{
+				"correlation_id": correlationID, "user_ref": who.UserRef, "role": who.Role,
+				"wait_ms": waitMs, "queue_size": st.QueueSize, "user_pending": st.UserPending,
+			})
+			msg := strings.ReplaceAll(a.Prompts.Texts.Queue.Expired, "{message}", lastUserText)
+			writeJSON(w, http.StatusRequestTimeout, errorBody("QUEUE_EXPIRED", msg))
+		default:
+			w.WriteHeader(http.StatusRequestTimeout)
+		}
+		return
+	}
+	defer release()
 
 	// MVP-b: retrieve for the latest user message; failures mean "no document", never a failed turn.
 	var retrieved []ScoredChunk

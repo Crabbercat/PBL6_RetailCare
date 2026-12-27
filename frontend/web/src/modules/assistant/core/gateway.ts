@@ -35,10 +35,27 @@ async function toGatewayError(response: Response): Promise<GatewayError> {
   return new GatewayError(response.status, body.code ?? 'INTERNAL', body.message ?? `Gateway ${response.status}`);
 }
 
+export interface QueueStatusResult {
+  user_pending: number;
+  queue_size: number;
+  active: number;
+  max_capacity: number;
+  max_per_user: number;
+  resume_below_per_user: number;
+  user_blocked: boolean;
+  queue_full: boolean;
+}
+
 export async function fetchConfig(host: AssistantHost, signal?: AbortSignal): Promise<GatewayConfigResult> {
   const response = await fetch(url(host, '/config'), { headers: await authHeaders(host), signal });
   if (!response.ok) throw await toGatewayError(response);
   return response.json() as Promise<GatewayConfigResult>;
+}
+
+export async function fetchQueueStatus(host: AssistantHost, signal?: AbortSignal): Promise<QueueStatusResult> {
+  const response = await fetch(url(host, '/queue/status'), { headers: await authHeaders(host), signal });
+  if (!response.ok) throw await toGatewayError(response);
+  return response.json() as Promise<QueueStatusResult>;
 }
 
 export async function putConsent(host: AssistantHost, granted: boolean): Promise<void> {

@@ -109,6 +109,13 @@
     "purgeIntervalMs": 86400000,
     "maxLogLineBytes": 67108864,
     "toolDataTag": "tool_data",
+    "sessions": {
+      "dir": "conversations",
+      "schemaVersion": 1,
+      "maxTurns": 10,
+      "gapMinutes": 15,
+      "userRefPrefixChars": 12
+    },
     "masking": {
       "fields": {
         "fullname": "<NAME>",

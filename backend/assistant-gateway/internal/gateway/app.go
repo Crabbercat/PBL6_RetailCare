@@ -309,6 +309,7 @@ func (a *app) events(w http.ResponseWriter, r *http.Request) {
 		// correlation_id from the client names the chat turn the event is about; keep it to label that LLM call.
 		body["correlation_id"], body["event_id"], body["user_ref"], body["role"] = turn, eventID, who.UserRef, who.Role
 		a.Store.LogEvent(body)
+		a.Store.ApplySessionEvent(who.UserRef, body)
 	} else {
 		a.Store.LogOps(map[string]any{"kind": "event", "type": kind, "role": who.Role})
 	}
@@ -625,8 +626,10 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 
 		// Translate vLLM SSE -> NDJSON and cut the reply if it starts reciting the system prompt's rules.
 		var sent bytes.Buffer
+		leakTriggered := false
 		ndjsonStream := OpenAIToOllamaStream(try.target.Model, upstream.Body)
 		thinkingChars, streamErr := a.guard.Stream(io.MultiWriter(w, &sent), flusher(w), ndjsonStream, a.guard.SecretWindows(system), func() {
+			leakTriggered = true
 			log.Printf("[guard] %s reply cut: it repeated the system prompt", correlationID)
 			a.Store.LogOps(map[string]any{"kind": "prompt_leak_blocked", "correlation_id": correlationID, "role": who.Role})
 			a.Logger.Emit("warn", "prompt_leak_blocked", map[string]any{"correlation_id": correlationID, "role": who.Role})
@@ -637,7 +640,7 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 			log.Printf("[chat] %s stream ended early: %v", correlationID, streamErr)
 		}
 		// The logged conversation is what the model saw (old turns dropped), so a training sample matches it.
-		a.logTurn(who, correlationID, conversationID, try, request, sentMessages, len(messages)-len(sentMessages), retrieved,
+		a.logTurn(who, correlationID, conversationID, try, request, system, !toolsOff, leakTriggered, sentMessages, len(messages)-len(sentMessages), retrieved,
 			withThinking(SummarizeStream(sent.String()), thinkingChars), a.Now()-started)
 		return
 	}
@@ -657,7 +660,7 @@ func withThinking(summary ChatSummary, chars int) ChatSummary {
 }
 
 func (a *app) logTurn(who caller, correlationID, conversationID string, try attempt, request chatRequest,
-	messages []clientMessage, dropped int, retrieved []ScoredChunk, summary ChatSummary, latencyMs int64) {
+	system string, toolsEnabled, leakTriggered bool, messages []clientMessage, dropped int, retrieved []ScoredChunk, summary ChatSummary, latencyMs int64) {
 	// Rough GPU time for budget tracking (detailed-spec 9.4.2): the main model works for the whole stream.
 	var gpuMs int64
 	if try.primary {
@@ -740,4 +743,36 @@ func (a *app) logTurn(who caller, correlationID, conversationID string, try atte
 		call["output_tokens"] = *summary.OutputTokens
 	}
 	a.Store.LogLlmCall(call)
+
+	writeTools := map[string]bool{}
+	for _, t := range a.Tools {
+		if t.Kind == "write" {
+			writeTools[t.Name] = true
+		}
+	}
+	consentVer := a.Store.GetConsentVersion(who.UserRef)
+	if consentVer == "" {
+		consentVer = a.Config.ConsentNoticeVersion
+	}
+	a.Store.RecordSessionTurn(SessionTurnInput{
+		UserRef:            who.UserRef,
+		ConsentVersion:     consentVer,
+		Role:               who.Role,
+		FeatureLevel:       try.level,
+		Model:              try.target.Model,
+		PromptVersion:      a.Prompts.Version,
+		KBVersion:          a.Prompts.KbVersion(),
+		SystemPrompt:       system,
+		Tools:              tools,
+		ToolsEnabled:       toolsEnabled,
+		WriteToolNames:     writeTools,
+		ConversationID:     conversationID,
+		CorrelationID:      correlationID,
+		SentMessages:       messages,
+		Retrieved:          retrieved,
+		Summary:            summary,
+		LeakGuardTriggered: leakTriggered,
+		Degraded:           !try.primary,
+		LatencyMs:          latencyMs,
+	})
 }

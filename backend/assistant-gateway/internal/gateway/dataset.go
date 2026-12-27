@@ -545,6 +545,16 @@ func DeleteUser(data DataConfig, userRef string) (int, error) {
 			}
 		}
 	}
+	for _, path := range findUserSessionFiles(data, userRef) {
+		sf, err := readSessionFile(path)
+		if err != nil || sf.UserRef != userRef {
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			return removed, err
+		}
+		removed += max(1, sf.TurnCount)
+	}
 	consentFile := filepath.Join(dir, data.ConsentFile)
 	if text, err := os.ReadFile(consentFile); err == nil {
 		var consent map[string]any

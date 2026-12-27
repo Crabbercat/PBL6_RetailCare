@@ -108,7 +108,17 @@ type DataConfig struct {
 	MaxLogLineBytes int
 	// Tag around tool results in tool messages (written by the web page's executor).
 	ToolDataTag string
+	Sessions    SessionLogConfig
 	Masking     Masking
+}
+
+// SessionLogConfig controls per-user grouped conversation dataset files (data/conversations/conv_*.json).
+type SessionLogConfig struct {
+	Dir                string
+	SchemaVersion      int
+	MaxTurns           int
+	GapMinutes         int
+	UserRefPrefixChars int
 }
 
 // LogStreams are the names of the daily log files: <name>-YYYY-MM-DD.jsonl.
@@ -251,6 +261,10 @@ var schema = slices.Concat(
 			[]schemaNode{{key: "streams", children: leaves("str", "ops", "events", "conversations", "llmCalls")}},
 			leaves("str", "timestampLayout"), leaves("int", "userRefChars", "kbVersionChars", "purgeIntervalMs", "maxLogLineBytes"),
 			leaves("str", "toolDataTag"),
+			[]schemaNode{{key: "sessions", children: slices.Concat(
+				leaves("str", "dir"),
+				leaves("int", "schemaVersion", "maxTurns", "gapMinutes", "userRefPrefixChars"),
+			)}},
 			[]schemaNode{{key: "masking", children: slices.Concat(
 				leaves("json", "fields"), leaves("str", "nameField"), leaves("int", "minNameChars"),
 				[]schemaNode{
@@ -523,8 +537,9 @@ func (r *reader) replacement(parent jsonObject, key, path string) Replacement {
 
 func (r *reader) data(root jsonObject) DataConfig {
 	data := r.section(root, "data", "data", []string{"consentFile", "embeddingCacheFile", "streams", "timestampLayout", "userRefChars",
-		"kbVersionChars", "purgeIntervalMs", "maxLogLineBytes", "toolDataTag", "masking"})
+		"kbVersionChars", "purgeIntervalMs", "maxLogLineBytes", "toolDataTag", "sessions", "masking"})
 	streams := r.section(data, "streams", "data.streams", []string{"ops", "events", "conversations", "llmCalls"})
+	sessions := r.section(data, "sessions", "data.sessions", []string{"dir", "schemaVersion", "maxTurns", "gapMinutes", "userRefPrefixChars"})
 	masking := r.section(data, "masking", "data.masking", []string{"fields", "nameField", "minNameChars", "email", "serial", "address", "imei", "phone"})
 	imei := r.section(masking, "imei", "data.masking.imei", []string{"digits", "replacement"})
 	phone := r.section(masking, "phone", "data.masking.phone", []string{"prefixes", "minDigits", "maxDigits", "replacement"})
@@ -542,6 +557,13 @@ func (r *reader) data(root jsonObject) DataConfig {
 		PurgeIntervalMs: r.positive(data, "purgeIntervalMs", "data."),
 		MaxLogLineBytes: r.positive(data, "maxLogLineBytes", "data."),
 		ToolDataTag:     r.str(data, "toolDataTag", "data."),
+		Sessions: SessionLogConfig{
+			Dir:                r.str(sessions, "dir", "data.sessions."),
+			SchemaVersion:      r.positive(sessions, "schemaVersion", "data.sessions."),
+			MaxTurns:           r.positive(sessions, "maxTurns", "data.sessions."),
+			GapMinutes:         r.positive(sessions, "gapMinutes", "data.sessions."),
+			UserRefPrefixChars: r.positive(sessions, "userRefPrefixChars", "data.sessions."),
+		},
 		Masking: Masking{
 			Fields:         r.strMap(masking, "fields", "data.masking."),
 			NameField:      r.str(masking, "nameField", "data.masking."),

@@ -1,0 +1,5 @@
+/data/
+/llm-api/
+.env
+eval/results/
+eval/node_modules/

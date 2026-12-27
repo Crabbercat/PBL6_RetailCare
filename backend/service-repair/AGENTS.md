@@ -13,6 +13,14 @@
   - the idempotency table is `repair_service_idempotency_keys` (the spec still says `idempotency_keys`);
   - write requests carry the key in the `Idempotency-Key` header (issue #16), not in an `idempotency_key` field of
     the Command (spec 6.4).
+  - the caller's identity comes from the `X-RetailCare-User-Id` / `X-RetailCare-Role-Id` headers the API Gateway
+    sets after verifying the token (prerequisite P1 of `docs/chatbot/detailed-spec.md`), not from `created_by` /
+    `updated_by` / `customer_id` of the Command, which are deprecated and ignored. Services take a `common.Caller`
+    built in the controller; role ids 1-3 act as Technician, 4 as Customer. Never read identity from the body again.
+  - customer_id is the Sales customer, not the user_id (the spec's 5.5 says otherwise; the data does not). A
+    Customer's ownership is `Caller.requireOwnerOf`, which asks Sales (`common.SalesCustomerAccounts`,
+    `SALES_SERVICE_URL`, default `http://sales-service:8084`). Tests replace it with a fixed `CustomerAccounts`;
+    the test stack runs a WireMock stub of Sales (`src/test/resources/wiremock`).
 
 ## API contract
 

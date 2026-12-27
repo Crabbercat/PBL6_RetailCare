@@ -1,0 +1,524 @@
+package gateway
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"math"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type caller struct {
+	UserID  int
+	RoleID  int
+	Role    UserRole
+	UserRef string
+	Consent *bool
+}
+
+type contextKey int
+
+const (
+	callerKey contextKey = iota
+	correlationKey
+)
+
+// Deps are what the HTTP layer needs.
+type Deps struct {
+	Config *Config
+	// The chat model, re-read when llm-api/config.json changes.
+	LLM     *LlmSource
+	Prompts *PromptBuilder
+	Store   *InteractionStore
+	// The tool contract (contract/tools.json); clients never supply tools.
+	Tools []ContractTool
+	// MVP-b retrieval; nil disables it.
+	Retriever Retriever
+	Health    *LlmHealth
+	Client    *http.Client
+	// Milliseconds; for the rate limiter and latency.
+	Now func() int64
+}
+
+type app struct {
+	Deps
+	limiter  *RateLimiter
+	guard    LeakGuard
+	thinking *Thinking
+}
+
+// clientMessage is a message the client sent, with unknown fields and `system` messages dropped.
+type clientMessage struct {
+	Role      string          `json:"role"`
+	Content   string          `json:"content"`
+	ToolCalls json.RawMessage `json:"tool_calls,omitempty"`
+	ToolName  string          `json:"tool_name,omitempty"`
+}
+
+type chatOptions struct {
+	NumCtx     int `json:"num_ctx"`
+	NumPredict int `json:"num_predict"`
+}
+
+type chatRequest struct {
+	Messages  []any        `json:"messages"`
+	Stream    bool         `json:"stream"`
+	KeepAlive string       `json:"keep_alive"`
+	Options   chatOptions  `json:"options"`
+	Tools     []OllamaTool `json:"tools,omitempty"`
+	Think     *bool        `json:"think,omitempty"`
+	Model     string       `json:"model"`
+}
+
+func errorBody(code, message string) map[string]string {
+	return map[string]string{"code": code, "message": message}
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(Marshal(body))
+}
+
+func newUUID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// sanitizeMessages drops client `system` messages and unknown fields (detailed-spec 6.1 step 3).
+func sanitizeMessages(raw json.RawMessage, config *Config) ([]clientMessage, string) {
+	var items []json.RawMessage
+	if json.Unmarshal(raw, &items) != nil || len(items) == 0 {
+		return nil, "messages must be a non-empty array"
+	}
+	messages := []clientMessage{}
+	for _, item := range items {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(item, &fields) != nil || fields == nil {
+			return nil, "invalid message"
+		}
+		var role any
+		_ = json.Unmarshal(fields["role"], &role)
+		if role == "system" {
+			continue
+		}
+		if role != "user" && role != "assistant" && role != "tool" {
+			return nil, fmt.Sprintf("unsupported role %v", jsString(role))
+		}
+		var content string
+		if json.Unmarshal(fields["content"], &content) != nil {
+			content = ""
+		}
+		if textLength(content) > config.MaxMessageChars {
+			return nil, "message too long"
+		}
+		message := clientMessage{Role: role.(string), Content: content}
+		var toolCalls []json.RawMessage
+		if role == "assistant" && json.Unmarshal(fields["tool_calls"], &toolCalls) == nil && toolCalls != nil {
+			message.ToolCalls = fields["tool_calls"]
+		}
+		var toolName string
+		if role == "tool" && json.Unmarshal(fields["tool_name"], &toolName) == nil {
+			message.ToolName = toolName
+		}
+		messages = append(messages, message)
+	}
+	if len(messages) == 0 {
+		return nil, "messages must contain a user message"
+	}
+	// The page sends the whole conversation: keep the newest maxMessages (whole turns) instead of refusing (ADR-014).
+	return lastTurns(messages, config.MaxMessages), ""
+}
+
+// jsString prints a value like String(value) in JavaScript, for error messages.
+func jsString(value any) string {
+	if value == nil {
+		return "undefined"
+	}
+	return fmt.Sprint(value)
+}
+
+// NewHandler builds the Gateway's HTTP handler.
+func NewHandler(deps Deps) http.Handler {
+	config := deps.Config
+	a := &app{Deps: deps, limiter: NewRateLimiter(config.RateLimit.Requests, config.RateLimit.WindowMs, deps.Now),
+		guard: NewLeakGuard(config, deps.Prompts.Texts), thinking: NewThinking(deps.Client, time.Duration(config.Health.TimeoutMs)*time.Millisecond)}
+	base := config.API.BasePath
+	api := http.NewServeMux()
+	api.HandleFunc("GET "+base+"/config", a.config)
+	api.HandleFunc("PUT "+base+"/consent", a.consent)
+	api.HandleFunc("POST "+base+"/events", a.events)
+	api.HandleFunc("POST "+base+"/chat", a.chat)
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	root.Handle(base+"/", a.cors(a.authenticate(api)))
+	return root
+}
+
+func (a *app) cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		if origin := r.Header.Get("Origin"); origin != "" && OriginAllowed(origin, a.Config.CorsOrigins) {
+			header.Set("Access-Control-Allow-Origin", origin)
+		}
+		header.Add("Vary", "Origin")
+		api := a.Config.API
+		header.Set("Access-Control-Expose-Headers", strings.Join(api.CorsExposeHeaders, ","))
+		if r.Method == http.MethodOptions {
+			header.Set("Access-Control-Max-Age", strconv.Itoa(api.CorsMaxAgeSeconds))
+			header.Set("Access-Control-Allow-Methods", strings.Join(api.CorsAllowMethods, ","))
+			header.Set("Access-Control-Allow-Headers", strings.Join(api.CorsAllowHeaders, ","))
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *app) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		correlationID := newUUID()
+		w.Header().Set(a.Config.API.Headers.CorrelationID, correlationID)
+		token := ""
+		if header := r.Header.Get("Authorization"); strings.HasPrefix(header, "Bearer ") {
+			token = strings.TrimSpace(header[len("Bearer "):])
+		}
+		claims, ok := AccessClaims{}, false
+		if token != "" {
+			claims, ok = VerifyAccessToken(token, a.Config.JWTSecret, a.Config.Auth.TokenType, float64(time.Now().UnixMilli())/1000)
+		}
+		if !ok {
+			writeJSON(w, http.StatusUnauthorized, errorBody("INVALID_TOKEN", a.Prompts.Texts.Errors.InvalidToken))
+			return
+		}
+		role, known := a.Config.Auth.RoleByRoleID[claims.RoleID]
+		if !known {
+			writeJSON(w, http.StatusForbidden, errorBody("FORBIDDEN", a.Prompts.Texts.Errors.RoleUnsupported))
+			return
+		}
+		userRef := a.Store.UserRef(claims.UserID)
+		who := caller{UserID: claims.UserID, RoleID: claims.RoleID, Role: role, UserRef: userRef, Consent: a.Store.GetConsent(userRef)}
+		ctx := context.WithValue(context.WithValue(r.Context(), callerKey, who), correlationKey, correlationID)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func callerOf(r *http.Request) caller { return r.Context().Value(callerKey).(caller) }
+
+func correlationOf(r *http.Request) string { return r.Context().Value(correlationKey).(string) }
+
+func (a *app) config(w http.ResponseWriter, r *http.Request) {
+	who := callerOf(r)
+	configured := a.Config.FeatureLevel[who.Role]
+	if configured != LevelOff {
+		a.Health.Touch()
+		if !a.Health.SkipPrimary() {
+			target := a.LLM.Current()
+			WarmUp(a.Client, target, a.Config.KeepAlive, a.Config.NumCtx, time.Duration(a.Config.WarmUpTimeoutMs)*time.Millisecond)
+			// Learn whether the model can think before the first turn needs it.
+			go a.thinking.Flag(context.WithoutCancel(r.Context()), target, false)
+		}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		ContractVersion        int            `json:"contract_version"`
+		Role                   UserRole       `json:"role"`
+		FeatureLevel           FeatureLevel   `json:"feature_level"`
+		ConfiguredFeatureLevel FeatureLevel   `json:"configured_feature_level"`
+		PromptVersion          string         `json:"prompt_version"`
+		ConsentNoticeVersion   string         `json:"consent_notice_version"`
+		Consent                *bool          `json:"consent"`
+		LlmStatus              LlmStatus      `json:"llm_status"`
+		Tools                  []ContractTool `json:"tools"`
+	}{
+		ContractVersion: a.Config.API.ContractVersion, Role: who.Role,
+		// MVP while the main model is down and the CPU fallback serves (detailed-spec 9.4).
+		FeatureLevel: a.Health.EffectiveLevel(configured), ConfiguredFeatureLevel: configured,
+		PromptVersion: a.Prompts.Version, ConsentNoticeVersion: a.Config.ConsentNoticeVersion, Consent: who.Consent,
+		LlmStatus: a.Health.Value(),
+		// The definitions the browser validates arguments against before it calls an API; the model gets the same ones.
+		Tools: ToolsFor(a.Tools, who.Role, configured),
+	})
+}
+
+func (a *app) consent(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Granted *bool `json:"granted"`
+	}
+	if json.NewDecoder(r.Body).Decode(&body) != nil || body.Granted == nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("VALIDATION_ERROR", "granted must be boolean"))
+		return
+	}
+	if err := a.Store.SetConsent(callerOf(r).UserRef, *body.Granted, a.Config.ConsentNoticeVersion); err != nil {
+		log.Printf("[store] cannot save consent: %v", err)
+		writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL", "cannot save consent"))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *app) events(w http.ResponseWriter, r *http.Request) {
+	who := callerOf(r)
+	var body map[string]any
+	if json.NewDecoder(r.Body).Decode(&body) != nil || body == nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("VALIDATION_ERROR", "unknown event type"))
+		return
+	}
+	kind, _ := body["type"].(string)
+	if !slices.Contains(a.Config.API.EventTypes, kind) {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("VALIDATION_ERROR", "unknown event type"))
+		return
+	}
+	if who.Consent != nil && *who.Consent {
+		// correlation_id from the client names the chat turn the event is about; keep it to label that LLM call.
+		var turn any
+		if id, ok := body["correlation_id"].(string); ok {
+			turn = truncate(id, a.Config.API.MaxIDChars)
+		}
+		body["correlation_id"], body["event_id"], body["user_ref"], body["role"] = turn, correlationOf(r), who.UserRef, who.Role
+		a.Store.LogEvent(body)
+	} else {
+		a.Store.LogOps(map[string]any{"kind": "event", "type": kind, "role": who.Role})
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+type attempt struct {
+	target  LlmTarget
+	level   FeatureLevel
+	primary bool
+}
+
+// flusher returns the writer's Flush, so each NDJSON line reaches the browser at once.
+func flusher(w http.ResponseWriter) func() {
+	if f, ok := w.(http.Flusher); ok {
+		return f.Flush
+	}
+	return func() {}
+}
+
+func (a *app) chat(w http.ResponseWriter, r *http.Request) {
+	who := callerOf(r)
+	correlationID := correlationOf(r)
+	config := a.Config
+	level := config.FeatureLevel[who.Role]
+	if level == LevelOff {
+		writeJSON(w, http.StatusServiceUnavailable, errorBody("DISABLED", a.Prompts.Texts.Errors.Disabled))
+		return
+	}
+	if !a.limiter.Allow(who.UserRef) {
+		w.Header().Set("Retry-After", strconv.Itoa(config.API.RetryAfterRateLimitedSeconds))
+		writeJSON(w, http.StatusTooManyRequests, errorBody("RATE_LIMITED", a.Prompts.Texts.Errors.RateLimited))
+		return
+	}
+	if length, err := strconv.Atoi(r.Header.Get("Content-Length")); err == nil && length > config.MaxBodyBytes {
+		writeJSON(w, http.StatusRequestEntityTooLarge, errorBody("VALIDATION_ERROR", "request too large"))
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, int64(config.MaxBodyBytes)+1))
+	if err != nil || len(raw) > config.MaxBodyBytes {
+		writeJSON(w, http.StatusRequestEntityTooLarge, errorBody("VALIDATION_ERROR", "request too large"))
+		return
+	}
+	var body map[string]json.RawMessage
+	if json.Unmarshal(raw, &body) != nil || body == nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("VALIDATION_ERROR", "invalid JSON"))
+		return
+	}
+	messages, problem := sanitizeMessages(body["messages"], config)
+	if problem != "" {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("VALIDATION_ERROR", problem))
+		return
+	}
+	// The client may only narrow the tools to none (a customer account without a customer profile, spec 5.2).
+	toolsOff := r.Header.Get(config.API.Headers.Tools) == config.API.ToolsOffValue
+	conversationID := truncate(r.Header.Get(config.API.Headers.ConversationID), config.API.MaxIDChars)
+	if conversationID == "" {
+		conversationID = "unknown"
+	}
+
+	// MVP-b: retrieve for the latest user message; failures mean "no document", never a failed turn.
+	var retrieved []ScoredChunk
+	if a.Retriever != nil && a.Prompts.UsesRag(who.Role) {
+		question := ""
+		for i := len(messages) - 1; i >= 0; i-- {
+			if messages[i].Role == "user" {
+				question = messages[i].Content
+				break
+			}
+		}
+		if retrieved, err = a.Retriever.Retrieve(r.Context(), who.Role, question); err != nil {
+			log.Printf("[rag] %s retrieval failed: %v", correlationID, err)
+			retrieved = nil
+		}
+	}
+
+	// Returns the request and the client messages it carries, after dropping old turns to fit numCtx (ADR-014).
+	buildRequest := func(effective FeatureLevel, target LlmTarget) (chatRequest, []clientMessage, error) {
+		system, err := a.Prompts.Build(who.Role, effective, retrieved)
+		if err != nil {
+			return chatRequest{}, nil, err
+		}
+		var tools []OllamaTool
+		if !toolsOff {
+			for _, tool := range ToolsFor(a.Tools, who.Role, effective) {
+				tools = append(tools, ToOllamaTool(tool))
+			}
+		}
+		kept, _ := fitContext(system, tools, messages, config.NumCtx-config.NumPredict-config.ContextMarginTokens)
+		request := chatRequest{
+			Messages:  []any{clientMessage{Role: "system", Content: system}},
+			Stream:    true,
+			KeepAlive: config.KeepAlive,
+			Options:   chatOptions{NumCtx: config.NumCtx, NumPredict: config.NumPredict},
+			// Think only on the first call of a turn (the newest message is the user's), not after tool results.
+			Think: a.thinking.Flag(r.Context(), target, len(kept) > 0 && kept[len(kept)-1].Role == "user"),
+			Model: target.Model,
+		}
+		for _, message := range kept {
+			request.Messages = append(request.Messages, message)
+		}
+		request.Tools = tools
+		return request, kept, nil
+	}
+
+	a.Health.Touch()
+	// The main model failed recently: go straight to the fallback instead of waiting for its timeout each turn.
+	var attempts []attempt
+	if !a.Health.SkipPrimary() {
+		attempts = append(attempts, attempt{target: a.LLM.Current(), level: level, primary: true})
+	}
+	if config.FallbackLLM != nil {
+		attempts = append(attempts, attempt{target: *config.FallbackLLM, level: LevelMVP})
+	}
+
+	started := a.Now()
+	for _, try := range attempts {
+		request, sentMessages, err := buildRequest(try.level, try.target)
+		if err != nil {
+			log.Printf("[chat] %s prompt: %v", correlationID, err)
+			writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL", "prompt files unreadable"))
+			return
+		}
+		upstream, done, err := PostChat(r.Context(), a.Client, try.target, Marshal(request), time.Duration(config.FirstByteTimeoutMs)*time.Millisecond)
+		if err != nil {
+			log.Printf("[chat] %s %s: %v", correlationID, try.target.BaseURL, err)
+			if try.primary && isUpstream(err) {
+				a.Health.MarkDown()
+			}
+			continue
+		}
+		if try.primary {
+			a.Health.MarkOK()
+		}
+		header := w.Header()
+		header.Set("Content-Type", "application/x-ndjson")
+		header.Set("Cache-Control", "no-cache")
+		header.Set("X-Accel-Buffering", "no")
+		header.Set(config.API.Headers.CorrelationID, correlationID)
+		header.Set(config.API.Headers.FeatureLevel, string(try.level))
+		w.WriteHeader(http.StatusOK)
+
+		// Cut the reply if it starts reciting the system prompt's rules; keep a copy of what was sent for the logs.
+		var sent bytes.Buffer
+		system := request.Messages[0].(clientMessage).Content
+		thinkingChars, streamErr := a.guard.Stream(io.MultiWriter(w, &sent), flusher(w), upstream.Body, a.guard.SecretWindows(system), func() {
+			log.Printf("[guard] %s reply cut: it repeated the system prompt", correlationID)
+			a.Store.LogOps(map[string]any{"kind": "prompt_leak_blocked", "correlation_id": correlationID, "role": who.Role})
+		})
+		upstream.Body.Close()
+		done()
+		if streamErr != nil {
+			log.Printf("[chat] %s stream ended early: %v", correlationID, streamErr)
+		}
+		// The logged conversation is what the model saw (old turns dropped), so a training sample matches it.
+		a.logTurn(who, correlationID, conversationID, try, request, sentMessages, len(messages)-len(sentMessages), retrieved,
+			withThinking(SummarizeStream(sent.String()), thinkingChars), a.Now()-started)
+		return
+	}
+	a.Store.LogOps(map[string]any{"kind": "llm_call", "correlation_id": correlationID, "role": who.Role, "error": "unavailable",
+		"latency_ms": a.Now() - started})
+	w.Header().Set("Retry-After", strconv.Itoa(config.API.RetryAfterUnavailableSeconds))
+	writeJSON(w, http.StatusServiceUnavailable, errorBody("UNAVAILABLE", a.Prompts.Texts.Errors.Unavailable))
+}
+
+// withThinking adds the size of the thinking the guard kept from the client (it is not in what was sent).
+func withThinking(summary ChatSummary, chars int) ChatSummary {
+	summary.ThinkingChars += chars
+	return summary
+}
+
+func (a *app) logTurn(who caller, correlationID, conversationID string, try attempt, request chatRequest,
+	messages []clientMessage, dropped int, retrieved []ScoredChunk, summary ChatSummary, latencyMs int64) {
+	// Rough GPU time for budget tracking (detailed-spec 9.4.2): the main model works for the whole stream.
+	var gpuMs int64
+	if try.primary {
+		gpuMs = latencyMs
+	}
+	ops := map[string]any{
+		"kind": "llm_call", "correlation_id": correlationID, "user_ref": who.UserRef, "role": who.Role,
+		"model": try.target.Model, "degraded": !try.primary, "latency_ms": latencyMs, "kb_chunks": len(retrieved), "gpu_ms": gpuMs,
+	}
+	if summary.PromptTokens != nil {
+		ops["prompt_tokens"] = *summary.PromptTokens
+	}
+	if summary.OutputTokens != nil {
+		ops["output_tokens"] = *summary.OutputTokens
+	}
+	if summary.Error != "" {
+		ops["error"] = summary.Error
+	}
+	if summary.DoneReason != "" {
+		ops["done_reason"] = summary.DoneReason
+	}
+	for key, value := range map[string]*int64{"load_ms": summary.LoadMs, "prompt_eval_ms": summary.PromptEvalMs, "eval_ms": summary.EvalMs} {
+		if value != nil {
+			ops[key] = *value
+		}
+	}
+	if summary.ThinkingChars > 0 {
+		ops["thinking_chars"] = summary.ThinkingChars
+	}
+	if dropped > 0 {
+		ops["dropped_messages"] = dropped
+	}
+	a.Store.LogOps(ops)
+	if who.Consent == nil || !*who.Consent {
+		return
+	}
+	a.Store.LogConversation(conversationID, who.UserRef, string(who.Role), string(try.level))
+	tools := request.Tools
+	if tools == nil {
+		tools = []OllamaTool{}
+	}
+	chunks := make([]map[string]any, len(retrieved))
+	for i, chunk := range retrieved {
+		chunks[i] = map[string]any{"id": chunk.ID, "score": math.Round(chunk.Score*1000) / 1000}
+	}
+	call := map[string]any{
+		"correlation_id": correlationID, "conversation_id": conversationID, "user_ref": who.UserRef, "role": who.Role,
+		"model": try.target.Model, "prompt_version": a.Prompts.Version, "kb_version": a.Prompts.KbVersion(),
+		"feature_level": try.level, "messages": messages, "tools": tools, "kb_chunks": chunks,
+		"response":   map[string]any{"content": summary.Content, "tool_calls": summary.ToolCalls},
+		"latency_ms": latencyMs,
+	}
+	if summary.PromptTokens != nil {
+		call["prompt_tokens"] = *summary.PromptTokens
+	}
+	if summary.OutputTokens != nil {
+		call["output_tokens"] = *summary.OutputTokens
+	}
+	a.Store.LogLlmCall(call)
+}

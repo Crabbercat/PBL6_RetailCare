@@ -47,11 +47,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
                                                              HttpStatusCode status, WebRequest request) {
-        HttpStatusCode effective = status.value() == 400 ? HttpStatus.UNPROCESSABLE_ENTITY : status;
+        HttpStatusCode effective = identityHeader(ex) != null ? HttpStatus.UNAUTHORIZED
+                : status.value() == 400 ? HttpStatus.UNPROCESSABLE_ENTITY : status;
         return ResponseEntity.status(effective).headers(headers).body(toResult(ex, effective));
     }
 
+    /** Name of the X-RetailCare-* header that is missing or not a number, i.e. the request bypassed the Gateway. */
+    private static String identityHeader(Exception ex) {
+        String name = switch (ex) {
+            case MissingRequestHeaderException e -> e.getHeaderName();
+            case MethodArgumentTypeMismatchException e -> e.getName();
+            default -> null;
+        };
+        return name != null && Caller.HEADERS.contains(name) ? name : null;
+    }
+
     private static ErrorResult toResult(Exception ex, HttpStatusCode status) {
+        String identityHeader = identityHeader(ex);
+        if (identityHeader != null) {
+            return error(CodeEnum.UNAUTHORIZED).details(List.of(identityHeader));
+        }
         return switch (ex) {
             case ApiException e -> e.result();
             // Field names as in the JSON body, e.g. items[0].variant_id
@@ -74,7 +89,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static ErrorResult error(CodeEnum code) {
         String message = switch (code) {
-            case UNAUTHORIZED -> "Chưa xác thực";
+            case UNAUTHORIZED -> "Thiếu hoặc sai danh tính người gọi";
             case FORBIDDEN -> "Không có quyền truy cập";
             case NOT_FOUND -> "Không tìm thấy tài nguyên";
             case INVALID_TRANSITION -> "Trạng thái hiện tại không cho phép thao tác này";

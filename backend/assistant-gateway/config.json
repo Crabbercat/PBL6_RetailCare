@@ -8,6 +8,7 @@
   },
   "firstByteTimeoutMs": 90000,
   "warmUpTimeoutMs": 300000,
+  "warmupRoles": ["CUSTOMER", "TECHNICIAN"],
   "slowLlmWarnMs": 10000,
   "health": {
     "intervalMs": 120000,
@@ -15,9 +16,9 @@
     "activeWindowMs": 600000,
     "retryAfterMs": 60000
   },
-  "numCtx": 16384,
+  "numCtx": 12288,
   "numPredict": 1024,
-  "contextMarginTokens": 2048,
+  "contextMarginTokens": 1024,
   "keepAlive": "30m",
   "llmApiFile": "llm-api/config.json",
   "promptVersion": "v2",

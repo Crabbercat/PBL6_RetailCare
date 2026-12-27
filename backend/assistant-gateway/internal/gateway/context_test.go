@@ -49,13 +49,7 @@ func TestFitContextCountsTheToolDefinitions(t *testing.T) {
 }
 
 func TestLongConversationIsTrimmedAndLoggedWithTheTurnMetrics(t *testing.T) {
-	llm := newFakeLLM(t, func(_ llmCall, w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(ndjson(
-			map[string]any{"message": map[string]any{"role": "assistant", "content": "Chào"}, "done": false},
-			map[string]any{"message": map[string]any{"role": "assistant", "content": ""}, "done": true, "done_reason": "stop",
-				"prompt_eval_count": 900, "eval_count": 3, "load_duration": 2_000_000_000, "prompt_eval_duration": 500_000_000, "eval_duration": 90_000_000},
-		)))
-	})
+	llm := newFakeLLM(t, okStream("Chào"))
 	app := buildApp(t, map[string]any{"numCtx": 3000, "numPredict": 500, "contextMarginTokens": 100,
 		"featureLevel": map[string]any{"TECHNICIAN": "MVP", "CUSTOMER": "MVP"}}, llm, nil)
 	app.do(http.MethodPut, base+"/consent", customerToken, map[string]any{"granted": true}, nil)
@@ -74,8 +68,8 @@ func TestLongConversationIsTrimmedAndLoggedWithTheTurnMetrics(t *testing.T) {
 	}
 	ops := readLog(t, app.dataDir, "ops")
 	call := ops[len(ops)-1]
-	if call["dropped_messages"] == nil || call["done_reason"] != "stop" || call["load_ms"] != float64(2000) ||
-		call["prompt_eval_ms"] != float64(500) || call["eval_ms"] != float64(90) {
+	if call["dropped_messages"] == nil || call["done_reason"] != "stop" || call["prompt_tokens"] != float64(10) ||
+		call["output_tokens"] != float64(3) {
 		t.Errorf("ops %v", call)
 	}
 	logged := readLog(t, app.dataDir, "llm_calls")[0]["messages"].([]any)

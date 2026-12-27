@@ -127,7 +127,7 @@ export default function SteveLlmPanel() {
 						<p className="admin-eyebrow">AI Assistant / Steve</p>
 						<h2>Cấu hình kết nối LLM</h2>
 						<p className="admin-muted">
-							Trỏ Assistant Gateway sang API chat model đang chạy (chuẩn Ollama /api/tags, /api/chat). Kiểm tra thành công trước khi ghi.
+							Trỏ Assistant Gateway sang API vLLM / OpenAI-compatible đang chạy (/v1/models, /v1/chat/completions). Kiểm tra thành công trước khi ghi.
 						</p>
 					</div>
 					<button type="button" className="admin-button" onClick={() => void load()} disabled={loading || checking || saving}>
@@ -146,7 +146,7 @@ export default function SteveLlmPanel() {
 									<input
 										name="base_url"
 										type="url"
-										placeholder="http://host.docker.internal:11434"
+										placeholder="http://host.docker.internal:8000"
 										value={baseUrl}
 										onChange={(event) => setBaseUrl(event.target.value)}
 										required

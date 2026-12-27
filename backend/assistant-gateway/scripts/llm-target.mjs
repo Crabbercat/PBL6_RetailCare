@@ -65,14 +65,14 @@ export function writeLlmApiFile(path, url, key, model) {
 export async function check(url, key, model) {
   let response;
   try {
-    response = await fetch(`${url}/api/tags`, { headers: key ? { Authorization: `Bearer ${key}` } : {} });
+    response = await fetch(`${url}/v1/models`, { headers: key ? { Authorization: `Bearer ${key}` } : {} });
   } catch (error) {
     throw new Error(`không kết nối được ${url}: ${error.cause?.code ?? error.message}`);
   }
   if (response.status === 401) throw new Error('API key sai (401)');
-  if (!response.ok) throw new Error(`${url}/api/tags trả ${response.status}`);
-  const names = ((await response.json()).models ?? []).map((entry) => entry.name);
-  if (!names.includes(model) && !names.includes(`${model}:latest`)) {
+  if (!response.ok) throw new Error(`${url}/v1/models trả ${response.status}`);
+  const names = ((await response.json()).data ?? []).map((entry) => entry.id);
+  if (!names.includes(model)) {
     throw new Error(`${url} chưa có model ${model} (đang có: ${names.join(', ') || 'không có'})`);
   }
 }

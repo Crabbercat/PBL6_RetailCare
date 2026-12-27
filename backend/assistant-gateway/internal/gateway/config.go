@@ -186,6 +186,7 @@ type Config struct {
 	Data                 DataConfig
 	FeatureLevel         map[UserRole]FeatureLevel
 	RateLimit            RateLimitConfig
+	Queue                QueueConfig
 	API                  APIConfig
 	Auth                 AuthConfig
 	LeakGuardWindowWords int
@@ -231,6 +232,7 @@ var schema = slices.Concat(
 	[]schemaNode{{key: "featureLevel", children: leaves("str", "TECHNICIAN", "CUSTOMER")}},
 	[]schemaNode{
 		{key: "rateLimit", children: leaves("int", "requests", "windowMs")},
+		{key: "queue", children: leaves("int", "concurrency", "maxCapacity", "maxPerUser", "resumeBelowPerUser", "maxWaitMs")},
 		{key: "leakGuard", children: leaves("int", "windowWords")},
 		{key: "api", children: slices.Concat(
 			leaves("str", "basePath"), leaves("int", "contractVersion"),
@@ -267,7 +269,7 @@ var schema = slices.Concat(
 
 var topKeys = []string{
 	"port", "fallbackLlm", "embed", "rag", "health", "firstByteTimeoutMs", "warmUpTimeoutMs", "warmupRoles", "slowLlmWarnMs", "numCtx", "numPredict",
-	"contextMarginTokens", "keepAlive", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir", "featureLevel", "rateLimit",
+	"contextMarginTokens", "keepAlive", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir", "featureLevel", "rateLimit", "queue",
 	"leakGuard", "api", "auth", "data", "corsOrigins", "consentNoticeVersion", "retentionDays", "maxMessages", "maxMessageChars", "maxBodyBytes",
 }
 
@@ -838,6 +840,14 @@ func LoadConfig(env map[string]string, file any) (*Config, error) {
 	config.FeatureLevel = map[UserRole]FeatureLevel{Technician: r.level(levels, Technician), Customer: r.level(levels, Customer)}
 	rateLimit := r.section(root, "rateLimit", "rateLimit", []string{"requests", "windowMs"})
 	config.RateLimit = RateLimitConfig{Requests: r.integer(rateLimit, "requests", "rateLimit."), WindowMs: r.positive(rateLimit, "windowMs", "rateLimit.")}
+	queue := r.section(root, "queue", "queue", []string{"concurrency", "maxCapacity", "maxPerUser", "resumeBelowPerUser", "maxWaitMs"})
+	config.Queue = QueueConfig{
+		Concurrency:        r.positive(queue, "concurrency", "queue."),
+		MaxCapacity:        r.positive(queue, "maxCapacity", "queue."),
+		MaxPerUser:         r.positive(queue, "maxPerUser", "queue."),
+		ResumeBelowPerUser: r.positive(queue, "resumeBelowPerUser", "queue."),
+		MaxWaitMs:          r.positive(queue, "maxWaitMs", "queue."),
+	}
 	config.API = r.api(root)
 	config.Auth = r.auth(root)
 	leakGuard := r.section(root, "leakGuard", "leakGuard", []string{"windowWords"})

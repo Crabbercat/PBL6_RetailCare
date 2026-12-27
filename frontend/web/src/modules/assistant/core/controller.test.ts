@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createAssistantController } from './controller';
+import { GatewayError } from './gateway';
 import { MAX_LLM_CALLS_PER_TURN } from './graph';
 import { fakeHost, json, memoryStorage, scriptedModel, stubGatewayFetch, waitFor, type ApiHandler, type ScriptStep } from './testing';
 
@@ -359,5 +360,52 @@ describe('feedback', () => {
     await waitFor(() => gateway.requests.some((r) => (r.body as { type?: string } | undefined)?.type === 'follow_up'));
     const followUp = gateway.requests.find((r) => (r.body as { type?: string } | undefined)?.type === 'follow_up')!;
     expect(followUp.body).toMatchObject({ type: 'follow_up', seconds_since_answer: expect.any(Number) });
+  });
+});
+
+describe('request queue handling and retry', () => {
+  it('silently drops DUPLICATE_REQUEST without showing any Steve message or error', async () => {
+    const { controller } = setup([{ error: new GatewayError(409, 'DUPLICATE_REQUEST', '') }]);
+    await controller.send('Trùng câu hỏi');
+    expect(controller.getSnapshot().messages).toEqual([]);
+    expect(controller.getSnapshot().error).toBeNull();
+    expect(controller.getSnapshot().queueBlocked).toBeFalsy();
+  });
+
+  it('shows Steve message and blocks sending on QUEUE_USER_LIMIT and QUEUE_FULL', async () => {
+    const { controller } = setup([
+      { error: new GatewayError(429, 'QUEUE_USER_LIMIT', 'Steve vẫn đang xử lý các yêu cầu trước của bạn, vui lòng chờ Steve trả lời xong rồi hỏi tiếp nhé.') },
+    ]);
+    await controller.send('Câu thứ 4');
+    expect(controller.getSnapshot().queueBlocked).toBe('user_limit');
+    expect(controller.getSnapshot().error).toBeNull();
+    expect(controller.getSnapshot().messages.at(-1)).toMatchObject({
+      kind: 'assistant',
+      text: 'Steve vẫn đang xử lý các yêu cầu trước của bạn, vui lòng chờ Steve trả lời xong rồi hỏi tiếp nhé.',
+    });
+    // Sending while blocked is ignored
+    const countBefore = controller.getSnapshot().messages.length;
+    await controller.send('Bị chặn');
+    expect(controller.getSnapshot().messages.length).toBe(countBefore);
+    controller.dispose();
+  });
+
+  it('shows expired message on QUEUE_EXPIRED and lets user retry via retryLast', async () => {
+    const { controller } = setup([
+      { error: new GatewayError(408, 'QUEUE_EXPIRED', 'Yêu cầu của bạn "Kiểm tra đơn" đã quá hạn, bạn có thể gửi lại để Steve xử lý nhé.') },
+      { text: 'Đã xử lý lại thành công.' },
+    ]);
+    await controller.send('Kiểm tra đơn');
+    expect(controller.getSnapshot().retryText).toBe('Kiểm tra đơn');
+    expect(controller.getSnapshot().messages.at(-1)).toMatchObject({
+      kind: 'assistant',
+      text: 'Yêu cầu của bạn "Kiểm tra đơn" đã quá hạn, bạn có thể gửi lại để Steve xử lý nhé.',
+    });
+    await controller.retryLast?.();
+    expect(controller.getSnapshot().retryText).toBeNull();
+    expect(controller.getSnapshot().messages.at(-1)).toMatchObject({
+      kind: 'assistant',
+      text: 'Đã xử lý lại thành công.',
+    });
   });
 });

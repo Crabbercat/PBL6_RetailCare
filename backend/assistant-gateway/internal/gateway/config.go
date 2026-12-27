@@ -170,6 +170,7 @@ type Config struct {
 	FirstByteTimeoutMs int
 	// How long the warm-up request may take to load the model (a Modal cold start included).
 	WarmUpTimeoutMs int
+	WarmupRoles     []UserRole
 	SlowLlmWarnMs   int
 	Health          HealthOptions
 	NumCtx          int
@@ -224,6 +225,7 @@ var schema = slices.Concat(
 		{key: "health", children: leaves("int", "intervalMs", "timeoutMs", "activeWindowMs", "retryAfterMs")},
 	},
 	leaves("int", "firstByteTimeoutMs", "warmUpTimeoutMs", "slowLlmWarnMs", "numCtx", "numPredict", "contextMarginTokens"),
+	leaves("list", "warmupRoles"),
 	leaves("str", "keepAlive"),
 	leaves("str", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir"),
 	[]schemaNode{{key: "featureLevel", children: leaves("str", "TECHNICIAN", "CUSTOMER")}},
@@ -264,7 +266,7 @@ var schema = slices.Concat(
 )
 
 var topKeys = []string{
-	"port", "fallbackLlm", "embed", "rag", "health", "firstByteTimeoutMs", "warmUpTimeoutMs", "slowLlmWarnMs", "numCtx", "numPredict",
+	"port", "fallbackLlm", "embed", "rag", "health", "firstByteTimeoutMs", "warmUpTimeoutMs", "warmupRoles", "slowLlmWarnMs", "numCtx", "numPredict",
 	"contextMarginTokens", "keepAlive", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir", "featureLevel", "rateLimit",
 	"leakGuard", "api", "auth", "data", "corsOrigins", "consentNoticeVersion", "retentionDays", "maxMessages", "maxMessageChars", "maxBodyBytes",
 }
@@ -806,6 +808,14 @@ func LoadConfig(env map[string]string, file any) (*Config, error) {
 	}
 	config.FirstByteTimeoutMs = r.integer(root, "firstByteTimeoutMs", "")
 	config.WarmUpTimeoutMs = r.integer(root, "warmUpTimeoutMs", "")
+	for _, rawRole := range r.strList(root, "warmupRoles", "") {
+		role := UserRole(rawRole)
+		if !slices.Contains(Roles, role) {
+			r.add(`%s: "warmupRoles" chỉ chấp nhận TECHNICIAN | CUSTOMER (sai: %q)`, ConfigFile, rawRole)
+			continue
+		}
+		config.WarmupRoles = append(config.WarmupRoles, role)
+	}
 	config.SlowLlmWarnMs = r.integer(root, "slowLlmWarnMs", "")
 	config.Health = HealthOptions{
 		IntervalMs:     r.integer(health, "intervalMs", "health."),

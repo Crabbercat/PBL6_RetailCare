@@ -106,12 +106,12 @@ func (h *LlmHealth) EffectiveLevel(configured FeatureLevel) FeatureLevel {
 	return configured
 }
 
-// Check asks the main model for its tags.
+// Check asks the main vLLM/OpenAI-compatible server for its loaded models.
 func (h *LlmHealth) Check(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(h.options.TimeoutMs)*time.Millisecond)
 	defer cancel()
 	target := h.target()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.BaseURL+"/api/tags", nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.BaseURL+"/v1/models", nil)
 	if err != nil {
 		h.MarkDown()
 		return

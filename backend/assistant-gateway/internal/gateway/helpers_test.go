@@ -100,6 +100,19 @@ func ndjson(lines ...any) string {
 	return out.String()
 }
 
+func okSSE(text string) string {
+	return "data: " + string(Marshal(map[string]any{
+		"model":   "qwen3:4b-instruct",
+		"choices": []any{map[string]any{"delta": map[string]any{"content": text}, "finish_reason": nil}},
+	})) + "\n\n" +
+		"data: " + string(Marshal(map[string]any{
+			"model":   "qwen3:4b-instruct",
+			"choices": []any{map[string]any{"delta": map[string]any{}, "finish_reason": "stop"}},
+			"usage":   map[string]any{"prompt_tokens": 10, "completion_tokens": 3},
+		})) + "\n\n" +
+		"data: [DONE]\n\n"
+}
+
 func okLines(text string) string {
 	return ndjson(
 		map[string]any{"message": map[string]any{"role": "assistant", "content": text}, "done": false},
@@ -168,7 +181,10 @@ func (f *fakeLLM) Calls() []llmCall {
 }
 
 func okStream(text string) func(llmCall, http.ResponseWriter, *http.Request) {
-	return func(_ llmCall, w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, okLines(text)) }
+	return func(_ llmCall, w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, okSSE(text))
+	}
 }
 
 func fileConfig(t *testing.T) map[string]any {

@@ -98,9 +98,9 @@ func NormalizeLlmURL(raw string) (string, error) {
 	return trimmed, nil
 }
 
-// CheckLlmTarget probes GET <baseUrl>/api/tags and verifies that the target model is available.
+// CheckLlmTarget probes GET <baseUrl>/v1/models (vLLM / OpenAI-compatible) and verifies that the target model is available.
 func CheckLlmTarget(ctx context.Context, client *http.Client, target LlmTarget) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.BaseURL+"/api/tags", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.BaseURL+"/v1/models", nil)
 	if err != nil {
 		return fmt.Errorf("không tạo được yêu cầu kiểm tra: %w", err)
 	}
@@ -116,20 +116,20 @@ func CheckLlmTarget(ctx context.Context, client *http.Client, target LlmTarget) 
 		return fmt.Errorf("API key sai (401)")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("%s/api/tags trả mã %d", target.BaseURL, resp.StatusCode)
+		return fmt.Errorf("%s/v1/models trả mã %d", target.BaseURL, resp.StatusCode)
 	}
 	var payload struct {
-		Models []struct {
-			Name string `json:"name"`
-		} `json:"models"`
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return fmt.Errorf("phản hồi /api/tags không hợp lệ: %v", err)
+		return fmt.Errorf("phản hồi /v1/models không hợp lệ: %v", err)
 	}
-	names := make([]string, 0, len(payload.Models))
-	for _, m := range payload.Models {
-		names = append(names, m.Name)
-		if m.Name == target.Model || m.Name == target.Model+":latest" {
+	names := make([]string, 0, len(payload.Data))
+	for _, m := range payload.Data {
+		names = append(names, m.ID)
+		if m.ID == target.Model {
 			return nil
 		}
 	}

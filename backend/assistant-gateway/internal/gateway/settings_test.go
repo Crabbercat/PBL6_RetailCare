@@ -62,7 +62,18 @@ func TestAPIContractComesFromConfig(t *testing.T) {
 	if chat.Code != 200 || chat.Header().Get("X-Level") != "GOAL" || chat.Header().Get("X-Trace") == "" {
 		t.Fatalf("chat %d %v", chat.Code, chat.Header())
 	}
-	if _, has := llm.Calls()[0].Body["tools"]; has {
+	var chatCall *llmCall
+	for i := range llm.Calls() {
+		c := llm.Calls()[i]
+		if c.Body["stream"] == true {
+			chatCall = &c
+			break
+		}
+	}
+	if chatCall == nil {
+		t.Fatal("expected streaming chat call")
+	}
+	if _, has := chatCall.Body["tools"]; has {
 		t.Error("X-Tools: off did not turn tools off")
 	}
 	limited := app.do(http.MethodPost, "/assistant/v2/chat", customer9, map[string]any{"messages": []any{userMessage("chào")}}, nil)

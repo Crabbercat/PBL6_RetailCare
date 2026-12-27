@@ -51,9 +51,8 @@ type Deps struct {
 
 type app struct {
 	Deps
-	limiter  *RateLimiter
-	guard    LeakGuard
-	thinking *Thinking
+	limiter *RateLimiter
+	guard   LeakGuard
 }
 
 // clientMessage is a message the client sent, with unknown fields and `system` messages dropped.
@@ -64,19 +63,14 @@ type clientMessage struct {
 	ToolName  string          `json:"tool_name,omitempty"`
 }
 
-type chatOptions struct {
-	NumCtx     int `json:"num_ctx"`
-	NumPredict int `json:"num_predict"`
-}
-
 type chatRequest struct {
-	Messages  []any        `json:"messages"`
-	Stream    bool         `json:"stream"`
-	KeepAlive string       `json:"keep_alive"`
-	Options   chatOptions  `json:"options"`
-	Tools     []OllamaTool `json:"tools,omitempty"`
-	Think     *bool        `json:"think,omitempty"`
-	Model     string       `json:"model"`
+	Model              string           `json:"model"`
+	Messages           []map[string]any `json:"messages"`
+	Tools              []OllamaTool     `json:"tools,omitempty"`
+	Stream             bool             `json:"stream"`
+	StreamOptions      map[string]any   `json:"stream_options,omitempty"`
+	MaxTokens          int              `json:"max_tokens"`
+	ChatTemplateKwargs map[string]any   `json:"chat_template_kwargs"`
 }
 
 func errorBody(code, message string) map[string]string {
@@ -154,7 +148,7 @@ func jsString(value any) string {
 func NewHandler(deps Deps) http.Handler {
 	config := deps.Config
 	a := &app{Deps: deps, limiter: NewRateLimiter(config.RateLimit.Requests, config.RateLimit.WindowMs, deps.Now),
-		guard: NewLeakGuard(config, deps.Prompts.Texts), thinking: NewThinking(deps.Client, time.Duration(config.Health.TimeoutMs)*time.Millisecond)}
+		guard: NewLeakGuard(config, deps.Prompts.Texts)}
 	base := config.API.BasePath
 	api := http.NewServeMux()
 	api.HandleFunc("GET "+base+"/config", a.config)
@@ -241,9 +235,8 @@ func (a *app) config(w http.ResponseWriter, r *http.Request) {
 		a.Health.Touch()
 		if !a.Health.SkipPrimary() {
 			target := a.LLM.Current()
-			WarmUp(a.Client, target, a.Config.KeepAlive, a.Config.NumCtx, time.Duration(a.Config.WarmUpTimeoutMs)*time.Millisecond)
-			// Learn whether the model can think before the first turn needs it.
-			go a.thinking.Flag(context.WithoutCancel(r.Context()), target, false)
+			WarmUpRoles(a.Client, target, a.Prompts, a.Tools, []UserRole{who.Role}, a.Config.FeatureLevel,
+				time.Duration(a.Config.WarmUpTimeoutMs)*time.Millisecond, a.Logger)
 		}
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -512,11 +505,11 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Returns the request and the client messages it carries, after dropping old turns to fit numCtx (ADR-014).
-	buildRequest := func(effective FeatureLevel, target LlmTarget) (chatRequest, []clientMessage, error) {
+	// Returns the request, system prompt, and client messages it carries, after dropping old turns to fit numCtx (ADR-014).
+	buildRequest := func(effective FeatureLevel, target LlmTarget) (chatRequest, string, []clientMessage, error) {
 		system, err := a.Prompts.Build(who.Role, effective, retrieved)
 		if err != nil {
-			return chatRequest{}, nil, err
+			return chatRequest{}, "", nil, err
 		}
 		var tools []OllamaTool
 		if !toolsOff {
@@ -526,19 +519,15 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		}
 		kept, _ := fitContext(system, tools, messages, config.NumCtx-config.NumPredict-config.ContextMarginTokens)
 		request := chatRequest{
-			Messages:  []any{clientMessage{Role: "system", Content: system}},
-			Stream:    true,
-			KeepAlive: config.KeepAlive,
-			Options:   chatOptions{NumCtx: config.NumCtx, NumPredict: config.NumPredict},
-			// Think only on the first call of a turn (the newest message is the user's), not after tool results.
-			Think: a.thinking.Flag(r.Context(), target, len(kept) > 0 && kept[len(kept)-1].Role == "user"),
-			Model: target.Model,
+			Model:              target.Model,
+			Messages:           ToOpenAIMessages(system, kept),
+			Tools:              tools,
+			Stream:             true,
+			StreamOptions:      map[string]any{"include_usage": true},
+			MaxTokens:          config.NumPredict,
+			ChatTemplateKwargs: map[string]any{"enable_thinking": false},
 		}
-		for _, message := range kept {
-			request.Messages = append(request.Messages, message)
-		}
-		request.Tools = tools
-		return request, kept, nil
+		return request, system, kept, nil
 	}
 
 	a.Health.Touch()
@@ -553,7 +542,7 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 
 	started := a.Now()
 	for _, try := range attempts {
-		request, sentMessages, err := buildRequest(try.level, try.target)
+		request, system, sentMessages, err := buildRequest(try.level, try.target)
 		if err != nil {
 			log.Printf("[chat] %s prompt: %v", correlationID, err)
 			writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL", "prompt files unreadable"))
@@ -578,15 +567,15 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		header.Set(config.API.Headers.FeatureLevel, string(try.level))
 		w.WriteHeader(http.StatusOK)
 
-		// Cut the reply if it starts reciting the system prompt's rules; keep a copy of what was sent for the logs.
+		// Translate vLLM SSE -> NDJSON and cut the reply if it starts reciting the system prompt's rules.
 		var sent bytes.Buffer
-		system := request.Messages[0].(clientMessage).Content
-		thinkingChars, streamErr := a.guard.Stream(io.MultiWriter(w, &sent), flusher(w), upstream.Body, a.guard.SecretWindows(system), func() {
+		ndjsonStream := OpenAIToOllamaStream(try.target.Model, upstream.Body)
+		thinkingChars, streamErr := a.guard.Stream(io.MultiWriter(w, &sent), flusher(w), ndjsonStream, a.guard.SecretWindows(system), func() {
 			log.Printf("[guard] %s reply cut: it repeated the system prompt", correlationID)
 			a.Store.LogOps(map[string]any{"kind": "prompt_leak_blocked", "correlation_id": correlationID, "role": who.Role})
 			a.Logger.Emit("warn", "prompt_leak_blocked", map[string]any{"correlation_id": correlationID, "role": who.Role})
 		})
-		upstream.Body.Close()
+		ndjsonStream.Close()
 		done()
 		if streamErr != nil {
 			log.Printf("[chat] %s stream ended early: %v", correlationID, streamErr)

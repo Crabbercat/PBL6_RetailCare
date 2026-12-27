@@ -81,7 +81,7 @@ func TestAdminLlmTargetAuthAndGet(t *testing.T) {
 func TestAdminLlmTargetCheckAndUpdate(t *testing.T) {
 	var seenAuth string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/tags" {
+		if r.URL.Path != "/v1/models" {
 			http.NotFound(w, r)
 			return
 		}
@@ -91,7 +91,7 @@ func TestAdminLlmTargetCheckAndUpdate(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"models":[{"name":"qwen3:8b"},{"name":"llama3:latest"}]}`))
+		_, _ = w.Write([]byte(`{"data":[{"id":"qwen3:8b"},{"id":"llama3"}]}`))
 	}))
 	defer upstream.Close()
 
@@ -224,7 +224,8 @@ func TestStdoutEmitsLlmCallWarnAfterSlowLlmCall(t *testing.T) {
 	// Set threshold to 10ms and sleep 25ms in fake LLM so latencyMs > slowLlmWarnMs
 	slowLLM := newFakeLLM(t, func(_ llmCall, w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(25 * time.Millisecond)
-		_, _ = w.Write([]byte(okLines("Phản hồi chậm")))
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(okSSE("Phản hồi chậm")))
 	})
 	defer slowLLM.Close()
 
@@ -251,5 +252,63 @@ func TestStdoutEmitsLlmCallWarnAfterSlowLlmCall(t *testing.T) {
 	}
 	if callIdx < 0 || warnIdx != callIdx+1 {
 		t.Fatalf("expected llm_call_warn immediately after llm_call, got callIdx=%d warnIdx=%d lines=%v", callIdx, warnIdx, lines)
+	}
+}
+
+func TestOpenAIToOllamaStreamTranslatesToolCallsAndDropsReasoning(t *testing.T) {
+	sse := strings.Join([]string{
+		`data: {"model":"qwen3-vllm","choices":[{"delta":{"reasoning_content":"secret chain of thought"},"finish_reason":null}]}`,
+		`data: {"model":"qwen3-vllm","choices":[{"delta":{"content":"Xin chào "},"finish_reason":null}]}`,
+		`data: {"model":"qwen3-vllm","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"list_my_","arguments":"{\"status\":"}}]},"finish_reason":null}]}`,
+		`data: {"model":"qwen3-vllm","choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"repairs","arguments":"\"OPEN\"}"}}]},"finish_reason":"tool_calls"}]}`,
+		`data: {"model":"qwen3-vllm","choices":[],"usage":{"prompt_tokens":120,"completion_tokens":15}}`,
+		`data: [DONE]`,
+	}, "\n\n") + "\n\n"
+
+	llm := newFakeLLM(t, func(_ llmCall, w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(sse))
+	})
+	app := buildApp(t, nil, llm, nil)
+	res := app.chat(adminToken(), map[string]any{
+		"messages": []map[string]any{{"role": "user", "content": "Xem đơn của tôi"}},
+	}, nil)
+	if res.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", res.Code, res.Body.String())
+	}
+	if strings.Contains(res.Body.String(), "secret chain of thought") {
+		t.Fatalf("reasoning_content must be dropped, got: %s", res.Body.String())
+	}
+	summary := SummarizeStream(res.Body.String())
+	if summary.Content != "Xin chào " {
+		t.Fatalf("unexpected content: %q", summary.Content)
+	}
+	if len(summary.ToolCalls) != 1 || !strings.Contains(string(summary.ToolCalls[0]), `"list_my_repairs"`) || !strings.Contains(string(summary.ToolCalls[0]), `"OPEN"`) {
+		t.Fatalf("unexpected tool calls: %v", summary.ToolCalls)
+	}
+	if summary.PromptTokens == nil || *summary.PromptTokens != 120 || summary.OutputTokens == nil || *summary.OutputTokens != 15 {
+		t.Fatalf("unexpected usage: prompt=%v output=%v", summary.PromptTokens, summary.OutputTokens)
+	}
+}
+
+func TestWarmUpRolesLogsLlmWarmup(t *testing.T) {
+	llm := newFakeLLM(t, func(_ llmCall, w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`))
+	})
+	app := buildApp(t, nil, llm, nil)
+	app.do(http.MethodGet, base+"/config", adminToken(), nil, nil)
+	waitFor(t, func() bool {
+		return strings.Contains(app.stdout.String(), `"event":"llm_warmup"`)
+	})
+	lines := parseStdoutLines(t, app.stdout.String())
+	var sawWarmup bool
+	for _, line := range lines {
+		if line["event"] == "llm_warmup" && line["ok"] == true {
+			sawWarmup = true
+		}
+	}
+	if !sawWarmup {
+		t.Fatalf("expected llm_warmup(ok=true) in stdout, got %v", lines)
 	}
 }

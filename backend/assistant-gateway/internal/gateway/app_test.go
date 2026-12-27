@@ -83,12 +83,12 @@ func TestConfigReturnsRoleLevelConsentToolsAndWarmsUp(t *testing.T) {
 	if response.Header().Get("X-Correlation-Id") == "" {
 		t.Error("no correlation id")
 	}
-	// An empty /api/chat loads the model (GET /api/tags would not), with the same num_ctx as chat requests so Ollama
-	// does not reload it on the first real turn.
+	// WarmUpRoles pre-warms vLLM prefix cache with system prompt + tools (max_tokens=1, enable_thinking=false).
 	waitFor(t, func() bool { return len(llm.Calls()) == 1 })
 	warm := llm.Calls()[0]
-	if warm.Path != "/api/chat" || warm.Body["keep_alive"] != "30m" || len(warm.Body["messages"].([]any)) != 0 ||
-		warm.Body["options"].(map[string]any)["num_ctx"] != float64(app.config.NumCtx) || warm.Body["model"] == "" {
+	kwargs, _ := warm.Body["chat_template_kwargs"].(map[string]any)
+	if warm.Path != "/v1/chat/completions" || warm.Body["max_tokens"] != float64(1) || warm.Body["stream"] != false ||
+		len(warm.Body["messages"].([]any)) != 2 || kwargs["enable_thinking"] != false || warm.Body["model"] == "" {
 		t.Errorf("warm-up %v", warm)
 	}
 	if warm.Header.Get("Authorization") != "Bearer llm-key" {
@@ -129,7 +129,8 @@ func TestChatInjectsRolePromptDropsClientSystemAndStreams(t *testing.T) {
 		t.Errorf("body %q", response.Body.String())
 	}
 	sent := llm.Calls()[0]
-	if sent.Path != "/api/chat" || sent.Header.Get("Authorization") != "Bearer llm-key" || sent.Body["model"] != "qwen3:4b-instruct" {
+	kwargs, _ := sent.Body["chat_template_kwargs"].(map[string]any)
+	if sent.Path != "/v1/chat/completions" || sent.Header.Get("Authorization") != "Bearer llm-key" || sent.Body["model"] != "qwen3:4b-instruct" || kwargs["enable_thinking"] != false {
 		t.Errorf("sent %v", sent)
 	}
 	systems := 0
@@ -145,8 +146,8 @@ func TestChatInjectsRolePromptDropsClientSystemAndStreams(t *testing.T) {
 	if systems != 1 {
 		t.Errorf("system messages %d", systems)
 	}
-	if options := sent.Body["options"].(map[string]any); options["num_ctx"] != float64(app.config.NumCtx) || options["num_predict"] != float64(app.config.NumPredict) {
-		t.Errorf("options %v", options)
+	if sent.Body["max_tokens"] != float64(app.config.NumPredict) {
+		t.Errorf("max_tokens %v", sent.Body["max_tokens"])
 	}
 }
 

@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -8,7 +9,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,14 +32,14 @@ func setAuth(request *http.Request, apiKey string) {
 	}
 }
 
-// PostChat POSTs an Ollama /api/chat request. It fails if the response headers (≈ first token, Ollama flushes headers
-// with the first chunk) do not arrive within firstByteTimeout. Once streaming has started there is no Gateway
-// deadline; the client aborts through ctx. The caller closes the body and calls done when the stream is over.
+// PostChat POSTs a vLLM / OpenAI-compatible /v1/chat/completions request. It fails if response headers do not arrive
+// within firstByteTimeout. Once streaming has started there is no Gateway deadline; the client aborts through ctx.
+// The caller closes the body and calls done when the stream is over.
 func PostChat(ctx context.Context, client *http.Client, target LlmTarget, body []byte, firstByteTimeout time.Duration) (*http.Response, func(), error) {
 	ctx, cancel := context.WithCancel(ctx)
 	var timedOut atomic.Bool
 	timer := time.AfterFunc(firstByteTimeout, func() { timedOut.Store(true); cancel() })
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target.BaseURL+"/api/chat", bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target.BaseURL+"/v1/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		timer.Stop()
 		cancel()
@@ -64,118 +66,345 @@ func PostChat(ctx context.Context, client *http.Client, target LlmTarget, body [
 	return response, cancel, nil
 }
 
+// ToOpenAIMessages translates client messages (Ollama/LangChain format) into OpenAI/vLLM messages, ensuring
+// assistant tool_calls carry stringified arguments + IDs and subsequent tool messages carry matching tool_call_id.
+func ToOpenAIMessages(system string, msgs []clientMessage) []map[string]any {
+	out := make([]map[string]any, 0, len(msgs)+1)
+	out = append(out, map[string]any{"role": "system", "content": system})
+	var pendingIDs []string
+	nextCallID := 1
+	for _, msg := range msgs {
+		switch msg.Role {
+		case "assistant":
+			entry := map[string]any{"role": "assistant", "content": msg.Content}
+			if len(msg.ToolCalls) > 0 && string(msg.ToolCalls) != "null" {
+				var rawCalls []struct {
+					ID       string `json:"id"`
+					Type     string `json:"type"`
+					Function struct {
+						Name      string          `json:"name"`
+						Arguments json.RawMessage `json:"arguments"`
+					} `json:"function"`
+				}
+				if json.Unmarshal(msg.ToolCalls, &rawCalls) == nil && len(rawCalls) > 0 {
+					pendingIDs = pendingIDs[:0]
+					formatted := make([]map[string]any, 0, len(rawCalls))
+					for _, tc := range rawCalls {
+						id := tc.ID
+						if id == "" {
+							id = "call_" + strconv.Itoa(nextCallID)
+							nextCallID++
+						}
+						pendingIDs = append(pendingIDs, id)
+						argsStr := "{}"
+						if len(tc.Function.Arguments) > 0 {
+							var asString string
+							if json.Unmarshal(tc.Function.Arguments, &asString) == nil {
+								argsStr = asString
+							} else {
+								argsStr = string(tc.Function.Arguments)
+							}
+						}
+						formatted = append(formatted, map[string]any{
+							"id":   id,
+							"type": "function",
+							"function": map[string]any{
+								"name":      tc.Function.Name,
+								"arguments": argsStr,
+							},
+						})
+					}
+					entry["tool_calls"] = formatted
+				}
+			}
+			out = append(out, entry)
+		case "tool":
+			callID := "call_" + strconv.Itoa(nextCallID)
+			if len(pendingIDs) > 0 {
+				callID = pendingIDs[0]
+				pendingIDs = pendingIDs[1:]
+			} else {
+				nextCallID++
+			}
+			entry := map[string]any{"role": "tool", "tool_call_id": callID, "content": msg.Content}
+			if msg.ToolName != "" {
+				entry["name"] = msg.ToolName
+			}
+			out = append(out, entry)
+		default:
+			out = append(out, map[string]any{"role": msg.Role, "content": msg.Content})
+		}
+	}
+	return out
+}
+
+// OpenAIToOllamaStream translates a vLLM/OpenAI SSE stream into Ollama NDJSON lines so LeakGuard, SummarizeStream,
+// and the frontend ChatOllama client work without changes. Any reasoning/thinking deltas are dropped.
+func OpenAIToOllamaStream(model string, src io.ReadCloser) io.ReadCloser {
+	pr, pw := io.Pipe()
+	go func() {
+		defer src.Close()
+		defer pw.Close()
+
+		type accTool struct {
+			id   string
+			name string
+			args strings.Builder
+		}
+		toolCalls := map[int]*accTool{}
+		var promptTokens, outputTokens *int
+		doneReason := "stop"
+
+		writeLine := func(payload map[string]any) {
+			line := append(Marshal(payload), '\n')
+			_, _ = pw.Write(line)
+		}
+
+		flushTools := func() {
+			if len(toolCalls) == 0 {
+				return
+			}
+			indices := make([]int, 0, len(toolCalls))
+			for idx := range toolCalls {
+				indices = append(indices, idx)
+			}
+			sort.Ints(indices)
+			list := make([]map[string]any, 0, len(indices))
+			for _, idx := range indices {
+				tc := toolCalls[idx]
+				rawArgs := strings.TrimSpace(tc.args.String())
+				var argsObj any = map[string]any{}
+				if rawArgs != "" {
+					var parsed any
+					if json.Unmarshal([]byte(rawArgs), &parsed) == nil && parsed != nil {
+						argsObj = parsed
+					}
+				}
+				entry := map[string]any{
+					"function": map[string]any{
+						"name":      tc.name,
+						"arguments": argsObj,
+					},
+				}
+				if tc.id != "" {
+					entry["id"] = tc.id
+				}
+				list = append(list, entry)
+			}
+			toolCalls = map[int]*accTool{}
+			writeLine(map[string]any{
+				"model": model,
+				"message": map[string]any{
+					"role":       "assistant",
+					"content":    "",
+					"tool_calls": list,
+				},
+				"done": false,
+			})
+		}
+
+		scanner := bufio.NewScanner(src)
+		scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+		for scanner.Scan() {
+			line := strings.TrimSpace(scanner.Text())
+			if line == "" || strings.HasPrefix(line, ":") {
+				continue
+			}
+			if !strings.HasPrefix(line, "data:") {
+				continue
+			}
+			data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+			if data == "[DONE]" {
+				break
+			}
+			var chunk struct {
+				Model   string `json:"model"`
+				Choices []struct {
+					Delta struct {
+						Content   string `json:"content"`
+						ToolCalls []struct {
+							Index    int    `json:"index"`
+							ID       string `json:"id"`
+							Function struct {
+								Name      string `json:"name"`
+								Arguments string `json:"arguments"`
+							} `json:"function"`
+						} `json:"tool_calls"`
+					} `json:"delta"`
+					FinishReason *string `json:"finish_reason"`
+				} `json:"choices"`
+				Usage *struct {
+					PromptTokens     int `json:"prompt_tokens"`
+					CompletionTokens int `json:"completion_tokens"`
+				} `json:"usage"`
+				Error *struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			if json.Unmarshal([]byte(data), &chunk) != nil {
+				continue
+			}
+			if chunk.Error != nil && chunk.Error.Message != "" {
+				writeLine(map[string]any{"error": chunk.Error.Message, "done": true})
+				return
+			}
+			if chunk.Model != "" {
+				model = chunk.Model
+			}
+			if chunk.Usage != nil {
+				pt, ct := chunk.Usage.PromptTokens, chunk.Usage.CompletionTokens
+				promptTokens, outputTokens = &pt, &ct
+			}
+			for _, choice := range chunk.Choices {
+				if choice.Delta.Content != "" {
+					writeLine(map[string]any{
+						"model": model,
+						"message": map[string]any{
+							"role":    "assistant",
+							"content": choice.Delta.Content,
+						},
+						"done": false,
+					})
+				}
+				for _, tc := range choice.Delta.ToolCalls {
+					acc, ok := toolCalls[tc.Index]
+					if !ok {
+						acc = &accTool{}
+						toolCalls[tc.Index] = acc
+					}
+					if tc.ID != "" {
+						acc.id = tc.ID
+					}
+					if tc.Function.Name != "" {
+						acc.name += tc.Function.Name
+					}
+					if tc.Function.Arguments != "" {
+						acc.args.WriteString(tc.Function.Arguments)
+					}
+				}
+				if choice.FinishReason != nil && *choice.FinishReason != "" {
+					if *choice.FinishReason == "tool_calls" {
+						doneReason = "stop"
+					} else {
+						doneReason = *choice.FinishReason
+					}
+					flushTools()
+				}
+			}
+		}
+
+		flushTools()
+		final := map[string]any{
+			"model":       model,
+			"message":     map[string]any{"role": "assistant", "content": ""},
+			"done":        true,
+			"done_reason": doneReason,
+		}
+		if promptTokens != nil {
+			final["prompt_eval_count"] = *promptTokens
+		}
+		if outputTokens != nil {
+			final["eval_count"] = *outputTokens
+		}
+		writeLine(final)
+	}()
+	return pr
+}
+
 var (
 	warmingMu sync.Mutex
 	warmingUp = map[string]bool{}
 )
 
-// WarmUp fires a warm-up when the chat opens: an /api/chat with no messages makes Ollama load the model (and wakes a
-// scaled-to-zero Modal container). numCtx must match chat requests, otherwise Ollama reloads the model on the first
-// turn. One warm-up per target at a time; timeout must cover a Modal cold start, since aborting earlier makes Ollama
-// abort the load.
-func WarmUp(client *http.Client, target LlmTarget, keepAlive string, numCtx int, timeout time.Duration) {
+// WarmUpRoles pre-warms vLLM prefix cache by sending the system prompt and tools for each configured role
+// (max_tokens=1, stream=false, enable_thinking=false) and logs each attempt as `llm_warmup`.
+func WarmUpRoles(client *http.Client, target LlmTarget, prompts *PromptBuilder, tools []ContractTool,
+	roles []UserRole, levels map[UserRole]FeatureLevel, timeout time.Duration, logger *StdoutLogger) {
+	if len(roles) == 0 {
+		return
+	}
+	key := target.BaseURL + "\x00" + target.Model
 	warmingMu.Lock()
-	if warmingUp[target.BaseURL] {
+	if warmingUp[key] {
 		warmingMu.Unlock()
 		return
 	}
-	warmingUp[target.BaseURL] = true
+	warmingUp[key] = true
 	warmingMu.Unlock()
-	body := Marshal(map[string]any{"model": target.Model, "messages": []any{}, "keep_alive": keepAlive, "options": map[string]any{"num_ctx": numCtx}})
+
 	go func() {
 		defer func() {
 			warmingMu.Lock()
-			delete(warmingUp, target.BaseURL)
+			delete(warmingUp, key)
 			warmingMu.Unlock()
 		}()
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
-		defer cancel()
-		request, err := http.NewRequestWithContext(ctx, http.MethodPost, target.BaseURL+"/api/chat", bytes.NewReader(body))
-		if err != nil {
-			return
-		}
-		setAuth(request, target.APIKey)
-		if response, err := client.Do(request); err == nil {
-			_, _ = io.Copy(io.Discard, response.Body)
-			response.Body.Close()
+		for _, role := range roles {
+			level := levels[role]
+			if level == LevelOff || level == "" {
+				continue
+			}
+			started := time.Now()
+			system, err := prompts.Build(role, level, nil)
+			if err != nil {
+				logger.Emit("warn", "llm_warmup", map[string]any{
+					"role": role, "model": target.Model, "base_url": target.BaseURL,
+					"latency_ms": time.Since(started).Milliseconds(), "ok": false, "error": err.Error(),
+				})
+				continue
+			}
+			var roleTools []OllamaTool
+			for _, tool := range ToolsFor(tools, role, level) {
+				roleTools = append(roleTools, ToOllamaTool(tool))
+			}
+			payload := map[string]any{
+				"model":                target.Model,
+				"messages":             []map[string]any{{"role": "system", "content": system}, {"role": "user", "content": "ping"}},
+				"max_tokens":           1,
+				"stream":               false,
+				"chat_template_kwargs": map[string]any{"enable_thinking": false},
+			}
+			if len(roleTools) > 0 {
+				payload["tools"] = roleTools
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
+			req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, target.BaseURL+"/v1/chat/completions", bytes.NewReader(Marshal(payload)))
+			if reqErr != nil {
+				cancel()
+				logger.Emit("warn", "llm_warmup", map[string]any{
+					"role": role, "model": target.Model, "base_url": target.BaseURL,
+					"latency_ms": time.Since(started).Milliseconds(), "ok": false, "error": reqErr.Error(),
+				})
+				continue
+			}
+			setAuth(req, target.APIKey)
+			resp, doErr := client.Do(req)
+			cancel()
+			if doErr != nil {
+				logger.Emit("warn", "llm_warmup", map[string]any{
+					"role": role, "model": target.Model, "base_url": target.BaseURL,
+					"latency_ms": time.Since(started).Milliseconds(), "ok": false, "error": doErr.Error(),
+				})
+				continue
+			}
+			_, _ = io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+				logger.Emit("warn", "llm_warmup", map[string]any{
+					"role": role, "model": target.Model, "base_url": target.BaseURL,
+					"latency_ms": time.Since(started).Milliseconds(), "ok": false,
+					"error": fmt.Sprintf("/v1/chat/completions responded %d", resp.StatusCode),
+				})
+				continue
+			}
+			logger.Emit("info", "llm_warmup", map[string]any{
+				"role": role, "model": target.Model, "base_url": target.BaseURL,
+				"latency_ms": time.Since(started).Milliseconds(), "ok": true,
+			})
 		}
 	}()
 }
 
-// Thinking decides the `think` field per model (ADR-013, selective thinking): a model with the `thinking` capability
-// (Ollama /api/show) thinks only on the first call of a turn, where it must classify the question and pick tools, and
-// not on the calls that answer from tool results. A model without the capability gets no `think` field, since some
-// reject it. Each model is asked once; a failed lookup is not remembered (asked again next time) and sends
-// `think: false`.
-type Thinking struct {
-	client  *http.Client
-	timeout time.Duration
-	mu      sync.Mutex
-	known   map[string]bool
-}
-
-// NewThinking creates the lookup; timeout bounds each /api/show call.
-func NewThinking(client *http.Client, timeout time.Duration) *Thinking {
-	return &Thinking{client: client, timeout: timeout, known: map[string]bool{}}
-}
-
-var (
-	thinkOff = false
-	thinkOn  = true
-)
-
-// Flag is the `think` value to send to target: true on the first call of a turn (plan), false otherwise, or nil to
-// leave the field out for a model that cannot think.
-func (t *Thinking) Flag(ctx context.Context, target LlmTarget, plan bool) *bool {
-	key := target.BaseURL + "\x00" + target.Model
-	t.mu.Lock()
-	supports, found := t.known[key]
-	t.mu.Unlock()
-	if !found {
-		capabilities, err := modelCapabilities(ctx, t.client, target, t.timeout)
-		if err != nil {
-			return &thinkOff
-		}
-		supports = slices.Contains(capabilities, "thinking")
-		t.mu.Lock()
-		t.known[key] = supports
-		t.mu.Unlock()
-	}
-	if !supports {
-		return nil
-	}
-	if plan {
-		return &thinkOn
-	}
-	return &thinkOff
-}
-
-func modelCapabilities(ctx context.Context, client *http.Client, target LlmTarget, timeout time.Duration) ([]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target.BaseURL+"/api/show", bytes.NewReader(Marshal(map[string]any{"model": target.Model})))
-	if err != nil {
-		return nil, err
-	}
-	setAuth(request, target.APIKey)
-	response, err := client.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, fmt.Errorf("/api/show responded %d", response.StatusCode)
-	}
-	var body struct {
-		Capabilities []string `json:"capabilities"`
-	}
-	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
-		return nil, err
-	}
-	return body.Capabilities, nil
-}
-
-// Embed calls Ollama /api/embed: one vector per input.
+// Embed calls /api/embed: one vector per input.
 func Embed(ctx context.Context, client *http.Client, target EmbedTarget, inputs []string) ([][]float64, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(target.TimeoutMs)*time.Millisecond)
 	defer cancel()
@@ -202,8 +431,7 @@ func Embed(ctx context.Context, client *http.Client, target EmbedTarget, inputs 
 	return body.Embeddings, nil
 }
 
-// ChatSummary is the final assistant message rebuilt from an Ollama NDJSON stream, for logging; the timings come from
-// Ollama's last line (nanoseconds there, milliseconds here).
+// ChatSummary is the final assistant message rebuilt from the NDJSON stream, for logging.
 type ChatSummary struct {
 	Content       string
 	ToolCalls     []json.RawMessage
@@ -217,7 +445,7 @@ type ChatSummary struct {
 	Error         string
 }
 
-// SummarizeStream rebuilds the final assistant message from an Ollama NDJSON stream.
+// SummarizeStream rebuilds the final assistant message from an NDJSON stream.
 func SummarizeStream(text string) ChatSummary {
 	summary := ChatSummary{ToolCalls: []json.RawMessage{}}
 	for _, line := range strings.Split(text, "\n") {

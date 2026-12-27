@@ -18,6 +18,7 @@
   },
   "numCtx": 12288,
   "numPredict": 1024,
+  "temperature": 0.2,
   "contextMarginTokens": 1024,
   "keepAlive": "30m",
   "llmApiFile": "llm-api/config.json",

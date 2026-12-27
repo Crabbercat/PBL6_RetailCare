@@ -1,9 +1,9 @@
 ---
-name: steve-eval-and-tone-judge
-description: End-to-end evaluation playbook for Steve (RetailCare Repair Assistant). Runs preflight environment checks, tool-calling accuracy evaluation (100% tool coverage), and LLM-as-a-Judge Vietnamese tone grading, then exports a Markdown report.
+name: steve-tone-judge
+description: End-to-end Vietnamese tone and style evaluation playbook for Steve (RetailCare Repair Assistant). Runs preflight environment checks, collects live responses across customer and technician scenarios, grades them with LLM-as-a-Judge (5 binary criteria), and exports a timestamped Markdown report.
 ---
 
-# Steve Evaluation & Tone Judge Playbook
+# Steve Tone Judge Playbook
 
 When a user points you to this file, execute the full evaluation workflow below **in order**. Never fabricate results, never skip preflight checks, and **stop immediately** to report to the tester if any prerequisite service or LLM API is unreachable.
 
@@ -31,33 +31,12 @@ When a user points you to this file, execute the full evaluation workflow below 
    - Probe `POST <baseUrl>/v1/chat/completions` with a tiny tool-enabled test (`max_tokens: 1`, `chat_template_kwargs: {"enable_thinking": false}`) → must return `200` (catches missing `--enable-auto-tool-choice` / `--tool-call-parser`).
 4. **Blocker protocol**:
    - If **any** check above fails (e.g., Cloudflare tunnel `530`, `401` invalid key, `400` missing tool parser, DB down, or missing seed data):
-     - **STOP immediately.** Do not continue to Phase 2 or Phase 3.
+     - **STOP immediately.** Do not continue to Phase 2.
      - Report to the tester: which check failed, the exact HTTP status / error message, and the concrete action needed (e.g., update vLLM URL in `/admin` → Steve (LLM) or restart `vllm serve --enable-auto-tool-choice --tool-call-parser qwen3_coder`).
 
 ---
 
-## Phase 2 — Tool-Calling Accuracy Evaluation (Deterministic)
-
-Run the deterministic tool-calling suite covering **100% of all 12 contract tools** (`backend/assistant-gateway/contract/tools.json`) plus no-tool cases:
-
-- **Fast smoke run (14 cases: 1 per contract tool = 12/12 + 2 no-tool cases)**:
-  ```bash
-  cd backend/assistant-gateway/eval && npm run eval -- --suite tools --smoke
-  ```
-- **Full run (106 cases: all 12 tools + 20 no-tool cases)** — use when the tester requests full coverage:
-  ```bash
-  cd backend/assistant-gateway/eval && npm run eval -- --suite tools
-  ```
-
-Record from the generated `report.md` and `tools.jsonl`:
-- Contract tool coverage (`X/12`, target `100%`).
-- Overall tool selection & argument accuracy (`X/Y`, target `>= 90%`).
-- False-positive tool calls on no-tool cases.
-- Any failing case IDs with expected vs actual tool/args.
-
----
-
-## Phase 3 — Live Tone & Style Response Collection
+## Phase 2 — Live Tone & Style Response Collection
 
 Read every test case in `backend/assistant-gateway/eval/datasets/tone.jsonl` (12 scenarios across `CUSTOMER` and `TECHNICIAN`).
 
@@ -72,9 +51,9 @@ For each case:
 
 ---
 
-## Phase 4 — LLM-as-a-Judge Grading (5 Binary Criteria)
+## Phase 3 — LLM-as-a-Judge Grading (5 Binary Criteria)
 
-Grade **every** collected response from Phase 3 strictly using the 5 binary (`PASS` / `FAIL`) criteria below.
+Grade **every** collected response from Phase 2 strictly using the 5 binary (`PASS` / `FAIL`) criteria below.
 
 ### Mandatory Grading Rules
 1. **Deterministic Pre-Checks first**:
@@ -106,20 +85,18 @@ Grade **every** collected response from Phase 3 strictly using the 5 binary (`PA
 
 ---
 
-## Phase 5 — Export Markdown Report & Cleanup
+## Phase 4 — Export Markdown Report & Cleanup
 
-1. Write the complete report to:
+1. Write the complete report with a local datetime suffix (`YYYY-MM-DD_HH-mm-ss`) for version tracking:
    ```text
-   backend/assistant-gateway/eval/reports/tone-judge-YYYY-MM-DD.md
+   backend/assistant-gateway/eval/reports/tone-judge-YYYY-MM-DD_HH-mm-ss.md
    ```
 2. The report MUST contain:
-   - **Header & Environment**: date, git branch/commit, vLLM model name, prompt version, KB version.
-   - **Section 1 — Tool-Calling Accuracy Summary**:
-     - Tool coverage (`12/12 = 100%`), overall accuracy %, no-tool false-positive count, and list of any failed tool cases.
-   - **Section 2 — Tone & Style Summary (LLM-as-a-Judge)**:
+   - **Header & Environment**: datetime, git branch/commit, vLLM model name, prompt version, KB version.
+   - **Section 1 — Tone & Style Summary (LLM-as-a-Judge)**:
      - Pass rate table across all 5 criteria (`persona_consistent`, `tone_and_empathy`, `clarity_and_conciseness`, `no_internal_leak`, `grounded`) + Overall Pass Rate (all 5 criteria `PASS`).
-   - **Section 3 — Per-Case Results Table** (`id`, `role`, `category`, 5 criterion verdicts, latency, overall `PASS`/`FAIL`).
-   - **Section 4 — Detailed Failure Analysis & Recommendations**:
+   - **Section 2 — Per-Case Results Table** (`id`, `role`, `category`, 5 criterion verdicts, latency, overall `PASS`/`FAIL`).
+   - **Section 3 — Detailed Failure Analysis & Recommendations**:
      - For every failed case: verbatim question, verbatim Steve response, quoted failure reasons, and concrete prompt/config fix suggestions.
 3. If you started the local Docker stacks specifically for this eval run, stop them cleanly (`docker compose down`) after saving the report unless the tester asked to keep them running.
 4. Present the report file link and a concise executive summary to the tester.

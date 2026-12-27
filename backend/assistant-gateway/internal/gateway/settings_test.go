@@ -76,6 +76,9 @@ func TestAPIContractComesFromConfig(t *testing.T) {
 	if _, has := chatCall.Body["tools"]; has {
 		t.Error("X-Tools: off did not turn tools off")
 	}
+	if got := chatCall.Body["temperature"]; got != 0.2 {
+		t.Errorf("expected temperature 0.2 from config.json, got %v", got)
+	}
 	limited := app.do(http.MethodPost, "/assistant/v2/chat", customer9, map[string]any{"messages": []any{userMessage("chào")}}, nil)
 	if limited.Code != 429 || limited.Header().Get("Retry-After") != "7" {
 		t.Errorf("rate limited %d, Retry-After %q", limited.Code, limited.Header().Get("Retry-After"))
@@ -95,6 +98,9 @@ func TestErrorTextsComeFromThePromptVersion(t *testing.T) {
 
 func TestConfigRejectsWrongMovedSettings(t *testing.T) {
 	cases := map[string]func(map[string]any){
+		`"temperature" phải là số thực trong [0, 2]`: func(f map[string]any) {
+			f["temperature"] = 2.5
+		},
 		`"data.masking.email.pattern" không phải biểu thức chính quy hợp lệ`: func(f map[string]any) {
 			f["data"].(map[string]any)["masking"].(map[string]any)["email"] = map[string]any{"pattern": "(", "replacement": "<EMAIL>"}
 		},

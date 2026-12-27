@@ -74,7 +74,7 @@
         "TECHNICIAN",
         "CUSTOMER"
       ],
-      "description": "Xem chi tiết một YÊU CẦU sửa chữa theo request_id và các thiết bị trong đó, kèm tên máy; với kỹ thuật viên có cả tên khách hàng, không cần tìm khách riêng (UC-02, UC-07). Khi người dùng nói \"phiếu <số>\" thì đó là repair_id, dùng get_repair_record.",
+      "description": "CHỈ dùng khi người dùng nói \"yêu cầu <số>\" (request_id) để xem chi tiết yêu cầu sửa chữa và các thiết bị trong đó, kèm tên máy; với kỹ thuật viên có cả tên khách hàng (UC-02, UC-07). KHÔNG dùng cho \"phiếu <số>\" (hãy dùng get_repair_record).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -97,7 +97,7 @@
         "TECHNICIAN",
         "CUSTOMER"
       ],
-      "description": "Xem PHIẾU sửa chữa theo repair_id (\"phiếu <số>\"): trạng thái, chẩn đoán, chi phí, kết quả (UC-07, UC-08).",
+      "description": "Dùng tool này khi người dùng hỏi về \"phiếu <số>\" (repair_id): xem trạng thái, chẩn đoán, chi phí/báo giá, kết quả sửa chữa, ai đang giữ phiếu (UC-02, UC-07, UC-08).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -184,7 +184,7 @@
       "roles": [
         "TECHNICIAN"
       ],
-      "description": "Ghi chẩn đoán, loại sửa chữa và chi phí cho phiếu (repair_id) đang Đang chẩn đoán; phiếu chuyển sang Chờ khách hàng xác nhận (UC-03). Gọi khi kỹ thuật viên đưa chẩn đoán và giá; người dùng sẽ xác nhận trên thẻ. \"không bảo hành\" là REPAIR, \"1,5 triệu\" là 1500000.",
+      "description": "Ghi chẩn đoán, loại sửa chữa và chi phí cho phiếu (repair_id) đang Đang chẩn đoán; phiếu chuyển sang Chờ khách hàng xác nhận (UC-03). Gọi NGAY khi kỹ thuật viên đưa chẩn đoán hoặc báo giá (vd. \"Báo giá phiếu 9001: ...\", \"Phiếu 9001 bị ...\"), không cần đọc phiếu trước; người dùng sẽ xác nhận trên thẻ. \"không bảo hành\" / \"khách trả tiền\" là REPAIR, \"bảo hành\" / \"miễn phí\" là WARRANTY, \"1,5 triệu\" là 1500000.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -227,7 +227,7 @@
       "roles": [
         "TECHNICIAN"
       ],
-      "description": "Đổi trạng thái phiếu: nhận việc (DIAGNOSING), không sửa được (UNREPAIRABLE, bắt buộc note), hoặc xác nhận bàn giao máy cho khách (RETURNED) (UC-04). Lưu ý: khi kỹ thuật viên chọn RETURNED, hệ thống ghi nhận bàn giao và gửi thông báo cho khách, cần thêm bên khách hàng xác nhận thì mới hoàn tất chuyển sang Đã trả máy (hoặc tự chốt sau 24 giờ). Sửa xong thì dùng complete_repair.",
+      "description": "Đổi trạng thái phiếu (repair_id): nhận việc / bắt đầu chẩn đoán (DIAGNOSING), không sửa được (UNREPAIRABLE, bắt buộc note), hoặc xác nhận bàn giao máy cho khách (RETURNED) (UC-04). Gọi NGAY khi kỹ thuật viên nói \"nhận phiếu\", \"nhận việc\", \"bắt đầu chẩn đoán\", \"không sửa được\" hoặc \"trả máy\" kèm mã phiếu — không cần đọc phiếu trước và không hỏi lại trong chat. Lưu ý: khi kỹ thuật viên chọn RETURNED, hệ thống ghi nhận bàn giao và gửi thông báo cho khách, cần thêm bên khách hàng xác nhận thì mới hoàn tất chuyển sang Đã trả máy (hoặc tự chốt sau 24 giờ). Sửa xong thì dùng complete_repair.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -310,7 +310,7 @@
       "roles": [
         "TECHNICIAN"
       ],
-      "description": "Hoàn tất sửa chữa (\"sửa xong\", \"đã hoàn thành\") và ghi kết quả cho phiếu đang Đang sửa chữa (UC-05).",
+      "description": "Hoàn tất sửa chữa và ghi kết quả cho phiếu (repair_id) đang Đang sửa chữa (UC-05). Gọi NGAY khi kỹ thuật viên báo \"sửa xong\" hoặc \"đã hoàn thành\" kèm kết quả (vd. \"Phiếu 9003 sửa xong rồi, đã thay pin mới\", \"Phiếu 9003 đã hoàn thành: thay bàn phím\"), không cần đọc phiếu trước và không bảo kỹ thuật viên tự gọi công cụ.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -338,7 +338,7 @@
       "roles": [
         "CUSTOMER"
       ],
-      "description": "Khách hàng đồng ý (APPROVE) hoặc từ chối (REJECT) sửa chữa khi phiếu đang Chờ khách hàng xác nhận (UC-09). Không hoàn tác được.",
+      "description": "Khách hàng đồng ý (APPROVE) hoặc từ chối (REJECT) sửa chữa cho phiếu (repair_id) đang Chờ khách hàng xác nhận (UC-09). Gọi NGAY khi khách nói \"ok sửa\", \"đồng ý\", \"chấp nhận\", \"không sửa nữa\", \"không đồng ý\" hoặc \"huỷ sửa\" kèm mã phiếu (vd. \"Không sửa phiếu 9002 nữa\" -> REJECT, \"Huỷ sửa chữa phiếu 9002\" -> REJECT) — không đọc phiếu trước và KHÔNG hỏi xác nhận bằng chữ vì hệ thống sẽ hiện thẻ xác nhận. Không hoàn tác được.",
       "parameters": {
         "type": "object",
         "properties": {

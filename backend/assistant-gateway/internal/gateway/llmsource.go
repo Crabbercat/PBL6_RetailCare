@@ -1,9 +1,15 @@
 package gateway
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -79,4 +85,101 @@ func (s *LlmSource) Current() LlmTarget {
 		}
 	}
 	return s.current
+}
+
+// NormalizeLlmURL validates and normalizes a chat model API URL (strips trailing slashes and optional /v1 suffix).
+func NormalizeLlmURL(raw string) (string, error) {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
+	trimmed = strings.TrimSuffix(trimmed, "/v1")
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return "", fmt.Errorf("URL không hợp lệ (cần http:// hoặc https://): %q", raw)
+	}
+	return trimmed, nil
+}
+
+// CheckLlmTarget probes GET <baseUrl>/api/tags and verifies that the target model is available.
+func CheckLlmTarget(ctx context.Context, client *http.Client, target LlmTarget) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.BaseURL+"/api/tags", nil)
+	if err != nil {
+		return fmt.Errorf("không tạo được yêu cầu kiểm tra: %w", err)
+	}
+	if target.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+target.APIKey)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("không kết nối được %s: %v", target.BaseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return fmt.Errorf("API key sai (401)")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("%s/api/tags trả mã %d", target.BaseURL, resp.StatusCode)
+	}
+	var payload struct {
+		Models []struct {
+			Name string `json:"name"`
+		} `json:"models"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return fmt.Errorf("phản hồi /api/tags không hợp lệ: %v", err)
+	}
+	names := make([]string, 0, len(payload.Models))
+	for _, m := range payload.Models {
+		names = append(names, m.Name)
+		if m.Name == target.Model || m.Name == target.Model+":latest" {
+			return nil
+		}
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("%s chưa có model %s (chưa có model nào)", target.BaseURL, target.Model)
+	}
+	return fmt.Errorf("%s chưa có model %s (đang có: %s)", target.BaseURL, target.Model, strings.Join(names, ", "))
+}
+
+// Update atomically writes llm-api/config.json (0600) and updates the in-memory target immediately.
+func (s *LlmSource) Update(target LlmTarget) (LlmTarget, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prev := s.current
+	var apiKey any
+	if target.APIKey != "" {
+		apiKey = target.APIKey
+	}
+	content, err := json.MarshalIndent(map[string]any{
+		"llm": map[string]any{
+			"baseUrl": target.BaseURL,
+			"apiKey":  apiKey,
+			"model":   target.Model,
+		},
+	}, "", "  ")
+	if err != nil {
+		return prev, err
+	}
+	content = append(content, '\n')
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
+		return prev, err
+	}
+	tmp := fmt.Sprintf("%s.%d.tmp", s.path, os.Getpid())
+	if err := os.WriteFile(tmp, content, 0o600); err != nil {
+		return prev, err
+	}
+	if err := os.Chmod(tmp, 0o600); err != nil {
+		_ = os.Remove(tmp)
+		return prev, err
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		_ = os.Remove(tmp)
+		return prev, err
+	}
+	if info, err := os.Stat(s.path); err == nil {
+		s.modTime, s.size = info.ModTime(), info.Size()
+	}
+	s.current = target
+	if target != prev && s.OnChange != nil {
+		s.OnChange(target)
+	}
+	return prev, nil
 }

@@ -180,20 +180,40 @@ func main() {
 		}
 	}()
 
+	logger := gateway.NewStdoutLogger(os.Stdout, time.Now, config.Data.TimestampLayout)
 	health := gateway.NewLlmHealth(b.llm.Current, config.Health, config.FallbackLLM != nil, client, now)
+	health.OnChange = func(from, to gateway.LlmStatus, reason string) {
+		level := "info"
+		if to == "unavailable" || to == "degraded" {
+			level = "warn"
+		}
+		logger.Emit(level, "llm_health_changed", map[string]any{
+			"from": from, "to": to, "reason": reason, "model": b.llm.Current().Model,
+		})
+	}
 	health.Start(ctx)
-	// connect-llm.sh may replace llm-api/config.json while serving: the next request uses the new model.
-	b.llm.OnChange = func(gateway.LlmTarget) { health.Reset() }
+	// connect-llm.sh or /admin/llm-target may replace llm-api/config.json while serving: the next request uses the new model.
+	b.llm.OnChange = func(target gateway.LlmTarget) {
+		health.Reset()
+		logger.Emit("info", "llm_target_changed", map[string]any{
+			"new_model": target.Model, "new_base_url": target.BaseURL, "has_api_key": target.APIKey != "",
+		})
+	}
 	b.llm.Reported = func(problems []string) {
 		fmt.Fprintf(os.Stderr, "\n%s\n\n", gateway.FormatConfigError("FILE MODEL CHAT MỚI KHÔNG HỢP LỆ, VẪN DÙNG MODEL CŨ", problems,
 			"Chạy lại scripts/connect-llm.sh.", gateway.StderrIsTerminal()))
 	}
 
 	handler := gateway.NewHandler(gateway.Deps{
-		Config: config, LLM: b.llm, Prompts: b.prompts, Store: store, Tools: b.tools, Retriever: retriever, Health: health, Client: client, Now: now,
+		Config: config, LLM: b.llm, Prompts: b.prompts, Store: store, Tools: b.tools, Retriever: retriever, Health: health, Client: client, Logger: logger, Now: now,
+	})
+	currentLLM := b.llm.Current()
+	logger.Emit("info", "gateway_started", map[string]any{
+		"port": config.Port, "prompt_version": b.prompts.Version, "kb_version": b.kb.Version,
+		"llm_model": currentLLM.Model, "llm_base_url": currentLLM.BaseURL, "has_api_key": currentLLM.APIKey != "",
 	})
 	log.Printf("[gateway] listening on :%d; model %s at %s; kb %d docs (%s); %d tools; levels %v; retrieval for %v",
-		config.Port, b.llm.Current().Model, b.llm.Current().BaseURL, len(b.kb.Docs), b.kb.Version, len(b.tools), config.FeatureLevel, ragRoles(b.prompts))
+		config.Port, currentLLM.Model, currentLLM.BaseURL, len(b.kb.Docs), b.kb.Version, len(b.tools), config.FeatureLevel, ragRoles(b.prompts))
 	if err := http.ListenAndServe(fmt.Sprintf(":%d", config.Port), handler); err != nil {
 		log.Fatal(err)
 	}

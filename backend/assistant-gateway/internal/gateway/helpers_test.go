@@ -207,6 +207,7 @@ type testApp struct {
 	prompts *PromptBuilder
 	llm     *LlmSource
 	llmFile string
+	stdout  *bytes.Buffer
 }
 
 // buildApp builds the Gateway from the repo config.json with top-level overrides, a temp data dir and test secrets;
@@ -259,10 +260,12 @@ func buildApp(t *testing.T, overrides map[string]any, llm *fakeLLM, retriever Re
 	}
 	now := func() int64 { return time.Now().UnixMilli() }
 	client := &http.Client{}
+	stdout := &bytes.Buffer{}
+	logger := NewStdoutLogger(stdout, time.Now, config.Data.TimestampLayout)
 	health := NewLlmHealth(source.Current, config.Health, config.FallbackLLM != nil, client, now)
 	source.OnChange = func(LlmTarget) { health.Reset() }
-	handler := NewHandler(Deps{Config: config, LLM: source, Prompts: prompts, Store: store, Tools: tools, Retriever: retriever, Health: health, Client: client, Now: now})
-	return &testApp{handler: handler, store: store, config: config, dataDir: dataDir, prompts: prompts, llm: source, llmFile: llmFile}
+	handler := NewHandler(Deps{Config: config, LLM: source, Prompts: prompts, Store: store, Tools: tools, Retriever: retriever, Health: health, Client: client, Logger: logger, Now: now})
+	return &testApp{handler: handler, store: store, config: config, dataDir: dataDir, prompts: prompts, llm: source, llmFile: llmFile, stdout: stdout}
 }
 
 func (a *testApp) do(method, path, token string, body any, headers map[string]string) *httptest.ResponseRecorder {

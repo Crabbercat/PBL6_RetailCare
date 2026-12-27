@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Search, ShieldCheck, Trash2, X } from 'lucide-react';
+import SteveLlmPanel from './SteveLlmPanel';
 import {
 	createAdminRecord,
 	deleteAdminRecord,
@@ -60,8 +61,11 @@ function getFieldValue(record: AdminRecord | null, field: AdminField) {
 	return value === null || value === undefined ? '' : String(value);
 }
 
+type AdminSection = AdminCollection | 'steve-llm';
+
 export default function Admin() {
-	const [selectedCollection, setSelectedCollection] = useState<AdminCollection>('customers');
+	const [activeSection, setActiveSection] = useState<AdminSection>('customers');
+	const selectedCollection: AdminCollection = activeSection === 'steve-llm' ? 'customers' : activeSection;
 	const [recordsByCollection, setRecordsByCollection] = useState<RecordsByCollection>({});
 	const [loading, setLoading] = useState(true);
 	const [loadError, setLoadError] = useState<string | null>(null);
@@ -155,8 +159,8 @@ export default function Admin() {
 		setMutationError(null);
 	};
 
-	const selectCollection = (collection: AdminCollection) => {
-		setSelectedCollection(collection);
+	const selectSection = (section: AdminSection) => {
+		setActiveSection(section);
 		setSearch('');
 		closeForm();
 	};
@@ -247,8 +251,8 @@ export default function Admin() {
 									<button
 										type="button"
 										key={collection}
-										className={`admin-nav__item${selectedCollection === collection ? ' is-active' : ''}`}
-										onClick={() => selectCollection(collection)}
+										className={`admin-nav__item${activeSection === collection ? ' is-active' : ''}`}
+										onClick={() => selectSection(collection)}
 									>
 										<span>{item.plural}</span>
 										<span className="admin-nav__count">{recordsByCollection[collection]?.length ?? 0}</span>
@@ -257,6 +261,16 @@ export default function Admin() {
 							})}
 						</div>
 					))}
+					<div className="admin-nav__group">
+						<p className="admin-nav__heading">AI Assistant</p>
+						<button
+							type="button"
+							className={`admin-nav__item${activeSection === 'steve-llm' ? ' is-active' : ''}`}
+							onClick={() => selectSection('steve-llm')}
+						>
+							<span>Steve (LLM)</span>
+						</button>
+					</div>
 				</nav>
 			</aside>
 
@@ -270,6 +284,10 @@ export default function Admin() {
 				</header>
 
 				<div className="admin-content">
+					{activeSection === 'steve-llm' ? (
+						<SteveLlmPanel />
+					) : (
+						<>
 					<section className="admin-summary" aria-label="Workspace summary">
 						<div className="admin-summary__card">
 							<span>Backend resources</span><strong>{ADMIN_ENTITIES.length}</strong><small>Sales Service endpoints</small>
@@ -484,6 +502,8 @@ export default function Admin() {
 							</section>
 						</div>
 					) : null}
+						</>
+					)}
 				</div>
 			</main>
 		</div>

@@ -47,6 +47,8 @@ export interface AssistantController {
   send(text: string): Promise<void>;
   /** Stop the running turn (stop streaming, never run a pending tool). */
   stop(): void;
+  /** Retry the last failed or expired user message. */
+  retryLast?(): Promise<void>;
   /** Clear the conversation and start a new one. */
   reset(): void;
 
@@ -75,6 +77,10 @@ export interface AssistantSnapshot {
   /** null: the user has not been asked yet. */
   consent: boolean | null;
   error: AssistantError | null;
+  /** Non-null when sending is temporarily blocked by gateway queue limits. */
+  queueBlocked?: 'user_limit' | 'queue_full' | null;
+  /** Last failed/expired user message available for one-click retry. */
+  retryText?: string | null;
   /** Backup goal (MCP): null means the UI shows nothing about MCP. */
   mcp: McpInstallInfo | null;
 }

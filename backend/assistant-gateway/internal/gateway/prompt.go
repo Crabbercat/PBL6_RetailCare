@@ -31,6 +31,11 @@ type PromptTexts struct {
 		RateLimited     string `json:"rateLimited"`
 		Unavailable     string `json:"unavailable"`
 	} `json:"errors"`
+	Queue struct {
+		UserLimit string `json:"userLimit"`
+		Full      string `json:"full"`
+		Expired   string `json:"expired"`
+	} `json:"queue"`
 }
 
 // levelFiles: the tool rules of each feature level, in prompts/<version>/. Levels with read tools also get
@@ -58,6 +63,7 @@ func LoadPromptTexts(promptsDir, version string) (PromptTexts, error) {
 		"leakGuard.rulesStart": texts.LeakGuard.RulesStart, "leakGuard.rulesEnd": texts.LeakGuard.RulesEnd,
 		"leakGuard.refusal": texts.LeakGuard.Refusal, "errors.invalidToken": texts.Errors.InvalidToken,
 		"errors.roleUnsupported": texts.Errors.RoleUnsupported, "errors.disabled": texts.Errors.Disabled,
+		"queue.userLimit": texts.Queue.UserLimit, "queue.full": texts.Queue.Full, "queue.expired": texts.Queue.Expired,
 		"errors.rateLimited": texts.Errors.RateLimited, "errors.unavailable": texts.Errors.Unavailable,
 	} {
 		if strings.TrimSpace(value) == "" {

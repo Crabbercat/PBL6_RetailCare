@@ -34,6 +34,13 @@
     "requests": 20,
     "windowMs": 60000
   },
+  "queue": {
+    "concurrency": 6,
+    "maxCapacity": 100,
+    "maxPerUser": 3,
+    "resumeBelowPerUser": 2,
+    "maxWaitMs": 7200000
+  },
   "corsOrigins": ["http://localhost:*", "http://127.0.0.1:*"],
   "consentNoticeVersion": "1",
   "retentionDays": 180,

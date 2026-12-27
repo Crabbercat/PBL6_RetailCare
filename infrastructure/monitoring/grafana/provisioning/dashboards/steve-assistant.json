@@ -1,0 +1,249 @@
+{
+  "uid": "steve-assistant-logs",
+  "title": "Steve (AI Assistant) — Logs & Latency",
+  "tags": ["retailcare", "assistant", "steve", "loki"],
+  "timezone": "browser",
+  "schemaVersion": 40,
+  "version": 1,
+  "refresh": "10s",
+  "editable": true,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "DS_LOKI",
+        "label": "Loki",
+        "type": "datasource",
+        "query": "loki",
+        "hide": 2
+      },
+      {
+        "name": "event",
+        "label": "Event",
+        "type": "custom",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "query": "llm_call,llm_call_warn,client_event,admin_llm_check,admin_llm_update,llm_target_changed,llm_health_changed,prompt_leak_blocked,auth_failed,role_denied,rate_limited,llm_unavailable,gateway_started",
+        "current": {
+          "selected": true,
+          "text": ["All"],
+          "value": ["$__all"]
+        },
+        "options": [
+          { "selected": true, "text": "All", "value": "$__all" },
+          { "selected": false, "text": "llm_call", "value": "llm_call" },
+          { "selected": false, "text": "llm_call_warn", "value": "llm_call_warn" },
+          { "selected": false, "text": "client_event", "value": "client_event" },
+          { "selected": false, "text": "admin_llm_check", "value": "admin_llm_check" },
+          { "selected": false, "text": "admin_llm_update", "value": "admin_llm_update" },
+          { "selected": false, "text": "llm_target_changed", "value": "llm_target_changed" },
+          { "selected": false, "text": "llm_health_changed", "value": "llm_health_changed" },
+          { "selected": false, "text": "prompt_leak_blocked", "value": "prompt_leak_blocked" },
+          { "selected": false, "text": "auth_failed", "value": "auth_failed" },
+          { "selected": false, "text": "role_denied", "value": "role_denied" },
+          { "selected": false, "text": "rate_limited", "value": "rate_limited" },
+          { "selected": false, "text": "llm_unavailable", "value": "llm_unavailable" },
+          { "selected": false, "text": "gateway_started", "value": "gateway_started" }
+        ]
+      },
+      {
+        "name": "level",
+        "label": "Level",
+        "type": "custom",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "query": "info,warn,error",
+        "current": {
+          "selected": true,
+          "text": ["All"],
+          "value": ["$__all"]
+        },
+        "options": [
+          { "selected": true, "text": "All", "value": "$__all" },
+          { "selected": false, "text": "info", "value": "info" },
+          { "selected": false, "text": "warn", "value": "warn" },
+          { "selected": false, "text": "error", "value": "error" }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Total LLM Calls",
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": { "noValue": "0" },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json | event=\"llm_call\" [$__range]))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Avg Latency",
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "options": {
+        "reduceOptions": { "calcs": ["mean"], "fields": "", "values": false },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": { "unit": "ms", "decimals": 0, "noValue": "—" },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg(avg_over_time({container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json | event=\"llm_call\" | unwrap latency_ms [$__range]))"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Avg Prompt Eval (KV Cache)",
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "options": {
+        "reduceOptions": { "calcs": ["mean"], "fields": "", "values": false },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": { "unit": "ms", "decimals": 0, "noValue": "—" },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg(avg_over_time({container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json | event=\"llm_call\" | unwrap prompt_eval_ms [$__range]))"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Warnings & Errors",
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 1 },
+              { "color": "red", "value": 5 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json | level=~\"warn|error\" [$__range]))"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "LLM Latency Breakdown (ms)",
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": { "drawStyle": "line", "pointSize": 5, "showPoints": "always" }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "latency_ms",
+          "expr": "avg(avg_over_time({container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json | event=\"llm_call\" | unwrap latency_ms [$__interval]))"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "prompt_eval_ms",
+          "expr": "avg(avg_over_time({container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json | event=\"llm_call\" | unwrap prompt_eval_ms [$__interval]))"
+        },
+        {
+          "refId": "C",
+          "legendFormat": "eval_ms",
+          "expr": "avg(avg_over_time({container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json | event=\"llm_call\" | unwrap eval_ms [$__interval]))"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Events by Type (per minute)",
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "drawStyle": "bars", "fillOpacity": 70, "stacking": { "mode": "normal" } }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{event}}",
+          "expr": "sum by (event) (count_over_time({container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json [1m]))"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "logs",
+      "title": "Steve Logs (Terminal View)",
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "h": 14, "w": 24, "x": 0, "y": 12 },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json | event=~\"$event\" | level=~\"$level\" | line_format `{{ if eq .level \"error\" }}\u001b[1;41;97m ERROR \u001b[0m{{ else if eq .level \"warn\" }}\u001b[1;43;97m WARN \u001b[0m{{ else }}\u001b[1;100;97m INFO \u001b[0m{{ end }} {{ if eq .event \"llm_call\" }}\u001b[1;44;97m LLM_CALL \u001b[0m role={{ .role }} model={{ .model }} latency={{ .latency_ms }}ms (prompt={{ .prompt_eval_ms }}ms eval={{ .eval_ms }}ms) tokens={{ .prompt_tokens }}->{{ .output_tokens }} done={{ .done_reason }}{{ if .error }} err={{ .error }}{{ end }}{{ else if eq .event \"llm_call_warn\" }}\u001b[1;43;97m LLM_CALL_WARN \u001b[0m {{ .content }} | latency={{ .latency_ms }}ms model={{ .model }} role={{ .role }}{{ else if eq .event \"client_event\" }}\u001b[1;100;96m CLIENT_EVENT \u001b[0m role={{ .role }} type={{ .type }} corr={{ .correlation_id }}{{ else if eq .event \"admin_llm_check\" }}\u001b[1;45;97m ADMIN_LLM_CHECK \u001b[0m ok={{ .ok }} model={{ .model }} url={{ .base_url }}{{ if .error }} err={{ .error }}{{ end }}{{ else if eq .event \"admin_llm_update\" }}\u001b[1;45;97m ADMIN_LLM_UPDATE \u001b[0m ok={{ .ok }} {{ .old_model }}->{{ .new_model }} url={{ .new_base_url }} key={{ .has_api_key }}{{ if .error }} err={{ .error }}{{ end }}{{ else if eq .event \"llm_target_changed\" }}\u001b[1;45;97m LLM_TARGET_CHANGED \u001b[0m model={{ .new_model }} url={{ .new_base_url }} key={{ .has_api_key }}{{ else if eq .event \"llm_health_changed\" }}{{ if eq .to \"ok\" }}\u001b[1;42;97m LLM_HEALTH_CHANGED \u001b[0m{{ else if eq .to \"degraded\" }}\u001b[1;43;97m LLM_HEALTH_CHANGED \u001b[0m{{ else if eq .to \"unavailable\" }}\u001b[1;41;97m LLM_HEALTH_CHANGED \u001b[0m{{ else }}\u001b[1;100;97m LLM_HEALTH_CHANGED \u001b[0m{{ end }} {{ .from }}->{{ .to }} reason={{ .reason }} model={{ .model }}{{ else if eq .event \"gateway_started\" }}\u001b[1;42;97m GATEWAY_STARTED \u001b[0m port={{ .port }} model={{ .llm_model }} url={{ .llm_base_url }} prompt={{ .prompt_version }}{{ else if eq .event \"llm_unavailable\" }}\u001b[1;41;97m LLM_UNAVAILABLE \u001b[0m role={{ .role }} latency={{ .latency_ms }}ms err={{ .error }}{{ else if eq .event \"rate_limited\" }}\u001b[1;43;97m RATE_LIMITED \u001b[0m role={{ .role }} user={{ .user_ref }}{{ else if or (eq .event \"auth_failed\") (eq .event \"role_denied\") (eq .event \"prompt_leak_blocked\") }}\u001b[1;41;97m {{ .event | ToUpper }} \u001b[0m{{ if .role }} role={{ .role }}{{ end }}{{ if .path }} path={{ .path }}{{ end }}{{ if .reason }} reason={{ .reason }}{{ end }}{{ if .error }} err={{ .error }}{{ end }}{{ else }}\u001b[1;100;97m {{ .event | ToUpper }} \u001b[0m{{ if .role }} role={{ .role }}{{ end }}{{ if .reason }} reason={{ .reason }}{{ end }}{{ end }}`"
+        }
+      ]
+    }
+  ]
+}

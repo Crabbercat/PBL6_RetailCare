@@ -25,6 +25,8 @@ type LlmHealth struct {
 	downUntil    int64
 	lastActivity int64
 	active       bool
+	// OnChange runs when the effective LlmStatus transitions (set before serving).
+	OnChange func(from, to LlmStatus, reason string)
 }
 
 // NewLlmHealth creates the health tracker; target gives the main model of the moment, now returns milliseconds.
@@ -39,25 +41,41 @@ func (h *LlmHealth) Touch() {
 	h.lastActivity, h.active = h.now(), true
 }
 
+func (h *LlmHealth) effectiveLocked() LlmStatus {
+	if h.status == "unavailable" {
+		if h.hasFallback {
+			return "degraded"
+		}
+		return "unavailable"
+	}
+	return LlmStatus(h.status)
+}
+
+func (h *LlmHealth) transition(nextStatus string, downUntil int64, reason string) {
+	h.mu.Lock()
+	prev := h.effectiveLocked()
+	h.status, h.downUntil = nextStatus, downUntil
+	curr := h.effectiveLocked()
+	cb := h.OnChange
+	h.mu.Unlock()
+	if cb != nil && prev != curr {
+		cb(prev, curr, reason)
+	}
+}
+
 // MarkOK records a working main model.
 func (h *LlmHealth) MarkOK() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.status, h.downUntil = "ok", 0
+	h.transition("ok", 0, "ok")
 }
 
 // MarkDown records a failed main model.
 func (h *LlmHealth) MarkDown() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.status, h.downUntil = "unavailable", h.now()+int64(h.options.RetryAfterMs)
+	h.transition("unavailable", h.now()+int64(h.options.RetryAfterMs), "upstream_error")
 }
 
 // Reset forgets the status: the main model was replaced, so the old one's failures say nothing about it.
 func (h *LlmHealth) Reset() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.status, h.downUntil = "unknown", 0
+	h.transition("unknown", 0, "target_changed")
 }
 
 // SkipPrimary says to skip the main model for this turn: it failed recently and there is a fallback to use instead.

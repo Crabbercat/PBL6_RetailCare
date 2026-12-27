@@ -44,6 +44,7 @@ type Deps struct {
 	Retriever Retriever
 	Health    *LlmHealth
 	Client    *http.Client
+	Logger    *StdoutLogger
 	// Milliseconds; for the rate limiter and latency.
 	Now func() int64
 }
@@ -160,6 +161,9 @@ func NewHandler(deps Deps) http.Handler {
 	api.HandleFunc("PUT "+base+"/consent", a.consent)
 	api.HandleFunc("POST "+base+"/events", a.events)
 	api.HandleFunc("POST "+base+"/chat", a.chat)
+	api.HandleFunc("GET "+base+"/admin/llm-target", a.requireAdmin(a.adminGetLlmTarget))
+	api.HandleFunc("POST "+base+"/admin/llm-target/check", a.requireAdmin(a.adminCheckLlmTarget))
+	api.HandleFunc("PUT "+base+"/admin/llm-target", a.requireAdmin(a.adminUpdateLlmTarget))
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -201,11 +205,21 @@ func (a *app) authenticate(next http.Handler) http.Handler {
 			claims, ok = VerifyAccessToken(token, a.Config.JWTSecret, a.Config.Auth.TokenType, float64(time.Now().UnixMilli())/1000)
 		}
 		if !ok {
+			reason := "missing_token"
+			if token != "" {
+				reason = "invalid_or_expired"
+			}
+			a.Logger.Emit("warn", "auth_failed", map[string]any{
+				"correlation_id": correlationID, "method": r.Method, "path": r.URL.Path, "reason": reason,
+			})
 			writeJSON(w, http.StatusUnauthorized, errorBody("INVALID_TOKEN", a.Prompts.Texts.Errors.InvalidToken))
 			return
 		}
 		role, known := a.Config.Auth.RoleByRoleID[claims.RoleID]
 		if !known {
+			a.Logger.Emit("warn", "role_denied", map[string]any{
+				"correlation_id": correlationID, "role_id": claims.RoleID, "path": r.URL.Path, "reason": "unsupported_role",
+			})
 			writeJSON(w, http.StatusForbidden, errorBody("FORBIDDEN", a.Prompts.Texts.Errors.RoleUnsupported))
 			return
 		}
@@ -281,18 +295,148 @@ func (a *app) events(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody("VALIDATION_ERROR", "unknown event type"))
 		return
 	}
+	eventID := correlationOf(r)
+	var turn any
+	if id, ok := body["correlation_id"].(string); ok {
+		turn = truncate(id, a.Config.API.MaxIDChars)
+	}
+	a.Logger.Emit("info", "client_event", map[string]any{
+		"correlation_id": turn, "event_id": eventID, "type": kind, "role": who.Role, "user_ref": who.UserRef,
+	})
 	if who.Consent != nil && *who.Consent {
 		// correlation_id from the client names the chat turn the event is about; keep it to label that LLM call.
-		var turn any
-		if id, ok := body["correlation_id"].(string); ok {
-			turn = truncate(id, a.Config.API.MaxIDChars)
-		}
-		body["correlation_id"], body["event_id"], body["user_ref"], body["role"] = turn, correlationOf(r), who.UserRef, who.Role
+		body["correlation_id"], body["event_id"], body["user_ref"], body["role"] = turn, eventID, who.UserRef, who.Role
 		a.Store.LogEvent(body)
 	} else {
 		a.Store.LogOps(map[string]any{"kind": "event", "type": kind, "role": who.Role})
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+type adminLlmPayload struct {
+	BaseURL     string `json:"base_url"`
+	Model       string `json:"model"`
+	APIKey      string `json:"api_key"`
+	ClearAPIKey bool   `json:"clear_api_key"`
+}
+
+func (a *app) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		who := callerOf(r)
+		if who.RoleID != a.Config.Auth.AdminRoleID {
+			a.Logger.Emit("warn", "role_denied", map[string]any{
+				"correlation_id": correlationOf(r), "user_ref": who.UserRef, "role_id": who.RoleID,
+				"path": r.URL.Path, "reason": "admin_required",
+			})
+			writeJSON(w, http.StatusForbidden, errorBody("FORBIDDEN", "Chỉ quản trị viên mới có quyền cấu hình Steve."))
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (a *app) parseAdminLlmPayload(r *http.Request) (LlmTarget, string) {
+	var body adminLlmPayload
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
+		return LlmTarget{}, "dữ liệu JSON không hợp lệ"
+	}
+	baseURL, err := NormalizeLlmURL(body.BaseURL)
+	if err != nil {
+		return LlmTarget{}, err.Error()
+	}
+	model := strings.TrimSpace(body.Model)
+	if model == "" {
+		return LlmTarget{}, "thiếu tên model"
+	}
+	key := strings.TrimSpace(body.APIKey)
+	if body.ClearAPIKey {
+		key = ""
+	} else if key == "" {
+		key = a.LLM.Current().APIKey
+	}
+	return LlmTarget{BaseURL: baseURL, APIKey: key, Model: model}, ""
+}
+
+func (a *app) adminGetLlmTarget(w http.ResponseWriter, _ *http.Request) {
+	current := a.LLM.Current()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"base_url":    current.BaseURL,
+		"model":       current.Model,
+		"has_api_key": current.APIKey != "",
+		"llm_status":  a.Health.Value(),
+	})
+}
+
+func (a *app) adminCheckLlmTarget(w http.ResponseWriter, r *http.Request) {
+	who := callerOf(r)
+	correlationID := correlationOf(r)
+	target, problem := a.parseAdminLlmPayload(r)
+	if problem != "" {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("VALIDATION_ERROR", problem))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(a.Config.Health.TimeoutMs)*time.Millisecond)
+	defer cancel()
+	if err := CheckLlmTarget(ctx, a.Client, target); err != nil {
+		a.Logger.Emit("warn", "admin_llm_check", map[string]any{
+			"correlation_id": correlationID, "user_ref": who.UserRef,
+			"base_url": target.BaseURL, "model": target.Model, "ok": false, "error": err.Error(),
+		})
+		writeJSON(w, http.StatusBadGateway, errorBody("LLM_CHECK_FAILED", err.Error()))
+		return
+	}
+	a.Logger.Emit("info", "admin_llm_check", map[string]any{
+		"correlation_id": correlationID, "user_ref": who.UserRef,
+		"base_url": target.BaseURL, "model": target.Model, "ok": true,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "base_url": target.BaseURL, "model": target.Model,
+	})
+}
+
+func (a *app) adminUpdateLlmTarget(w http.ResponseWriter, r *http.Request) {
+	who := callerOf(r)
+	correlationID := correlationOf(r)
+	target, problem := a.parseAdminLlmPayload(r)
+	if problem != "" {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("VALIDATION_ERROR", problem))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(a.Config.Health.TimeoutMs)*time.Millisecond)
+	defer cancel()
+	if err := CheckLlmTarget(ctx, a.Client, target); err != nil {
+		a.Logger.Emit("warn", "admin_llm_update", map[string]any{
+			"correlation_id": correlationID, "user_ref": who.UserRef,
+			"base_url": target.BaseURL, "model": target.Model, "has_api_key": target.APIKey != "", "ok": false, "error": err.Error(),
+		})
+		writeJSON(w, http.StatusBadGateway, errorBody("LLM_CHECK_FAILED", err.Error()))
+		return
+	}
+	prev, err := a.LLM.Update(target)
+	if err != nil {
+		a.Logger.Emit("error", "admin_llm_update", map[string]any{
+			"correlation_id": correlationID, "user_ref": who.UserRef,
+			"base_url": target.BaseURL, "model": target.Model, "has_api_key": target.APIKey != "", "ok": false, "error": err.Error(),
+		})
+		writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL", "không ghi được file cấu hình LLM"))
+		return
+	}
+	a.Health.MarkOK()
+	a.Store.LogOps(map[string]any{
+		"kind": "llm_target_changed", "correlation_id": correlationID, "user_ref": who.UserRef,
+		"old_model": prev.Model, "new_model": target.Model, "new_base_url": target.BaseURL, "has_api_key": target.APIKey != "",
+	})
+	a.Logger.Emit("info", "admin_llm_update", map[string]any{
+		"correlation_id": correlationID, "user_ref": who.UserRef,
+		"old_model": prev.Model, "new_model": target.Model, "new_base_url": target.BaseURL,
+		"has_api_key": target.APIKey != "", "ok": true,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"base_url":    target.BaseURL,
+		"model":       target.Model,
+		"has_api_key": target.APIKey != "",
+		"llm_status":  a.Health.Value(),
+	})
 }
 
 type attempt struct {
@@ -319,6 +463,9 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.limiter.Allow(who.UserRef) {
+		a.Logger.Emit("warn", "rate_limited", map[string]any{
+			"correlation_id": correlationID, "user_ref": who.UserRef, "role": who.Role,
+		})
 		w.Header().Set("Retry-After", strconv.Itoa(config.API.RetryAfterRateLimitedSeconds))
 		writeJSON(w, http.StatusTooManyRequests, errorBody("RATE_LIMITED", a.Prompts.Texts.Errors.RateLimited))
 		return
@@ -437,6 +584,7 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		thinkingChars, streamErr := a.guard.Stream(io.MultiWriter(w, &sent), flusher(w), upstream.Body, a.guard.SecretWindows(system), func() {
 			log.Printf("[guard] %s reply cut: it repeated the system prompt", correlationID)
 			a.Store.LogOps(map[string]any{"kind": "prompt_leak_blocked", "correlation_id": correlationID, "role": who.Role})
+			a.Logger.Emit("warn", "prompt_leak_blocked", map[string]any{"correlation_id": correlationID, "role": who.Role})
 		})
 		upstream.Body.Close()
 		done()
@@ -450,6 +598,9 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Store.LogOps(map[string]any{"kind": "llm_call", "correlation_id": correlationID, "role": who.Role, "error": "unavailable",
 		"latency_ms": a.Now() - started})
+	a.Logger.Emit("error", "llm_unavailable", map[string]any{
+		"correlation_id": correlationID, "role": who.Role, "user_ref": who.UserRef, "latency_ms": a.Now() - started, "error": "unavailable",
+	})
 	w.Header().Set("Retry-After", strconv.Itoa(config.API.RetryAfterUnavailableSeconds))
 	writeJSON(w, http.StatusServiceUnavailable, errorBody("UNAVAILABLE", a.Prompts.Texts.Errors.Unavailable))
 }
@@ -495,6 +646,29 @@ func (a *app) logTurn(who caller, correlationID, conversationID string, try atte
 		ops["dropped_messages"] = dropped
 	}
 	a.Store.LogOps(ops)
+	stdoutFields := map[string]any{
+		"correlation_id": correlationID, "conversation_id": conversationID, "user_ref": who.UserRef,
+		"role": who.Role, "model": try.target.Model, "feature_level": try.level,
+		"degraded": !try.primary, "latency_ms": latencyMs, "kb_chunks": len(retrieved), "gpu_ms": gpuMs,
+	}
+	for _, key := range []string{"prompt_tokens", "output_tokens", "error", "done_reason", "load_ms", "prompt_eval_ms", "eval_ms", "thinking_chars", "dropped_messages"} {
+		if value, ok := ops[key]; ok {
+			stdoutFields[key] = value
+		}
+	}
+	level := "info"
+	if summary.Error != "" {
+		level = "error"
+	}
+	a.Logger.Emit(level, "llm_call", stdoutFields)
+	if latencyMs > int64(a.Config.SlowLlmWarnMs) {
+		a.Logger.Emit("warn", "llm_call_warn", map[string]any{
+			"correlation_id": correlationID, "conversation_id": conversationID,
+			"user_ref": who.UserRef, "role": who.Role, "model": try.target.Model,
+			"content": "Slow response detected", "latency_ms": latencyMs,
+			"threshold_ms": a.Config.SlowLlmWarnMs,
+		})
+	}
 	if who.Consent == nil || !*who.Consent {
 		return
 	}

@@ -92,7 +92,7 @@ public class InventoryService {
     public Map<String, Object> getInventoryById(Integer inventoryId) {
         InventoryEntity entity = inventoryRepository.findById(inventoryId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Không tìm thấy inventory."));
+                        HttpStatus.NOT_FOUND, "Inventory record not found"));
         return toMap(entity);
     }
 
@@ -103,7 +103,7 @@ public class InventoryService {
         Integer quantity = integerValue(values, "quantity");
         if (warehouseId == null || variantId == null || quantity == null || quantity < 0) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "warehouse_id, variant_id và quantity là bắt buộc.");
+                    HttpStatus.BAD_REQUEST, "warehouse_id, variant_id and quantity are required");
         }
         if (inventoryRepository.findFirstByWarehouseIdAndVariantIdOrderByInventoryId(warehouseId, variantId).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -116,7 +116,7 @@ public class InventoryService {
     public Map<String, Object> updateInventory(Integer inventoryId, Map<String, Object> values) {
         InventoryEntity entity = inventoryRepository.findByIdForUpdate(inventoryId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Không tìm thấy inventory."));
+                        HttpStatus.NOT_FOUND, "Inventory record not found"));
         if (values.containsKey("warehouse_id")) {
             entity.setWarehouseId(integerValue(values, "warehouse_id"));
         }
@@ -126,7 +126,7 @@ public class InventoryService {
         if (values.containsKey("quantity")) {
             Integer quantity = integerValue(values, "quantity");
             if (quantity == null || quantity < 0) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "quantity không hợp lệ.");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid quantity");
             }
             entity.setQuantity(quantity);
         }
@@ -136,7 +136,7 @@ public class InventoryService {
     @Transactional
     public void deleteInventory(Integer inventoryId) {
         if (!inventoryRepository.existsById(inventoryId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy inventory.");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Inventory record not found");
         }
         inventoryRepository.deleteById(inventoryId);
     }
@@ -149,13 +149,13 @@ public class InventoryService {
                 || request.getQuantity() <= 0
                 || request.getType() == null) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Thông tin giao dịch nhập/xuất không hợp lệ.");
+                    HttpStatus.BAD_REQUEST, "Invalid stock transaction");
         }
     }
 
     private ResponseStatusException insufficientStock() {
         return new ResponseStatusException(
-                HttpStatus.CONFLICT, "Không đủ tồn kho để xuất hàng.");
+                HttpStatus.CONFLICT, "Not enough stock in this warehouse");
     }
 
     private InventoryResponse toResponse(InventoryEntity entity) {

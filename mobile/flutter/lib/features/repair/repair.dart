@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'dart:math';
+import 'repair_key.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth.dart';
@@ -30,6 +30,7 @@ class _RepairState extends ConsumerState<RepairScreen> {
 
   Future<void> _load() async {
     try {
+      error = null;
       final u = ref.read(authProvider).session!.user;
       final repo = ref.read(accountRepositoryProvider);
       customer = await repo.customer(u.userId);
@@ -40,7 +41,15 @@ class _RepairState extends ConsumerState<RepairScreen> {
       final response = await api.get(
           '/api/repair/api/repair-service/v1/service-requests',
           query: {'customer_id': customer!.id});
-      requests = response.data as List;
+      requests = [
+        for (final request in response.data as List)
+          for (final item in request['items'] as List)
+            {
+              ...item,
+              'repairId': item['repair_id'] ?? item['repairId'],
+              'createdAt': request['created_at'] ?? request['createdAt']
+            }
+      ];
       if (mounted) setState(() => loading = false);
     } catch (e) {
       if (mounted) {
@@ -59,13 +68,7 @@ class _RepairState extends ConsumerState<RepairScreen> {
     setState(() => saving = true);
     try {
       final u = ref.read(authProvider).session!.user;
-      final random = Random.secure();
-      final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-      bytes[6] = (bytes[6] & 15) | 64;
-      bytes[8] = (bytes[8] & 63) | 128;
-      final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-      final key =
-          '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+      final key = repairKey();
       final selectedUnit = units.firstWhere((x) => x.id == unit);
       await api.dio.post('/api/repair/api/repair-service/v1/service-requests',
           options: Options(headers: {'Idempotency-Key': key}),
@@ -106,7 +109,11 @@ class _RepairState extends ConsumerState<RepairScreen> {
       ]);
       if (mounted) {
         setState(() {
-          detail = Map<String, dynamic>.from(values[0].data as Map);
+          detail = {
+            ...Map<String, dynamic>.from(values[0].data as Map),
+            'repairId': id
+          };
+          error = null;
           history = values[1].data as List;
           payments = values[2].data as List;
         });
@@ -120,13 +127,14 @@ class _RepairState extends ConsumerState<RepairScreen> {
     final id = detail?['repairId'];
     if (id == null) return;
     try {
-      await api
-          .post('/api/repair-service/v1/repair-records/$id/decision', data: {
-        'repairId': id,
-        'customerId': customer!.id,
-        'decision': decision,
-        'idempotencyKey': 'mobile-decision-$id-$decision'
-      });
+      await api.dio.post(
+          '/api/repair/api/repair-service/v1/repair-records/$id/decision',
+          options: Options(headers: {'Idempotency-Key': repairKey()}),
+          data: {
+            'repair_id': id,
+            'customer_id': customer!.id,
+            'decision': decision,
+          });
       await _select({'repairId': id});
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
@@ -143,12 +151,13 @@ class _RepairState extends ConsumerState<RepairScreen> {
             0, (s, x) => s + (((x as Map)['amount'] ?? 0) as num).toDouble());
     if (id == null || cost - paid <= 0) return;
     try {
-      await api
-          .post('/api/repair-service/v1/repair-records/$id/payments', data: {
-        'customerId': customer!.id,
-        'amount': cost - paid,
-        'idempotencyKey': 'mobile-repair-payment-$id'
-      });
+      await api.dio.post(
+          '/api/repair/api/repair-service/v1/repair-records/$id/payments',
+          options: Options(headers: {'Idempotency-Key': repairKey()}),
+          data: {
+            'customerId': customer!.id,
+            'amount': cost - paid,
+          });
       await _select({'repairId': id});
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
@@ -213,6 +222,7 @@ class _RepairState extends ConsumerState<RepairScreen> {
         if (detail!['status'] == 'REPAIRING')
           FilledButton(
               onPressed: _pay, child: const Text('Pay repair balance')),
+        if (detail!['repair_result'] != null) Text(detail!['repair_result']),
         Text('History', style: Theme.of(c).textTheme.titleLarge),
         ...history.map((x) {
           final m = Map<String, dynamic>.from(x as Map);

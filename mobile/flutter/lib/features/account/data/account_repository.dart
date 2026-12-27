@@ -49,13 +49,19 @@ class AccountRepository {
   Future<void> deleteNotification(int id) =>
       api.delete('/api/identity/v1/notifications/$id');
 
-  Future<void> updateCustomer(Customer customer) =>
-      api.put('/api/sales/customers/${customer.id}', data: {
-        'fullname': customer.name,
-        'phone': customer.phone,
-        'address': customer.address,
-        'email': customer.email
-      });
+  Future<Customer> saveCustomer(Customer customer) async {
+    final data = {
+      'fullname': customer.name,
+      'phone': customer.phone,
+      'address': customer.address,
+      'email': customer.email
+    };
+    final response = customer.id == 0
+        ? await api.post('/api/sales/customers', data: data)
+        : await api.put('/api/sales/customers/${customer.id}', data: data);
+    return Customer.fromJson(Map<String, dynamic>.from(response.data));
+  }
+
   Future<Map<String, dynamic>> order(int id) async => Map<String, dynamic>.from(
       (await api.get('/api/sales/orders/$id')).data as Map);
   Future<List<dynamic>> orderItems(int id) async =>
@@ -70,12 +76,16 @@ class AccountRepository {
           {required int paymentId,
           required String type,
           required double amount,
-          required String reason}) =>
+          required String reason,
+          int? orderItemId,
+          int? quantity}) =>
       api.post('/api/sales/payment-cases', data: {
         'paymentId': paymentId,
         'type': type,
         'amount': amount,
-        'reason': reason
+        'reason': reason,
+        if (type == 'RETURN') 'orderItemId': orderItemId,
+        if (type == 'RETURN') 'quantity': quantity
       });
 }
 

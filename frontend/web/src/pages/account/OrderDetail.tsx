@@ -1,3 +1,5 @@
+import CaseActivityPanel from './CaseActivityPanel';
+import { getOrderItems, type OrderItem } from '../../api/sales';
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { cancelCheckout, createPaymentCase, getCheckout, getOrder, getOrderStatusHistory, listOrderPayments, listPaymentCases, type CheckoutResult, type Order, type OrderStatusHistory, type Payment, type PaymentCase } from '../../api/sales';
@@ -14,6 +16,7 @@ export default function OrderDetail() {
   const [order, setOrder] = useState<Order | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [history, setHistory] = useState<OrderStatusHistory[]>([]);
+  const [lines,setLines] = useState<OrderItem[]>([]);
   const [cases, setCases] = useState<PaymentCase[]>([]);
   const [error, setError] = useState('');
   const [caseError, setCaseError] = useState('');
@@ -27,7 +30,7 @@ export default function OrderDetail() {
   useEffect(() => {
     const id = Number(orderId);
     if (!Number.isInteger(id) || id < 1) { setError('Invalid order ID.'); return; }
-    Promise.all([getOrder(id), listOrderPayments(id), getOrderStatusHistory(id), isCustomer ? undefined : loadCases(id)])
+    Promise.all([getOrder(id), listOrderPayments(id), getOrderStatusHistory(id), loadCases(id), getOrderItems(id).then(setLines)])
       .then(([nextOrder, nextPayments, nextHistory]) => { setOrder(nextOrder); setPayments(nextPayments); setHistory(nextHistory); setCaseAmount(String(nextPayments[0]?.amount ?? nextOrder.totalAmount)); })
       .catch((reasonValue) => setError(reasonValue instanceof Error ? reasonValue.message : 'Unable to load order'));
   }, [orderId, isCustomer]);
@@ -53,15 +56,16 @@ export default function OrderDetail() {
     finally { setSubmitting(false); }
   };
 
-  const submitCase = async (event: FormEvent) => {
+  const submitCase = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const id = Number(orderId);
-    const payment = payments[0];
+    const fields = new FormData(event.currentTarget);
+    const payment = payments.find(p => p.status === "SUCCESS" || p.status === "PAID") ?? payments[0];
     if (!payment) { setCaseError('A payment transaction is required before submitting this request.'); return; }
     const amount = Number(caseAmount);
     if (!Number.isFinite(amount) || amount <= 0 || !reason.trim()) { setCaseError('Enter a positive amount and a reason.'); return; }
     setSubmitting(true); setCaseError('');
-    try { await createPaymentCase(payment.paymentId, caseType, amount, reason.trim()); setReason(''); await loadCases(id); }
+    try { await createPaymentCase(payment.paymentId, caseType, amount, reason.trim(), caseType==="RETURN" ? Number(fields.get("item")) : undefined, caseType==="RETURN" ? Number(fields.get("quantity")) : undefined); setReason(''); await loadCases(id); }
     catch (reasonValue) { setCaseError(reasonValue instanceof Error ? reasonValue.message : 'Unable to submit request'); }
     finally { setSubmitting(false); }
   };
@@ -82,10 +86,10 @@ export default function OrderDetail() {
         <button className="btn btn--ghost" disabled={submitting} onClick={() => void cancel()}>Cancel order</button>}
       {cancelError && <p className="form-error" role="alert">{cancelError}</p>}
     </section>}
-    {!isCustomer && <section className="account-section"><h2>Returns, refunds &amp; disputes</h2><p>Requests are recorded for review. Approval, policy eligibility and any refund remain controlled by the backend.</p>
+    {<section className="account-section"><h2>Returns, refunds &amp; disputes</h2><p>Requests are recorded for review. Approval, policy eligibility and any refund remain controlled by the backend.</p>
       {caseError && <p className="form-error" role="alert">{caseError}</p>}
-      {cases.length ? <div className="data-list">{cases.map((item) => <article className="data-row" key={item.caseId}><div><strong>{item.type} · {money(Number(item.amount))}</strong><small>{item.reason} · {new Date(item.createdAt).toLocaleString('en-US')}</small>{item.decisionReason && <small>Decision: {item.decisionReason}</small>}</div><span className="status-pill">{item.status}</span></article>)}</div> : <p>No requests yet.</p>}
-      <form className="profile-form" onSubmit={(event) => void submitCase(event)}><label>Request type<select value={caseType} onChange={(event) => setCaseType(event.target.value as PaymentCase['type'])}><option value="RETURN">Return</option><option value="REFUND">Refund</option><option value="DISPUTE">Dispute</option></select></label><label>Amount<input type="number" min="0.01" step="0.01" value={caseAmount} onChange={(event) => setCaseAmount(event.target.value)} required /></label><label>Reason<textarea value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} required rows={3} /></label><button className="btn btn--primary" disabled={submitting || !payments.length}>{submitting ? 'Submitting...' : 'Submit request'}</button></form>
+      {cases.length ? <div className="data-list">{cases.map((item) => <article className="data-row" key={item.caseId}><div><strong>{item.type} · {money(Number(item.amount))}</strong><small>{item.reason} · {new Date(item.createdAt).toLocaleString('en-US')}</small>{item.decisionReason && <small>Decision: {item.decisionReason}</small>}<CaseActivityPanel id={item.caseId} open={item.status==="REQUESTED"} staff={!isCustomer}/></div><span className="status-pill">{item.status}</span></article>)}</div> : <p>No requests yet.</p>}
+      <form className="profile-form" onSubmit={(event) => void submitCase(event)}><label>Request type<select value={caseType} onChange={(event) => setCaseType(event.target.value as PaymentCase['type'])}><option value="RETURN">Return</option><option value="REFUND">Refund</option><option value="DISPUTE">Dispute</option></select></label>{caseType==='RETURN' && <><label>Order item<select required name="item">{lines.map(l=><option key={l.orderItemId} value={l.orderItemId}>Variant #{l.variantId} ? {l.quantity}</option>)}</select></label><label>Quantity<input type="number" required name="quantity" min="1" defaultValue="1"/></label></>}<label>Amount<input type="number" min="0.01" step="0.01" value={caseAmount} onChange={(event) => setCaseAmount(event.target.value)} required /></label><label>Reason<textarea value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} required rows={3} /></label><button className="btn btn--primary" disabled={submitting || !payments.length}>{submitting ? 'Submitting...' : 'Submit request'}</button></form>
     </section>}
   </div>;
 }

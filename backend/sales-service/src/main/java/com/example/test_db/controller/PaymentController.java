@@ -2,6 +2,9 @@ package com.example.test_db.controller;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import java.util.List;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +37,13 @@ public class PaymentController {
 	public ResponseEntity<PaymentResponse> createPayment(@Valid @RequestBody PaymentRequest request) {
 		var created = salesService.createPayment(request);
 		return ResponseEntity.status(HttpStatus.CREATED).body(created);
+	}
+
+	@GetMapping
+	public List<PaymentResponse> getPayments(
+			@RequestParam(defaultValue = "1") @Min(1) Integer page,
+			@RequestParam(defaultValue = "20") @Min(1) @Max(100) Integer size) {
+		return salesService.getPayments(page, size);
 	}
 
 	@GetMapping("/{paymentId}")

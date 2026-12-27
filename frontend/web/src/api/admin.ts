@@ -140,7 +140,7 @@ export function updateAdminRecord(collection: AdminCollection, id: string, recor
 		return request<ApiRecord>(`${endpoint}/${encodeURIComponent(id)}/approval`, { method: 'PATCH', body: JSON.stringify({ approved: payload.status === 'APPROVED', decisionReason: payload.decisionReason ?? null }) }).then((updated) => mapRecord(updated, recordFields[collection]));
 	}
 	if (collection === 'payments' || collection === 'product_units') {
-		return request<ApiRecord>(`${endpoint}/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status: payload.status }) }).then((updated) => mapRecord(updated, recordFields[collection]));
+		return request<ApiRecord>(`${endpoint}/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify(payload) }).then((updated) => mapRecord(updated, recordFields[collection]));
 	}
 	return request<ApiRecord>(`${endpoint}/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }).then((updated) => mapRecord(updated, recordFields[collection]));
 }
@@ -150,4 +150,12 @@ export function deleteAdminRecord(collection: AdminCollection, id: string) {
 		throw new Error('The Sales API does not support deleting orders.');
 	}
 	return request<void>(`/customers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function getOrderOperations(orderId: number) {
+	return request<Array<{
+		operationId: number; operationType: string; status: string; attempts: number;
+		variantId: number | null; quantity: number | null; nextAttemptAt: string | null;
+		lastError: string | null;
+	}>>('/orders/' + orderId + '/inventory-operations');
 }

@@ -54,6 +54,7 @@ const sampleArgs: Record<string, Record<string, unknown>> = {
   update_repair_status: { repair_id: 9001, status: 'DIAGNOSING' },
   complete_repair: { repair_id: 9001, repair_result: 'r' },
   submit_customer_decision: { repair_id: 9001, decision: 'APPROVE' },
+  confirm_device_returned: { repair_id: 9001 },
 };
 
 describe.each(REPAIR_TOOLS.map((def) => [def.name, def] as const))('%s', (_name, def) => {
@@ -81,13 +82,16 @@ describe.each(REPAIR_TOOLS.map((def) => [def.name, def] as const))('%s', (_name,
     for (const key of def.autofill) expect(modelKeys, `${key} must not be a model argument`).not.toContain(key);
   });
 
-  it('uses the same enums as OpenAPI', () => {
+  it('uses enums allowed by OpenAPI', () => {
     const body = operation.requestBody?.content['application/json']?.schema;
     if (!body) return;
     const { schema } = deref(body, OPENAPI);
     const model = parameters(def.name);
     for (const [key, prop] of Object.entries(schema.properties ?? {})) {
-      if (prop.enum) expect(model.properties?.[key]?.enum, key).toEqual(prop.enum);
+      if (!prop.enum || def.autofill.includes(key)) continue;
+      const modelEnum = model.properties?.[key]?.enum ?? [];
+      expect(modelEnum.length, key).toBeGreaterThan(0);
+      for (const value of modelEnum) expect(prop.enum, key).toContain(value);
     }
   });
 
@@ -106,7 +110,7 @@ describe('contract and executors', () => {
     expect(Object.keys(EXECUTORS).sort()).toEqual(CONTRACT.map((tool) => tool.name).sort());
     expect(TOOLS).toHaveLength(CONTRACT.length);
     expect(contractFor('TECHNICIAN', 'GOAL')).toHaveLength(10);
-    expect(contractFor('CUSTOMER', 'GOAL')).toHaveLength(4);
+    expect(contractFor('CUSTOMER', 'GOAL')).toHaveLength(6);
   });
 
   it('takes name, kind, description and argument rules from the contract', () => {
@@ -118,7 +122,7 @@ describe('contract and executors', () => {
   it('leaves out a tool it cannot run instead of running something unknown', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const unknown: ContractTool = { name: 'delete_everything', kind: 'write', roles: ['TECHNICIAN'], description: 'd', parameters: { type: 'object' } };
-    expect(buildTools([unknown, ...contractFor('CUSTOMER', 'GOAL_R')]).map((def) => def.name)).toEqual(['list_service_requests', 'get_service_request', 'get_repair_record']);
+    expect(buildTools([unknown, ...contractFor('CUSTOMER', 'GOAL_R')]).map((def) => def.name)).toEqual(['list_service_requests', 'get_service_request', 'get_repair_record', 'get_repair_history']);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('delete_everything'));
     warn.mockRestore();
   });
@@ -202,6 +206,15 @@ describe('what the model gets back (ADR-018, ADR-021, ADR-034)', () => {
       { status_label: 'Đang chẩn đoán', changed_by: 'kỹ thuật viên khác', note: null, at: '24/11/2026 23:15' },
       { status_label: 'Đang sửa chữa', changed_by: 'khách hàng', note: 'Đồng ý', at: '25/11/2026 00:00' },
     ]);
+    const customerCtx = { role: 'CUSTOMER' as const, userId: 2, customerId: 1, timeZone: 'Asia/Ho_Chi_Minh' };
+    const returnedSummary = toolDef('get_repair_history').summarize([
+      { status: 'RETURNED', updated_by: 2, note: null, created_at: '2026-11-24T18:00:00Z' },
+      { status: 'RETURNED', updated_by: 0, note: 'Tự động', created_at: '2026-11-25T18:00:00Z' },
+    ], customerCtx, { repair_id: 7007 }) as Record<string, unknown>[];
+    expect(returnedSummary).toEqual([
+      { status_label: 'Đã trả máy', changed_by: 'bạn', note: null, at: '25/11/2026 01:00' },
+      { status_label: 'Đã trả máy', changed_by: 'hệ thống', note: 'Tự động', at: '26/11/2026 01:00' },
+    ]);
   });
 
   it('a service request: labels only, local time', () => {
@@ -210,5 +223,24 @@ describe('what the model gets back (ADR-018, ADR-021, ADR-034)', () => {
     const summary = toolDef('get_service_request').summarize(request, ctx, { request_id: 9006 });
     expect(summary).toMatchObject({ created_at: '24/11/2026 23:14', items: [{ status_label: 'Chờ khách hàng xác nhận' }] });
     expect(JSON.stringify(summary)).not.toContain('WAITING_FOR');
+  });
+
+  it('create_service_request card includes looked-up customer and device names', () => {
+    const def = toolDef('create_service_request');
+    const args = { customer_id: 1, description: 'Không lên nguồn', items: [{ variant_id: 900011, condition: 'Đổ nước' }] };
+    expect(def.cardLookups?.(args, ctx)).toEqual({ customers: [1], variants: [900011] });
+    const withNames = def.card!(args, ctx, null, {
+      customers: new Map([[1, 'Nguyễn Văn Thử']]),
+      variants: new Map([[900011, 'TestPhone 5 256GB']]),
+    });
+    expect(withNames.target).toBe('Nguyễn Văn Thử (#1)');
+    expect(withNames.fields).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'customer_name', label: 'Tên khách hàng', value: 'Nguyễn Văn Thử', editable: false }),
+      expect.objectContaining({ key: 'device_names', label: 'Tên thiết bị', value: 'TestPhone 5 256GB (#900011) — Đổ nước', editable: false }),
+    ]));
+    const withoutNames = def.card!(args, ctx, null);
+    expect(withoutNames.target).toBe('Khách hàng #1');
+    expect(withoutNames.fields.map((f) => f.key)).not.toContain('customer_name');
+    expect(withoutNames.fields.map((f) => f.key)).not.toContain('device_names');
   });
 });

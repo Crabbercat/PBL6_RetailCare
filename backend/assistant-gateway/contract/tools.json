@@ -117,9 +117,10 @@
       "name": "get_repair_history",
       "kind": "read",
       "roles": [
-        "TECHNICIAN"
+        "TECHNICIAN",
+        "CUSTOMER"
       ],
-      "description": "Xem lịch sử đổi trạng thái của một phiếu sửa chữa (UC-06). Trang tự hiện lịch sử thành dòng thời gian cho người dùng; chỉ cần tóm tắt một câu (trạng thái hiện tại, mốc gần nhất), không liệt kê lại từng mốc.",
+      "description": "Xem lịch sử đổi trạng thái của một phiếu sửa chữa theo repair_id (UC-06). Trang tự hiện lịch sử thành dòng thời gian cho người dùng; chỉ cần tóm tắt một câu (trạng thái hiện tại, mốc gần nhất), không liệt kê lại từng mốc.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -226,7 +227,7 @@
       "roles": [
         "TECHNICIAN"
       ],
-      "description": "Đổi trạng thái phiếu: nhận việc (DIAGNOSING), không sửa được (UNREPAIRABLE, bắt buộc note), đã trả máy cho khách (RETURNED) (UC-04). Sửa xong thì dùng complete_repair, không dùng RETURNED. Không dùng để đồng ý hay từ chối thay khách.",
+      "description": "Đổi trạng thái phiếu: nhận việc (DIAGNOSING), không sửa được (UNREPAIRABLE, bắt buộc note), hoặc xác nhận bàn giao máy cho khách (RETURNED) (UC-04). Lưu ý: khi kỹ thuật viên chọn RETURNED, hệ thống ghi nhận bàn giao và gửi thông báo cho khách, cần thêm bên khách hàng xác nhận thì mới hoàn tất chuyển sang Đã trả máy (hoặc tự chốt sau 24 giờ). Sửa xong thì dùng complete_repair.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -243,7 +244,7 @@
               "UNREPAIRABLE",
               "RETURNED"
             ],
-            "description": "DIAGNOSING: nhận việc; UNREPAIRABLE: không sửa được (bắt buộc note); RETURNED: đã trả máy"
+            "description": "DIAGNOSING: nhận việc; UNREPAIRABLE: không sửa được (bắt buộc note); RETURNED: xác nhận đã bàn giao máy (chờ khách hàng xác nhận)"
           },
           "note": {
             "description": "Ghi chú; bắt buộc khi status là UNREPAIRABLE",
@@ -275,6 +276,32 @@
             }
           }
         }
+      }
+    },
+    {
+      "name": "confirm_device_returned",
+      "kind": "write",
+      "roles": [
+        "CUSTOMER"
+      ],
+      "description": "Khách hàng xác nhận đã nhận lại máy để hoàn tất chuyển sang Đã trả máy. Chỉ thực hiện được sau khi kỹ thuật viên đã xác nhận bàn giao máy trước đó.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repair_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Mã phiếu sửa chữa khách xác nhận đã nhận máy"
+          },
+          "note": {
+            "type": "string",
+            "description": "Ghi chú thêm của khách hàng (không bắt buộc)"
+          }
+        },
+        "required": [
+          "repair_id"
+        ]
       }
     },
     {

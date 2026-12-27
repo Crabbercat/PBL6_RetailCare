@@ -34,6 +34,8 @@ type LoadedAssistant = {
 export interface RepairAssistantSplitProps {
   title: string;
   onDataChanged?(): void;
+  /** Repair IDs where the technician confirmed handover and customer confirmation is pending. */
+  pendingReturnRepairIds?: number[];
   children: ReactNode;
 }
 
@@ -44,7 +46,7 @@ export interface RepairAssistantSplitProps {
  * - Narrow / mobile (< 780px): closed by default; when opened, displays full viewport without the split toggle.
  * - Monitoring metrics, test account picker, and transcript export are intentionally excluded.
  */
-export function RepairAssistantSplit({ title, onDataChanged, children }: RepairAssistantSplitProps) {
+export function RepairAssistantSplit({ title, onDataChanged, pendingReturnRepairIds = [], children }: RepairAssistantSplitProps) {
   const { user, session, signOut } = useAuth();
   const navigate = useNavigate();
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
@@ -90,7 +92,7 @@ export function RepairAssistantSplit({ title, onDataChanged, children }: RepairA
     (async () => {
       const [module, ui] = await Promise.all([import('./index'), import('./ui')]);
       const role = module.roleFromRoleId(user.roleId);
-      if (!role) throw new Error('Vai trò của tài khoản này chưa hỗ trợ trợ lý sửa chữa.');
+      if (!role) throw new Error('Vai trò của tài khoản này chưa hỗ trợ Steve.');
       let customerId: number | null = null;
       if (role === 'CUSTOMER') {
         const customers = await listCustomers();
@@ -122,7 +124,7 @@ export function RepairAssistantSplit({ title, onDataChanged, children }: RepairA
       }
       setLoaded({ controller, Page: ui.AssistantPage, role });
     })().catch((reason: unknown) => {
-      if (!cancelled) setLoadError(reason instanceof Error ? reason.message : 'Không thể khởi tạo trợ lý sửa chữa.');
+      if (!cancelled) setLoadError(reason instanceof Error ? reason.message : 'Không thể khởi tạo Steve.');
     });
 
     return () => {
@@ -133,11 +135,11 @@ export function RepairAssistantSplit({ title, onDataChanged, children }: RepairA
   }, [open, user?.userId, user?.roleId, user?.username]);
 
   const chatPanel = mode !== 'closed' ? (
-    <aside className={`ra-dock ra-dock--${mode}`} aria-label="Trợ lý sửa chữa">
+    <aside className={`ra-dock ra-dock--${mode}`} aria-label="Steve">
       <header className="ra-dock__head">
         <span className="ra-dock__title">
           <span className="ra-dock__badge" aria-hidden><Bot size={17} /></span>
-          <span>Trợ lý sửa chữa</span>
+          <span>Steve</span>
         </span>
         <div className="ra-dock__actions">
           {showFullToggle && (
@@ -145,7 +147,7 @@ export function RepairAssistantSplit({ title, onDataChanged, children }: RepairA
               type="button"
               className="ra-dock__btn"
               onClick={() => setPreferFull((prev) => !prev)}
-              aria-label={mode === 'full' ? 'Hiển thị chia đôi màn hình' : 'Hiển thị trợ lý toàn màn hình'}
+              aria-label={mode === 'full' ? 'Hiển thị chia đôi màn hình' : 'Hiển thị Steve toàn màn hình'}
             >
               {mode === 'full' ? <Columns2 size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}
               <span>{mode === 'full' ? 'Chia đôi' : 'Toàn màn hình'}</span>
@@ -155,7 +157,7 @@ export function RepairAssistantSplit({ title, onDataChanged, children }: RepairA
             type="button"
             className="ra-dock__btn"
             onClick={() => setOpen(false)}
-            aria-label="Ẩn trợ lý AI"
+            aria-label="Ẩn Steve"
           >
             <X size={15} aria-hidden />
             <span>Đóng</span>
@@ -165,16 +167,27 @@ export function RepairAssistantSplit({ title, onDataChanged, children }: RepairA
 
       <div className="ra-dock__body">
         {loadError && <p className="ra-dock__notice ra-dock__notice--error" role="alert">{loadError}</p>}
-        {!loadError && !loaded && <p className="ra-dock__notice" role="status">Đang tải trợ lý…</p>}
-        {loaded && (
-          <loaded.Page
-            controller={loaded.controller}
-            quickReplies={QUICK_REPLIES[loaded.role]}
-            imageHosts={__ASSISTANT_CONFIG__.imageHosts}
-            showMetrics={false}
-            onNavigate={(path) => navigate(path)}
-          />
-        )}
+        {!loadError && !loaded && <p className="ra-dock__notice" role="status">Đang tải Steve…</p>}
+        {loaded && (() => {
+          const hasPendingReturn = loaded.role === 'CUSTOMER' && pendingReturnRepairIds.length > 0;
+          const idList = pendingReturnRepairIds.map((id) => `#${id}`).join(', ');
+          const proactiveMessage = hasPendingReturn
+            ? `Phiếu sửa chữa **${idList}** đã được kỹ thuật viên xác nhận bàn giao máy. Bạn đã nhận lại máy chưa? Vui lòng xác nhận đã nhận máy (nếu quá 24 giờ hệ thống sẽ tự động xác nhận).`
+            : undefined;
+          const quickReplies = hasPendingReturn
+            ? [...pendingReturnRepairIds.map((id) => `Xác nhận đã nhận máy phiếu #${id}`), ...QUICK_REPLIES.CUSTOMER]
+            : QUICK_REPLIES[loaded.role];
+          return (
+            <loaded.Page
+              controller={loaded.controller}
+              quickReplies={quickReplies}
+              proactiveMessage={proactiveMessage}
+              imageHosts={__ASSISTANT_CONFIG__.imageHosts}
+              showMetrics={false}
+              onNavigate={(path) => navigate(path)}
+            />
+          );
+        })()}
       </div>
     </aside>
   ) : null;
@@ -191,7 +204,7 @@ export function RepairAssistantSplit({ title, onDataChanged, children }: RepairA
             aria-expanded={open}
           >
             <Bot size={17} aria-hidden />
-            <span>{open ? 'Ẩn trợ lý AI' : 'Mở trợ lý AI'}</span>
+            <span>{open ? 'Hide Steve' : 'Ask Steve'}</span>
           </button>
         )}
       </div>

@@ -108,9 +108,94 @@ class RepairRecordServiceTest {
     void otherTechnicianIsForbiddenBeforeTheTransitionIsChecked() {
         givenRecord(RepairStatus.DIAGNOSING, TECHNICIAN);
 
-        // DIAGNOSING -> RETURNED is also invalid, but 403 comes first
-        assertError(() -> service.updateStatus(Caller.technician(OTHER_TECHNICIAN), REPAIR_ID, KEY, status(UpdateRepairStatusCommand.StatusEnum.RETURNED)),
+        // DIAGNOSING -> UNREPAIRABLE by another technician: 403 comes first
+        assertError(() -> service.updateStatus(Caller.technician(OTHER_TECHNICIAN), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.UNREPAIRABLE).note("Hỏng main")),
                 CodeEnum.FORBIDDEN);
+    }
+
+    @Test
+    void technicianHandoverRecordsTimestampAndAwaitsCustomerConfirmation() {
+        RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+        record.setCost(BigDecimal.ZERO);
+
+        RepairRecordResult result = service.updateStatus(Caller.technician(TECHNICIAN), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.RETURNED));
+
+        assertThat(result.getStatus()).isEqualTo(RepairRecordResult.StatusEnum.COMPLETED);
+        assertThat(result.getHandedOverAt()).isNotNull();
+        assertThat(record.getStatus()).isEqualTo(RepairStatus.COMPLETED);
+        assertThat(record.getHandedOverAt()).isNotNull();
+        assertThat(savedHistory().getUpdatedBy()).isEqualTo(TECHNICIAN);
+    }
+
+    @Test
+    void customerCannotConfirmReturnedBeforeTechnicianConfirmsHandover() {
+        RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+        record.setCost(BigDecimal.ZERO);
+
+        assertError(() -> service.updateStatus(Caller.customer(CUSTOMER_USER), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.RETURNED)),
+                CodeEnum.VALIDATION_ERROR);
+        verify(histories, never()).save(any());
+    }
+
+    @Test
+    void owningCustomerConfirmsReturnedAfterTechnicianHandover() {
+        RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+        record.setCost(BigDecimal.ZERO);
+        record.setHandedOverAt(java.time.OffsetDateTime.now().minusMinutes(5));
+
+        RepairRecordResult result = service.updateStatus(Caller.customer(CUSTOMER_USER), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.RETURNED));
+
+        assertThat(result.getStatus()).isEqualTo(RepairRecordResult.StatusEnum.RETURNED);
+        assertThat(savedHistory().getUpdatedBy()).isEqualTo(CUSTOMER_USER);
+    }
+
+    @Test
+    void otherCustomerCannotConfirmReturned() {
+        RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+        record.setHandedOverAt(java.time.OffsetDateTime.now().minusMinutes(5));
+
+        assertError(() -> service.updateStatus(Caller.customer(OTHER_CUSTOMER_USER), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.RETURNED)),
+                CodeEnum.FORBIDDEN);
+    }
+
+    @Test
+    void customerCannotConfirmCompletedReturnBeforePayingInFull() {
+        var paymentRepo = org.mockito.Mockito.mock(com.retailcare.repair.payment.RepairPaymentRepository.class);
+        var paymentAware = new RepairRecordService(records, histories, Mappers.getMapper(RepairRecordMapper.class),
+                idempotency, ACCOUNTS, paymentRepo);
+        RepairRecord record = givenRecord(RepairStatus.COMPLETED, TECHNICIAN);
+        record.setCost(new BigDecimal("1500000"));
+        record.setHandedOverAt(java.time.OffsetDateTime.now().minusMinutes(5));
+        when(paymentRepo.findByRepairRecordRepairIdOrderByCreatedAtAsc(any())).thenReturn(java.util.List.of());
+
+        assertError(() -> paymentAware.updateStatus(Caller.customer(CUSTOMER_USER), REPAIR_ID, KEY,
+                status(UpdateRepairStatusCommand.StatusEnum.RETURNED)),
+                CodeEnum.VALIDATION_ERROR);
+        verify(histories, never()).save(any());
+    }
+
+    @Test
+    void autoConfirmOverdueReturnsMarksHandedOverRecordsAsReturned() {
+        ServiceRequest request = new ServiceRequest(CUSTOMER, TECHNICIAN, "Sửa nguồn");
+        request.addItem(1503L, "Vỏ trầy");
+        RepairRecord overdue = request.getItems().getFirst().getRepairRecord();
+        overdue.setStatus(RepairStatus.COMPLETED);
+        overdue.setCost(BigDecimal.ZERO);
+        overdue.setHandedOverAt(java.time.OffsetDateTime.now().minusHours(25));
+        when(records.findByStatusInAndHandedOverAtBefore(any(), any()))
+                .thenReturn(java.util.List.of(overdue));
+        when(records.findLockedByRepairId(any())).thenReturn(Optional.of(overdue));
+
+        int count = service.autoConfirmOverdueReturns(java.time.Duration.ofHours(24));
+
+        assertThat(count).isEqualTo(1);
+        assertThat(overdue.getStatus()).isEqualTo(RepairStatus.RETURNED);
+        assertThat(savedHistory().getNote()).contains("24");
     }
 
     @Test

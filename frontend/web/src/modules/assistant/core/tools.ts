@@ -71,8 +71,10 @@ export interface ToolExecutor<A = Record<string, unknown>> {
   lookups?(data: unknown, ctx: ToolContext): Lookups;
   /** Compact the API result before it goes back to the model. `names` holds the names found for `lookups`. */
   summarize(data: unknown, ctx: ToolContext, args: A, names?: Names): unknown;
-  /** Write tools: the confirmation card, built only from structured args. */
-  card?(args: A, ctx: ToolContext, currentStatus: RepairStatus | null): ActionCard;
+  /** Write tools: ids in the args whose names should be looked up for the confirmation card. */
+  cardLookups?(args: A, ctx: ToolContext): Lookups;
+  /** Write tools: the confirmation card, built only from structured args and optional looked-up names. */
+  card?(args: A, ctx: ToolContext, currentStatus: RepairStatus | null, names?: Names): ActionCard;
   /** Write tools: the repair record whose current status the card should show. */
   recordId?(args: A): number;
   /** Read tools that show their result themselves (e.g. a timeline), from the raw API data (ADR-033). */
@@ -82,9 +84,9 @@ export interface ToolExecutor<A = Record<string, unknown>> {
 }
 
 type ServiceRequestResult = { request_id: number; customer_id: number; description: string; created_at: string;
-  items: { item_id: number; variant_id: number; condition: string; repair_id: number; status: RepairStatus }[] };
+  items: { item_id: number; variant_id: number; condition: string; repair_id: number; status: RepairStatus; handed_over_at?: string | null }[] };
 type RepairRecordResult = { repair_id: number; item_id: number; technician_id: number | null; status: RepairStatus;
-  diagnosis: string | null; type: string | null; cost: number | null; repair_result: string | null; completed_at: string | null };
+  diagnosis: string | null; type: string | null; cost: number | null; repair_result: string | null; completed_at: string | null; handed_over_at?: string | null };
 
 // What the model gets back (docs/chatbot/ADR.md): status labels only, no codes (ADR-018); who did something as
 // "bạn" / "kỹ thuật viên khác" / "khách hàng", never a user id, since no API gives staff names (ADR-021); times in
@@ -98,6 +100,10 @@ function technicianLabel(technicianId: number | null, ctx: ToolContext): string 
 
 /** Who made a status change. Only the customer approves or rejects, so those rows are the customer's. */
 function changedByLabel(status: RepairStatus, updatedBy: number, ctx: ToolContext): string {
+  if (status === 'RETURNED') {
+    if (updatedBy === 0) return 'hệ thống';
+    return ctx.role === 'CUSTOMER' ? 'bạn' : 'khách hàng';
+  }
   if (status === 'REPAIRING' || status === 'CANCELLED') return ctx.role === 'CUSTOMER' ? 'bạn' : 'khách hàng';
   if (ctx.role === 'TECHNICIAN' && updatedBy === ctx.userId) return 'bạn';
   return ctx.role === 'CUSTOMER' ? 'kỹ thuật viên' : 'kỹ thuật viên khác';
@@ -149,6 +155,7 @@ function summarizeRecord(record: RepairRecordResult, ctx: ToolContext) {
     cost_label: record.cost === null ? null : formatMoney(record.cost),
     repair_result: record.repair_result,
     completed_at: formatTime(record.completed_at, ctx.timeZone),
+    ...(record.handed_over_at ? { handed_over_at: formatTime(record.handed_over_at, ctx.timeZone) } : {}),
   };
 }
 
@@ -220,17 +227,30 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     request: (args, ctx) => ({ method: 'POST', path: '/service-requests', body: { ...args, created_by: ctx.userId } }),
     activity: () => 'Tạo yêu cầu sửa chữa',
     summarize: (data, ctx) => summarizeRequest(data as ServiceRequestResult, ctx),
-    card: (args) => ({
-      title: 'Tạo yêu cầu sửa chữa',
-      target: `Khách hàng #${args.customer_id}`,
-      fields: [
-        { key: 'customer_id', label: 'Mã khách hàng', value: args.customer_id, type: 'number', editable: true, required: true },
-        { key: 'description', label: 'Mô tả vấn đề', value: args.description, type: 'longtext', editable: true, required: true },
-        { key: 'items', label: 'Thiết bị (mã biến thể | tình trạng)', value: args.items, type: 'list', editable: true, required: true },
-      ],
-      statusChange: { from: 'Chưa có', to: STATUS_LABELS.RECEIVED },
-      irreversible: false,
-    }),
+    cardLookups: (args) => ({ customers: [args.customer_id], variants: args.items.map((item) => item.variant_id) }),
+    card: (args, _ctx, _current, names = NO_NAMES) => {
+      const customerName = names.customers.get(args.customer_id);
+      const hasDeviceNames = args.items.some((item) => names.variants.has(item.variant_id));
+      const deviceSummary = args.items
+        .map((item) => {
+          const device = names.variants.get(item.variant_id);
+          return device ? `${device} (#${item.variant_id}) — ${item.condition}` : `#${item.variant_id} — ${item.condition}`;
+        })
+        .join('\n');
+      return {
+        title: 'Tạo yêu cầu sửa chữa',
+        target: customerName ? `${customerName} (#${args.customer_id})` : `Khách hàng #${args.customer_id}`,
+        fields: [
+          ...(customerName ? [{ key: 'customer_name', label: 'Tên khách hàng', value: customerName, type: 'text' as const, editable: false, required: false }] : []),
+          { key: 'customer_id', label: 'Mã khách hàng', value: args.customer_id, type: 'number', editable: true, required: true },
+          { key: 'description', label: 'Mô tả vấn đề', value: args.description, type: 'longtext', editable: true, required: true },
+          ...(hasDeviceNames ? [{ key: 'device_names', label: 'Tên thiết bị', value: deviceSummary, type: 'longtext' as const, editable: false, required: false }] : []),
+          { key: 'items', label: 'Thiết bị (mã biến thể | tình trạng)', value: args.items, type: 'list', editable: true, required: true },
+        ],
+        statusChange: { from: 'Chưa có', to: STATUS_LABELS.RECEIVED },
+        irreversible: false,
+      };
+    },
     changed: (_args, data) => ({ kind: 'service_request', id: (data as ServiceRequestResult).request_id }),
   }),
   list_service_requests: executor<Record<string, never>>({
@@ -313,15 +333,18 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     summarize: (data, ctx) => summarizeRecord(data as RepairRecordResult, ctx),
     recordId: (args) => args.repair_id,
     card: (args, _ctx, current) => ({
-      title: 'Cập nhật trạng thái sửa chữa',
+      title: args.status === 'RETURNED' ? 'Xác nhận bàn giao máy (chờ khách xác nhận)' : 'Cập nhật trạng thái sửa chữa',
       target: `Phiếu sửa chữa #${args.repair_id}`,
       fields: [
         repairIdField(args.repair_id),
         { key: 'status', label: 'Trạng thái mới', value: args.status, type: 'enum', editable: true, required: true, options: STATUS_OPTIONS },
         { key: 'note', label: 'Ghi chú', value: args.note ?? '', type: 'longtext', editable: true, required: args.status === 'UNREPAIRABLE' },
       ],
-      statusChange: { from: label(current), to: STATUS_LABELS[args.status] },
-      irreversible: args.status === 'UNREPAIRABLE' || args.status === 'RETURNED',
+      statusChange: {
+        from: label(current),
+        to: args.status === 'RETURNED' ? 'Chờ khách hàng xác nhận đã nhận máy' : STATUS_LABELS[args.status],
+      },
+      irreversible: args.status === 'UNREPAIRABLE',
     }),
     changed: recordChanged,
   }),
@@ -360,6 +383,25 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
         { key: 'note', label: 'Ghi chú', value: args.note ?? '', type: 'longtext', editable: true, required: false },
       ],
       statusChange: { from: label(current ?? 'WAITING_FOR_CUSTOMER_APPROVAL'), to: STATUS_LABELS[args.decision === 'APPROVE' ? 'REPAIRING' : 'CANCELLED'] },
+      irreversible: true,
+    }),
+    changed: recordChanged,
+  }),
+  confirm_device_returned: executor<{ repair_id: number; note?: string }>({
+    operationId: 'updateRepairStatus',
+    autofill: ['updated_by', 'status'],
+    request: (args, ctx) => ({ method: 'PATCH', path: `/repair-records/${args.repair_id}/status`, body: { ...args, status: 'RETURNED', updated_by: ctx.userId } }),
+    activity: (args) => `Xác nhận đã nhận máy phiếu #${args.repair_id}`,
+    summarize: (data, ctx) => summarizeRecord(data as RepairRecordResult, ctx),
+    recordId: (args) => args.repair_id,
+    card: (args, _ctx, current) => ({
+      title: 'Xác nhận đã nhận máy',
+      target: `Phiếu sửa chữa #${args.repair_id}`,
+      fields: [
+        repairIdField(args.repair_id),
+        { key: 'note', label: 'Ghi chú', value: args.note ?? '', type: 'longtext', editable: true, required: false },
+      ],
+      statusChange: { from: label(current ?? 'COMPLETED'), to: STATUS_LABELS.RETURNED },
       irreversible: true,
     }),
     changed: recordChanged,

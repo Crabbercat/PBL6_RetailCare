@@ -118,7 +118,7 @@ describe('contract and executors', () => {
   it('leaves out a tool it cannot run instead of running something unknown', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const unknown: ContractTool = { name: 'delete_everything', kind: 'write', roles: ['TECHNICIAN'], description: 'd', parameters: { type: 'object' } };
-    expect(buildTools([unknown, ...contractFor('CUSTOMER', 'GOAL_R')]).map((def) => def.name)).toEqual(['list_service_requests', 'get_service_request', 'get_repair_record']);
+    expect(buildTools([unknown, ...contractFor('CUSTOMER', 'GOAL_R')]).map((def) => def.name)).toEqual(['list_service_requests', 'get_service_request', 'get_repair_record', 'get_repair_history']);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('delete_everything'));
     warn.mockRestore();
   });

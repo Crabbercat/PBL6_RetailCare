@@ -12,13 +12,17 @@ import com.retailcare.repair.common.Caller;
 import com.retailcare.repair.common.CustomerAccounts;
 import com.retailcare.repair.idempotency.IdempotencyService;
 import com.retailcare.repair.notification.RepairNotificationPublisher;
+import com.retailcare.repair.payment.RepairPayment;
+import com.retailcare.repair.payment.RepairPaymentRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +41,10 @@ public class RepairRecordService {
 
     private static final String NOT_FOUND = "Không tìm thấy phiếu sửa chữa";
     private static final String NOT_OWNER = "Khách hàng không sở hữu yêu cầu sửa chữa này";
+    private static final String HANDOVER_NOTE = "Kỹ thuật viên đã xác nhận bàn giao máy, chờ khách hàng xác nhận";
+    private static final String AUTO_RETURN_NOTE = "Hệ thống tự động xác nhận đã nhận máy sau 24 giờ";
+    private static final List<RepairStatus> RETURNABLE_STATUSES = List.of(
+            RepairStatus.COMPLETED, RepairStatus.CANCELLED, RepairStatus.UNREPAIRABLE);
 
     private final RepairRecordRepository records;
     private final RepairHistoryRepository histories;
@@ -44,32 +52,86 @@ public class RepairRecordService {
     private final IdempotencyService idempotency;
     private final CustomerAccounts customers;
     private final RepairNotificationPublisher notifications;
+    private final RepairPaymentRepository payments;
 
     @Autowired
     public RepairRecordService(RepairRecordRepository records, RepairHistoryRepository histories,
                                RepairRecordMapper mapper, IdempotencyService idempotency,
-                               CustomerAccounts customers, RepairNotificationPublisher notifications) {
+                               CustomerAccounts customers, RepairNotificationPublisher notifications,
+                               RepairPaymentRepository payments) {
         this.records = records;
         this.histories = histories;
         this.mapper = mapper;
         this.idempotency = idempotency;
         this.customers = customers;
         this.notifications = notifications;
+        this.payments = payments;
     }
 
-    /** Constructor for isolated unit tests: no notifications. */
+    /** Constructor for isolated unit tests: no notifications or payments. */
     public RepairRecordService(RepairRecordRepository records, RepairHistoryRepository histories,
                                RepairRecordMapper mapper, IdempotencyService idempotency, CustomerAccounts customers) {
-        this(records, histories, mapper, idempotency, customers, null);
+        this(records, histories, mapper, idempotency, customers, null, null);
     }
 
-    /** UC-04: RECEIVED -> DIAGNOSING (takes the job), DIAGNOSING / REPAIRING -> UNREPAIRABLE, ... -> RETURNED. */
+    /** Constructor for isolated unit tests that verify payment checks on RETURNED. */
+    public RepairRecordService(RepairRecordRepository records, RepairHistoryRepository histories,
+                               RepairRecordMapper mapper, IdempotencyService idempotency,
+                               CustomerAccounts customers, RepairPaymentRepository payments) {
+        this(records, histories, mapper, idempotency, customers, null, payments);
+    }
+
+    /**
+     * UC-04: RECEIVED -> DIAGNOSING (Technician takes the job), DIAGNOSING / REPAIRING -> UNREPAIRABLE (Technician).
+     * For RETURNED (two-party non-repudiation):
+     * 1. Assigned Technician confirms handover first -> records {@code handedOverAt}, notifies Customer, status stays
+     *    COMPLETED/CANCELLED/UNREPAIRABLE.
+     * 2. Owning Customer confirms receipt afterwards -> transitions status to RETURNED (or auto-confirms after 24h).
+     */
     @Transactional
     public RepairRecordResult updateStatus(Caller caller, Long repairId, UUID idempotencyKey, UpdateRepairStatusCommand command) {
+        RepairStatus to = RepairStatus.valueOf(command.getStatus().name());
+        if (to == RepairStatus.RETURNED) {
+            long userId = caller.userId();
+            return execute(repairId, command.getRepairId(), idempotencyKey, userId, command, () -> {
+                RepairRecord record = lock(repairId);
+                if (!caller.isCustomer()) {
+                    requireTechnician(record, userId);
+                    if (!record.getStatus().canMoveTo(RepairStatus.RETURNED)) {
+                        throw ApiException.invalidTransition(record.getStatus(), RepairStatus.RETURNED);
+                    }
+                    if (record.getStatus() == RepairStatus.COMPLETED && !isPaidInFull(record)) {
+                        throw ApiException.validation("Vui lòng hoàn tất thanh toán trước khi xác nhận bàn giao máy", "payment");
+                    }
+                    if (record.getHandedOverAt() == null) {
+                        record.setHandedOverAt(OffsetDateTime.now());
+                    }
+                    String note = StringUtils.hasText(command.getNote()) ? command.getNote() : HANDOVER_NOTE;
+                    RepairHistory history = histories.save(new RepairHistory(record, record.getStatus(), userId, note));
+                    if (notifications != null) {
+                        notifications.publish(resolveCustomerUserId(record.getCustomerId()), record.getRepairId(), "HANDOVER_PENDING_CUSTOMER");
+                    }
+                    log.info("repair_id={} technician handover confirmed by user_id={}, awaiting customer", record.getRepairId(), userId);
+                    return mapper.toResult(record, history);
+                }
+                caller.requireOwnerOf(record.getCustomerId(), customers, NOT_OWNER);
+                if (!record.getStatus().canMoveTo(RepairStatus.RETURNED)) {
+                    throw ApiException.invalidTransition(record.getStatus(), RepairStatus.RETURNED);
+                }
+                if (record.getHandedOverAt() == null) {
+                    throw ApiException.validation(
+                            "Kỹ thuật viên chưa xác nhận bàn giao máy. Vui lòng chờ kỹ thuật viên xác nhận bàn giao trước.",
+                            "handed_over_at");
+                }
+                if (record.getStatus() == RepairStatus.COMPLETED && !isPaidInFull(record)) {
+                    throw ApiException.validation("Vui lòng thanh toán đủ chi phí trước khi xác nhận đã nhận máy", "payment");
+                }
+                return transition(record, RepairStatus.RETURNED, userId, command.getNote(), r -> { });
+            });
+        }
         caller.requireTechnician();
         long userId = caller.userId();
         return execute(repairId, command.getRepairId(), idempotencyKey, userId, command, () -> {
-            RepairStatus to = RepairStatus.valueOf(command.getStatus().name());
             if (to == RepairStatus.UNREPAIRABLE && !StringUtils.hasText(command.getNote())) {
                 throw ApiException.validation("note là bắt buộc khi chuyển sang UNREPAIRABLE", "note");
             }
@@ -84,6 +146,26 @@ public class RepairRecordService {
                 }
             });
         });
+    }
+
+    /** Auto-confirms technician-handed-over repairs that remain unconfirmed by the customer past {@code after}. */
+    @Transactional
+    public int autoConfirmOverdueReturns(Duration after) {
+        OffsetDateTime cutoff = OffsetDateTime.now().minus(after);
+        List<RepairRecord> candidates = records.findByStatusInAndHandedOverAtBefore(RETURNABLE_STATUSES, cutoff);
+        int confirmed = 0;
+        for (RepairRecord candidate : candidates) {
+            RepairRecord locked = records.findLockedByRepairId(candidate.getRepairId()).orElse(null);
+            if (locked == null || !RETURNABLE_STATUSES.contains(locked.getStatus()) || locked.getHandedOverAt() == null) {
+                continue;
+            }
+            if (locked.getStatus() == RepairStatus.COMPLETED && !isPaidInFull(locked)) {
+                continue;
+            }
+            transition(locked, RepairStatus.RETURNED, 0L, AUTO_RETURN_NOTE, r -> { }, "AUTO_RETURNED");
+            confirmed++;
+        }
+        return confirmed;
     }
 
     /** UC-03: DIAGNOSING -> WAITING_FOR_CUSTOMER_APPROVAL with diagnosis, type and cost. */
@@ -145,6 +227,21 @@ public class RepairRecordService {
         return mapper.toResults(histories.findByRepairRecordRepairIdOrderByCreatedAtAscHistoryIdAsc(repairId));
     }
 
+    private boolean isPaidInFull(RepairRecord record) {
+        BigDecimal cost = record.getCost();
+        if (cost == null || cost.compareTo(BigDecimal.ZERO) <= 0) {
+            return true;
+        }
+        if (payments == null) {
+            return true;
+        }
+        BigDecimal paid = payments.findByRepairRecordRepairIdOrderByCreatedAtAsc(record.getRepairId()).stream()
+                .filter(payment -> payment.getStatus() == RepairPayment.Status.SUCCESS)
+                .map(RepairPayment::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return paid.compareTo(cost) >= 0;
+    }
+
     private RepairRecordResult execute(Long repairId, Long commandRepairId, UUID key, Long userId, Object command,
                                        Supplier<RepairRecordResult> action) {
         if (!repairId.equals(commandRepairId)) {
@@ -157,9 +254,14 @@ public class RepairRecordService {
         return records.findLockedByRepairId(repairId).orElseThrow(() -> ApiException.notFound(NOT_FOUND));
     }
 
-    /** Checked on the locked record, applies {@code changes}, sets the status and appends a history row. */
     private RepairRecordResult transition(RepairRecord record, RepairStatus to, Long updatedBy, String note,
                                           Consumer<RepairRecord> changes) {
+        return transition(record, to, updatedBy, note, changes, to.name());
+    }
+
+    /** Checked on the locked record, applies {@code changes}, sets the status and appends a history row. */
+    private RepairRecordResult transition(RepairRecord record, RepairStatus to, Long updatedBy, String note,
+                                          Consumer<RepairRecord> changes, String notificationEvent) {
         RepairStatus from = record.getStatus();
         if (!from.canMoveTo(to)) {
             throw ApiException.invalidTransition(from, to);
@@ -168,10 +270,21 @@ public class RepairRecordService {
         record.setStatus(to);
         RepairHistory history = histories.save(new RepairHistory(record, to, updatedBy, note));
         if (notifications != null) {
-            notifications.publish(record.getCustomerId(), record.getRepairId(), to.name());
+            Long recipient = resolveCustomerUserId(record.getCustomerId());
+            notifications.publish(recipient, record.getRepairId(), notificationEvent);
         }
         log.info("repair_id={} {} -> {} by user_id={}", record.getRepairId(), from, to, updatedBy);
         return mapper.toResult(record, history);
+    }
+
+    private Long resolveCustomerUserId(Long customerId) {
+        if (customerId == null) return null;
+        try {
+            Long userId = customers.userIdOf(customerId);
+            return userId != null ? userId : customerId;
+        } catch (RuntimeException ignored) {
+            return customerId;
+        }
     }
 
     private static void requireTechnician(RepairRecord record, Long userId) {

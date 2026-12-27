@@ -18,6 +18,8 @@ export interface AssistantPageProps {
   imageHosts?: readonly string[];
   /** Show the numbers of each LLM call under the answer (test page only, ADR-025). */
   showMetrics?: boolean;
+  /** Optional proactive assistant message shown when the conversation has not started yet. */
+  proactiveMessage?: string;
 }
 
 export function useAssistantSnapshot(controller: AssistantController): AssistantSnapshot {
@@ -131,8 +133,8 @@ function ConsentNotice({ controller }: { controller: AssistantController }) {
   return (
     <div className="ra-consent" role="region" aria-label="Thu thập dữ liệu">
       <p>
-        Để cải thiện trợ lý, nội dung trò chuyện có thể được lưu (đã ẩn danh mã người dùng, lưu tối đa 180 ngày) để huấn luyện mô hình.
-        Bạn vẫn dùng trợ lý bình thường nếu từ chối.
+        Để cải thiện Steve, nội dung trò chuyện có thể được lưu (đã ẩn danh mã người dùng, lưu tối đa 180 ngày) để huấn luyện mô hình.
+        Bạn vẫn dùng Steve bình thường nếu từ chối.
       </p>
       <div>
         <button type="button" className="ra-btn ra-btn--primary" disabled={busy} onClick={() => choose(true)}>Đồng ý</button>
@@ -142,7 +144,7 @@ function ConsentNotice({ controller }: { controller: AssistantController }) {
   );
 }
 
-export function AssistantPage({ controller, quickReplies = [], onNavigate, imageHosts = [], showMetrics = false }: AssistantPageProps) {
+export function AssistantPage({ controller, quickReplies = [], onNavigate, imageHosts = [], showMetrics = false, proactiveMessage }: AssistantPageProps) {
   const options: ViewOptions = { onNavigate, imageHosts, showMetrics };
   const snapshot = useAssistantSnapshot(controller);
   const [text, setText] = useState('');
@@ -172,10 +174,16 @@ export function AssistantPage({ controller, quickReplies = [], onNavigate, image
 
       <div className="ra-list" ref={listRef} aria-live="polite">
         {snapshot.messages.length === 0 && (
-          <div className="ra-empty">
-            <Bot size={32} />
-            <p>Xin chào! Mình có thể giải thích quy trình sửa chữa, trạng thái phiếu và mã lỗi{snapshot.featureLevel === 'GOAL' || snapshot.featureLevel === 'GOAL_R' ? ', và tra cứu phiếu của bạn' : ''}.</p>
-          </div>
+          proactiveMessage ? (
+            <div className="ra-msg ra-msg--assistant" role="status">
+              <SafeMarkdown text={proactiveMessage} onNavigate={onNavigate} imageHosts={imageHosts} />
+            </div>
+          ) : (
+            <div className="ra-empty">
+              <Bot size={32} />
+              <p>Tôi là Steve, một AI hỗ trợ thông tin sửa chữa cho hệ thống RetailCare.</p>
+            </div>
+          )
         )}
         {snapshot.messages.map((message) => <MessageView key={message.id} message={message} controller={controller} options={options} />)}
         {snapshot.pendingAction && (
@@ -208,7 +216,7 @@ export function AssistantPage({ controller, quickReplies = [], onNavigate, image
         <input
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder={snapshot.status === 'unavailable' ? 'Trợ lý tạm thời không khả dụng' : 'Nhập câu hỏi…'}
+          placeholder={snapshot.status === 'unavailable' ? 'Steve tạm thời không khả dụng' : 'Ask Steve…'}
           maxLength={4000}
           aria-label="Tin nhắn"
         />

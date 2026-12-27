@@ -192,12 +192,17 @@ func main() {
 		})
 	}
 	health.Start(ctx)
+	warmUp := func(target gateway.LlmTarget) {
+		gateway.WarmUpRoles(client, target, b.prompts, b.tools, config.WarmupRoles, config.FeatureLevel,
+			time.Duration(config.WarmUpTimeoutMs)*time.Millisecond, logger)
+	}
 	// connect-llm.sh or /admin/llm-target may replace llm-api/config.json while serving: the next request uses the new model.
 	b.llm.OnChange = func(target gateway.LlmTarget) {
 		health.Reset()
 		logger.Emit("info", "llm_target_changed", map[string]any{
 			"new_model": target.Model, "new_base_url": target.BaseURL, "has_api_key": target.APIKey != "",
 		})
+		warmUp(target)
 	}
 	b.llm.Reported = func(problems []string) {
 		fmt.Fprintf(os.Stderr, "\n%s\n\n", gateway.FormatConfigError("FILE MODEL CHAT MỚI KHÔNG HỢP LỆ, VẪN DÙNG MODEL CŨ", problems,
@@ -212,6 +217,7 @@ func main() {
 		"port": config.Port, "prompt_version": b.prompts.Version, "kb_version": b.kb.Version,
 		"llm_model": currentLLM.Model, "llm_base_url": currentLLM.BaseURL, "has_api_key": currentLLM.APIKey != "",
 	})
+	warmUp(currentLLM)
 	log.Printf("[gateway] listening on :%d; model %s at %s; kb %d docs (%s); %d tools; levels %v; retrieval for %v",
 		config.Port, currentLLM.Model, currentLLM.BaseURL, len(b.kb.Docs), b.kb.Version, len(b.tools), config.FeatureLevel, ragRoles(b.prompts))
 	if err := http.ListenAndServe(fmt.Sprintf(":%d", config.Port), handler); err != nil {

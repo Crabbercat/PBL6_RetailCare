@@ -12,7 +12,7 @@ var healthOptions = HealthOptions{IntervalMs: 1000, TimeoutMs: 100, ActiveWindow
 
 func TestHealthChecksOnlyWhileTheAssistantIsInUse(t *testing.T) {
 	var clock int64
-	llm := newFakeLLM(t, func(_ llmCall, w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"models":[]}`) })
+	llm := newFakeLLM(t, func(_ llmCall, w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"data":[]}`) })
 	health := NewLlmHealth(func() LlmTarget { return LlmTarget{BaseURL: llm.URL, Model: "qwen3:8b", APIKey: "k"} }, healthOptions, true, &http.Client{}, func() int64 { return clock })
 	health.Tick(context.Background())
 	if len(llm.Calls()) != 0 {
@@ -22,7 +22,7 @@ func TestHealthChecksOnlyWhileTheAssistantIsInUse(t *testing.T) {
 	clock = 5000
 	health.Tick(context.Background())
 	calls := llm.Calls()
-	if len(calls) != 1 || calls[0].Path != "/api/tags" || calls[0].Header.Get("Authorization") != "Bearer k" || health.Value() != "ok" {
+	if len(calls) != 1 || calls[0].Path != "/v1/models" || calls[0].Header.Get("Authorization") != "Bearer k" || health.Value() != "ok" {
 		t.Fatalf("check %v %s", calls, health.Value())
 	}
 	clock = 20_000
@@ -78,7 +78,7 @@ func TestUnhealthyMainModelServesLaterTurnsFromTheFallback(t *testing.T) {
 	mainCalls := func() int {
 		n := 0
 		for _, call := range primary.Calls() {
-			if call.Path == "/api/chat" && call.Body["messages"] != nil && len(call.Body["messages"].([]any)) > 0 {
+			if call.Path == "/v1/chat/completions" && call.Body["messages"] != nil && len(call.Body["messages"].([]any)) > 0 {
 				n++
 			}
 		}

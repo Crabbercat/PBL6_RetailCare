@@ -1,0 +1,6 @@
+{
+  "apiGatewayUrl": "http://localhost:8100",
+  "assistantUrl": "http://localhost:8090",
+  "timeZone": "Asia/Ho_Chi_Minh",
+  "imageHosts": []
+}

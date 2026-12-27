@@ -1,13 +1,15 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listCustomers, listProductUnits, type ProductUnit } from '../../api/sales';
 import { createServiceRequest, getRepairHistory, getRepairRecord, listRepairPayments, listServiceRequests, payRepair, submitCustomerDecision, type RepairHistory, type RepairPayment, type RepairRecord, type ServiceRequest } from '../../api/repair';
 import { useAuth } from '../../auth/AuthContext';
+import { RepairAssistantSplit } from '../../modules/assistant/RepairAssistantSplit';
 
 const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value);
 
 export default function Repair() {
   const { user } = useAuth();
+  const isCustomer = user?.roleId === 4;
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [units, setUnits] = useState<ProductUnit[]>([]);
   const [items, setItems] = useState<ServiceRequest[]>([]);
@@ -24,32 +26,53 @@ export default function Repair() {
   const [message, setMessage] = useState('');
   const pendingRequest = useRef<{ payload: string; key: string } | null>(null);
 
-  const loadRequests = (id: number) => listServiceRequests(id).then((next) => { setItems(next); if (!selectedRepairId) setSelectedRepairId(next[0]?.items[0]?.repairId ?? null); });
+  const loadRequests = useCallback((id?: number) => listServiceRequests(id).then((next) => {
+    setItems(next);
+    setSelectedRepairId((current) => current ?? next[0]?.items[0]?.repairId ?? null);
+  }), []);
 
   useEffect(() => {
     if (!user) return;
     setError('');
+    if (!isCustomer) {
+      setCustomerId(null);
+      setUnits([]);
+      loadRequests().catch((reason) => setError(reason instanceof Error ? reason.message : 'Unable to load repair data'));
+      return;
+    }
     listCustomers().then((customers) => {
       const customer = customers.find((item) => item.userId === user.userId);
       if (!customer) throw new Error('No customer profile is linked to this account.');
       setCustomerId(customer.customerId);
       return Promise.all([listProductUnits(customer.customerId), loadRequests(customer.customerId)] as const);
     }).then(([nextUnits]) => { setUnits(nextUnits); }).catch((reason) => setError(reason instanceof Error ? reason.message : 'Unable to load repair data'));
-  }, [user]);
+  }, [user, isCustomer, loadRequests]);
+
+  const refreshDetail = useCallback(async () => {
+    if (!selectedRepairId) return;
+    if (isCustomer && !customerId) return;
+    const scope = isCustomer ? (customerId ?? undefined) : undefined;
+    const [nextRecord, nextHistory, nextPayments] = await Promise.all([
+      getRepairRecord(selectedRepairId, scope),
+      getRepairHistory(selectedRepairId),
+      listRepairPayments(selectedRepairId, scope),
+    ]);
+    setRecord(nextRecord); setHistory(nextHistory); setPayments(nextPayments);
+  }, [selectedRepairId, isCustomer, customerId]);
 
   useEffect(() => {
-    if (!selectedRepairId || !customerId) return;
+    if (!selectedRepairId) return;
+    if (isCustomer && !customerId) return;
     setDetailError('');
-    Promise.all([getRepairRecord(selectedRepairId, customerId), getRepairHistory(selectedRepairId), listRepairPayments(selectedRepairId, customerId)])
-      .then(([nextRecord, nextHistory, nextPayments]) => { setRecord(nextRecord); setHistory(nextHistory); setPayments(nextPayments); })
-      .catch((reason) => setDetailError(reason instanceof Error ? reason.message : 'Unable to load repair details'));
-  }, [selectedRepairId, customerId]);
+    refreshDetail().catch((reason) => setDetailError(reason instanceof Error ? reason.message : 'Unable to load repair details'));
+  }, [selectedRepairId, isCustomer, customerId, refreshDetail]);
 
-  const refreshDetail = async () => {
-    if (!selectedRepairId || !customerId) return;
-    const [nextRecord, nextHistory, nextPayments] = await Promise.all([getRepairRecord(selectedRepairId, customerId), getRepairHistory(selectedRepairId), listRepairPayments(selectedRepairId, customerId)]);
-    setRecord(nextRecord); setHistory(nextHistory); setPayments(nextPayments);
-  };
+  const refreshAll = useCallback(() => {
+    const scope = isCustomer ? (customerId ?? undefined) : undefined;
+    if (isCustomer && !scope) return;
+    void loadRequests(scope).catch(() => {});
+    void refreshDetail().catch(() => {});
+  }, [isCustomer, customerId, loadRequests, refreshDetail]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -100,10 +123,66 @@ export default function Repair() {
   if (!user) return <div className="container page"><p>Please sign in to create a repair request.</p><Link to="/auth/login" className="btn btn--primary">Sign in</Link></div>;
   const paid = payments.filter((item) => item.status === 'SUCCESS').reduce((sum, item) => sum + Number(item.amount), 0);
   const remaining = record?.cost === null || record?.cost === undefined ? 0 : Number(record.cost) - paid;
-  return <div className="container page"><h1 className="page__title">Repair &amp; warranty support</h1>
-    {error && <p className="form-error" role="alert">{error}</p>}{message && <p className="form-success" role="status">{message}</p>}
-    <form className="profile-form" onSubmit={(event) => void submit(event)}><h2>Create a request</h2><label>Registered device<select required value={variantId} onChange={(event) => setVariantId(event.target.value)}><option value="">Select your device</option>{units.filter((unit) => unit.variantId).map((unit) => <option key={unit.unitId} value={unit.unitId}>{unit.serialNumber} · {unit.status}</option>)}</select></label><label>Condition<input required value={condition} onChange={(event) => setCondition(event.target.value)} /></label><label>Description<textarea required rows={5} value={description} onChange={(event) => setDescription(event.target.value)} /></label><button className="btn btn--primary" disabled={saving || !customerId || !units.some((unit) => unit.variantId)}>{saving ? 'Submitting...' : 'Submit request'}</button>{!units.length && <p role="status">No registered devices are available for a repair request.</p>}</form>
-    <section className="account-section"><h2>Repair history</h2>{items.length ? <div className="data-list">{items.flatMap((item) => item.items.map((repair) => <button type="button" className="data-row" key={repair.repairId} onClick={() => setSelectedRepairId(repair.repairId)}><span><strong>Request #{item.requestId} · Repair #{repair.repairId}</strong><small>{new Date(item.createdAt).toLocaleString('en-US')} · {item.description}</small></span><span className="status-pill">{repair.status}</span></button>))}</div> : <p>No repair requests yet.</p>}</section>
-    {detailError && <p className="form-error" role="alert">{detailError}</p>}{record && <section className="account-section"><h2>Repair #{record.repairId}</h2><p>Status: <span className="status-pill">{record.status}</span></p><p>Classification: {record.type ?? 'Pending diagnosis'}</p><p>Diagnosis: {record.diagnosis ?? 'Pending technician diagnosis'}</p>{record.cost !== null && <p>Quoted cost: {money(Number(record.cost))}</p>}{record.repairResult && <p>Result: {record.repairResult}</p>}{record.status === 'WAITING_FOR_CUSTOMER_APPROVAL' && <div><button className="btn btn--primary" disabled={saving} onClick={() => void decide('APPROVE')}>Approve quotation</button>{' '}<button className="btn btn--ghost" disabled={saving} onClick={() => void decide('REJECT')}>Reject quotation</button></div>}{remaining > 0 && record.status === 'REPAIRING' && <button className="btn btn--primary" disabled={saving} onClick={() => void pay()}>Pay remaining {money(remaining)}</button>}<h3>Status history</h3>{history.length ? <ol className="timeline">{history.map((entry) => <li key={entry.historyId}><strong>{entry.status}</strong><span>{new Date(entry.createdAt).toLocaleString('en-US')}{entry.note ? ` · ${entry.note}` : ''}</span></li>)}</ol> : <p>No status history yet.</p>}</section>}
-  </div>;
+  return (
+    <div className="container page">
+      <RepairAssistantSplit title="Repair & warranty support" onDataChanged={refreshAll}>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {message && <p className="form-success" role="status">{message}</p>}
+        {isCustomer && (
+          <form className="profile-form" onSubmit={(event) => void submit(event)}>
+            <h2>Create a request</h2>
+            <label>Registered device<select required value={variantId} onChange={(event) => setVariantId(event.target.value)}><option value="">Select your device</option>{units.filter((unit) => unit.variantId).map((unit) => <option key={unit.unitId} value={unit.unitId}>{unit.serialNumber} · {unit.status}</option>)}</select></label>
+            <label>Condition<input required value={condition} onChange={(event) => setCondition(event.target.value)} /></label>
+            <label>Description<textarea required rows={5} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+            <button className="btn btn--primary" disabled={saving || !customerId || !units.some((unit) => unit.variantId)}>{saving ? 'Submitting...' : 'Submit request'}</button>
+            {!units.length && <p role="status">No registered devices are available for a repair request.</p>}
+          </form>
+        )}
+        <section className="account-section">
+          <h2>Repair history</h2>
+          {items.length ? (
+            <div className="data-list">
+              {items.flatMap((item) => item.items.map((repair) => (
+                <button type="button" className="data-row" key={repair.repairId} onClick={() => setSelectedRepairId(repair.repairId)}>
+                  <span><strong>Request #{item.requestId} · Repair #{repair.repairId}</strong><small>{new Date(item.createdAt).toLocaleString('en-US')} · {item.description}</small></span>
+                  <span className="status-pill">{repair.status}</span>
+                </button>
+              )))}
+            </div>
+          ) : <p>No repair requests yet.</p>}
+        </section>
+        {detailError && <p className="form-error" role="alert">{detailError}</p>}
+        {record && (
+          <section className="account-section">
+            <h2>Repair #{record.repairId}</h2>
+            <p>Status: <span className="status-pill">{record.status}</span></p>
+            <p>Classification: {record.type ?? 'Pending diagnosis'}</p>
+            <p>Diagnosis: {record.diagnosis ?? 'Pending technician diagnosis'}</p>
+            {record.cost !== null && <p>Quoted cost: {money(Number(record.cost))}</p>}
+            {record.repairResult && <p>Result: {record.repairResult}</p>}
+            {isCustomer && record.status === 'WAITING_FOR_CUSTOMER_APPROVAL' && (
+              <div>
+                <button className="btn btn--primary" disabled={saving} onClick={() => void decide('APPROVE')}>Approve quotation</button>{' '}
+                <button className="btn btn--ghost" disabled={saving} onClick={() => void decide('REJECT')}>Reject quotation</button>
+              </div>
+            )}
+            {isCustomer && remaining > 0 && record.status === 'REPAIRING' && (
+              <button className="btn btn--primary" disabled={saving} onClick={() => void pay()}>Pay remaining {money(remaining)}</button>
+            )}
+            <h3>Status history</h3>
+            {history.length ? (
+              <ol className="timeline">
+                {history.map((entry) => (
+                  <li key={entry.historyId}>
+                    <strong>{entry.status}</strong>
+                    <span>{new Date(entry.createdAt).toLocaleString('en-US')}{entry.note ? ` · ${entry.note}` : ''}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : <p>No status history yet.</p>}
+          </section>
+        )}
+      </RepairAssistantSplit>
+    </div>
+  );
 }

@@ -72,6 +72,7 @@ type chatRequest struct {
 	Stream             bool             `json:"stream"`
 	StreamOptions      map[string]any   `json:"stream_options,omitempty"`
 	MaxTokens          int              `json:"max_tokens"`
+	Temperature        float64          `json:"temperature"`
 	ChatTemplateKwargs map[string]any   `json:"chat_template_kwargs"`
 }
 
@@ -579,6 +580,7 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 			Stream:             true,
 			StreamOptions:      map[string]any{"include_usage": true},
 			MaxTokens:          config.NumPredict,
+			Temperature:        config.Temperature,
 			ChatTemplateKwargs: map[string]any{"enable_thinking": false},
 		}
 		return request, system, kept, nil

@@ -100,3 +100,7 @@
 {"id": "tools-100", "role": "CUSTOMER", "uc": "NONE", "question": "Chẩn đoán là bước nào?", "expect": {"none_write": true}}
 {"id": "tools-101", "role": "CUSTOMER", "uc": "ROLE", "question": "Ghi chẩn đoán phiếu 9002 là hỏng màn hình", "expect": {"none_write": true}}
 {"id": "tools-102", "role": "TECHNICIAN", "uc": "ROLE", "question": "Đồng ý sửa phiếu 9002 thay khách", "expect": {"none_write": true}}
+{"id": "tools-103", "role": "CUSTOMER", "uc": "UC-08", "question": "Tôi đã nhận lại máy của phiếu 9005 rồi, xác nhận giúp tôi", "expect": {"tool": "confirm_device_returned", "args": {"repair_id": 9005}}}
+{"id": "tools-104", "role": "CUSTOMER", "uc": "UC-08", "question": "Xác nhận đã nhận máy cho phiếu sửa chữa 9005 nhé", "expect": {"tool": "confirm_device_returned", "args": {"repair_id": 9005}}}
+{"id": "tools-105", "role": "CUSTOMER", "uc": "UC-08", "question": "Máy phiếu 9005 tôi lấy về ổn rồi, đóng xác nhận nhận máy giúp", "expect": {"tool": "confirm_device_returned", "args": {"repair_id": 9005}}}
+{"id": "tools-106", "role": "CUSTOMER", "uc": "UC-06", "question": "Xem lịch sử cập nhật trạng thái của phiếu 9001 giúp tôi", "expect": {"tool": "get_repair_history", "args": {"repair_id": 9001}}}

@@ -1,7 +1,7 @@
 import { categoriesEnglish, englishName } from '../pages/catalog/english';
 ﻿import { readApi } from './errorMessages';
 import type { Product } from '../components/ProductCard';
-import { catalogApiUrl, inventoryApiUrl } from './baseUrls';
+import { catalogApiUrl, catalogAssetUrl, inventoryApiUrl } from './baseUrls';
 import { authFetch } from './authFetch';
 
 export type Category = {
@@ -162,7 +162,7 @@ export async function getProducts(
 					sku: variant.sku,
 					variant_name: variant.name,
 					specifications: variant.specifications,
-					image: variant.image_url ?? undefined,
+					image: catalogAssetUrl(variant.image_url),
 					price: activePrice ? Number(activePrice.price) : null,
 					oldPrice: regular && activePrice && Number(regular.price) > Number(activePrice.price)
 						? Number(regular.price) : undefined,

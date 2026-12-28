@@ -8,6 +8,9 @@ creates separate databases for Sales, Identity, Inventory and Repair. See [datab
 - [`inventory-schema.sql`](./inventory/inventory-schema.sql)
 - [`inventory-seed.sql`](./inventory/inventory-seed.sql) adds demo Catalog
   products/variants, warehouses, and sample stock.
+- [`crawl-seed.sql`](./inventory/crawl-seed.sql) adds the crawled Inventory
+  catalog. It requires a UTF-8 Inventory database and loads image URLs served
+  from `infrastructure/storage/products/crawl/`.
 - [`sales-schema.sql`](./sales-and-warranty/sales-schema.sql) defines ten base tables, including payment cases, webhook events and inventory operations.
 - [`sales-seed.sql`](./sales-and-warranty/sales-seed.sql) adds customers,
   sample orders, payments, product units, and warranties. It uses the reserved
@@ -45,6 +48,14 @@ Inventory seed creates demo Catalog variants with reserved IDs `900001`-
 `900008`, then resolves stock by SKU. Sales stores the matching variant IDs as
 cross-service references and does not require a `product_variants` table in
 its database. Identity seed hashes are placeholders, not usable login credentials.
+
+Load the optional crawl catalog against an existing UTF-8 Inventory database
+from the repository root. The script sets the psql client encoding and aborts
+before inserting if the client or database encoding is not UTF-8:
+
+```powershell
+psql -v ON_ERROR_STOP=1 -h localhost -p 5434 -U retailcare -d inventory -f docs\database\inventory\crawl-seed.sql
+```
 
 `customers.user_id`, `orders.created_by`, and `order_items.variant_id` are
 cross-service identifiers, not local foreign keys. Resolve those records

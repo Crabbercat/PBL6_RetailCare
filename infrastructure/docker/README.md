@@ -49,6 +49,7 @@ only; replace them for any shared or production environment.
 | `*_DB_URL` | JDBC URL as seen from the Compose network |
 | `POSTGRES_HOST_PORT`, `*_DB_HOST_PORT` | Host ports published by PostgreSQL |
 | `API_GATEWAY_PORT`, `*_SERVICE_PORT`, `NGINX_PORT` | Host ports published by application containers |
+| `STORAGE_LOCATION` | API Gateway's storage path inside the container |
 
 `SERVER_PORT` and the `*_SERVICE_URL` values are set by Compose for the
 containers. Do not point container JDBC URLs or service URLs at `localhost`.
@@ -91,6 +92,13 @@ alternative entry point at `http://localhost:8080`.
 | `/api/v1/procurement/**` | Inventory service `/api/**` procurement resources |
 | `/api/v1/sales/**` | Sales service `/api/**` resources |
 | `/api/v1/repair/**` | Repair service `/api/repair-service/v1/**` |
+| `/storage/**` | Read-only image files from `infrastructure/storage/` |
+
+Product images are stored outside the web app's public assets. Docker mounts
+`infrastructure/storage/` into the Gateway read-only, which serves files at
+the same `/storage/...` paths stored in `product_variants.image_url`. For local
+Gateway runs outside Docker, the default storage location is
+`../../infrastructure/storage` relative to the Gateway working directory.
 
 Legacy `/api/{identity,inventory,catalog,procurement,sales,repair}/**` paths
 remain available for existing clients. The Gateway forwards request headers,

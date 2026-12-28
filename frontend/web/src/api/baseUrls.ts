@@ -27,6 +27,12 @@ export function catalogApiUrl(path: string) {
 	return appendPath(gatewayApiBaseUrl, `api/catalog/${path.replace(/^\/+/, '')}`);
 }
 
+export function catalogAssetUrl(path: string | null | undefined) {
+	if (!path) return undefined;
+	if (/^https?:\/\//i.test(path) || !path.startsWith('/')) return path;
+	return appendPath(gatewayApiBaseUrl, path);
+}
+
 export function identityApiUrl(path: string) {
 	return appendPath(gatewayApiBaseUrl, `api/v1/identity/${path.replace(/^\/+/, '')}`);
 }

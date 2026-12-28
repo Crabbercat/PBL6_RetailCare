@@ -13,6 +13,10 @@ services:
   identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
   repair-url: ${REPAIR_SERVICE_URL:http://localhost:20052}
 
+retailcare:
+  storage:
+    location: ${STORAGE_LOCATION:../../infrastructure/storage}
+
 security:
   required: ${GATEWAY_AUTH_REQUIRED:true}
   jwt-secret: ${JWT_SECRET}

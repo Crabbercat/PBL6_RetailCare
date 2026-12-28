@@ -73,7 +73,9 @@ class _VerificationState extends ConsumerState<VerificationScreen> {
     } on DioException catch (error) {
       message = error.response?.statusCode == 429
           ? 'Wait one minute before requesting another code.'
-          : sent
+          : (error.response?.statusCode ?? 500) >= 500
+              ? 'Delivery unavailable. Please try again later.'
+              : sent
               ? 'Invalid or expired code. Please try again.'
               : 'Check your details or try again later.';
     } finally {

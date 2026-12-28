@@ -1,22 +1,28 @@
-import '../features/admin/workflows.dart';
 import 'dart:async';
 
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'theme.dart';
 import '../features/auth/auth.dart';
 import '../features/auth/verification.dart';
+import '../features/support/support.dart';
 import '../features/catalog/catalog.dart';
 import '../features/cart/cart.dart';
+import '../shared/action_bar.dart';
+import '../shared/format.dart';
 import '../shared/models/models.dart';
+import '../shared/status_pill.dart';
 import '../features/account/account.dart';
 import '../features/checkout/checkout.dart';
 import '../features/admin/admin.dart';
 import '../features/repair/repair.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final auth = ref.watch(authProvider);
+  // Read, not watch: watching would rebuild the router on every sign-in change
+  // and send the customer back to the home page. refreshListenable is enough.
+  final auth = ref.read(authProvider);
   return GoRouter(
       initialLocation: '/',
       refreshListenable: auth,
@@ -32,7 +38,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         ];
         if (private.any((p) => state.uri.path.startsWith(p)) &&
             auth.session == null) {
-          return '/login';
+          return Uri(
+              path: '/login',
+              queryParameters: {'from': state.uri.toString()}).toString();
+        }
+        if (state.uri.path == '/login' && auth.session != null) {
+          return state.uri.queryParameters['from'] ?? '/';
         }
         if (state.uri.path.startsWith('/admin') && !auth.isAdmin) return '/';
         return null;
@@ -46,8 +57,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         GoRoute(
             path: '/shop',
             builder: (c, s) => Shell(
-                child:
-                    ShopScreen(initialBrand: s.uri.queryParameters['brand']))),
+                child: ShopScreen(
+                    initialBrand: s.uri.queryParameters['brand'],
+                    initialCategory: int.tryParse(
+                        s.uri.queryParameters['category_id'] ?? '')))),
         GoRoute(
             path: '/categories',
             builder: (c, s) => const Shell(child: CategoriesScreen())),
@@ -90,6 +103,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/repair',
             builder: (c, s) => const Shell(child: RepairScreen())),
         GoRoute(
+            path: '/support',
+            builder: (c, s) => const Shell(child: SupportScreen())),
+        GoRoute(
             path: '/admin',
             builder: (c, s) => const Shell(child: AdminDataScreen())),
         GoRoute(
@@ -113,6 +129,7 @@ class Shell extends ConsumerWidget {
   @override
   Widget build(BuildContext c, WidgetRef r) {
     final auth = r.watch(authProvider);
+    final cartCount = r.watch(cartProvider).count;
     final location = GoRouterState.of(c).uri.path;
     final selectedIndex = location.startsWith('/shop') ||
             location.startsWith('/products') ||
@@ -122,11 +139,23 @@ class Shell extends ConsumerWidget {
         ? 1
         : location.startsWith('/cart') || location.startsWith('/checkout')
             ? 2
-            : 0;
+            : [
+                '/profile',
+                '/orders',
+                '/assets',
+                '/notifications',
+                '/repair',
+                '/admin',
+                '/support'
+              ]
+                    .any(location.startsWith)
+                ? 3
+                : 0;
     return Scaffold(
         appBar: AppBar(
-            toolbarHeight: 68,
-            titleSpacing: 18,
+            toolbarHeight: 60,
+            titleSpacing: 4,
+            leading: c.canPop() ? BackButton(onPressed: () => c.pop()) : null,
             title: Row(children: [
               Container(
                   width: 34,
@@ -145,17 +174,14 @@ class Shell extends ConsumerWidget {
             ]),
             actions: [
               IconButton(
-                  tooltip: 'Cart',
-                  onPressed: () => c.push('/cart'),
-                  icon: Badge(
-                      label: Text('${r.watch(cartProvider).count}'),
-                      child: const Icon(Icons.shopping_cart_outlined))),
+                  tooltip: 'Search products',
+                  onPressed: () => c.go('/shop'),
+                  icon: const Icon(Icons.search_rounded)),
               IconButton(
-                  tooltip: auth.session == null ? 'Sign in' : 'Account',
-                  onPressed: () => auth.session == null
-                      ? c.push('/login')
-                      : c.push('/profile'),
-                  icon: const Icon(Icons.person_outline))
+                  tooltip: 'Notifications',
+                  onPressed: () => c.push('/notifications'),
+                  icon: const Icon(Icons.notifications_none_rounded)),
+              const SizedBox(width: 4)
             ]),
         drawer: Drawer(
             child: ListView(children: [
@@ -185,30 +211,19 @@ class Shell extends ConsumerWidget {
             'Brands': '/brands',
             'Deals': '/deals',
             'Retail locations': '/retail',
-            'Support': '/repair',
+            'Help center': '/support',
             'Cart': '/cart',
-            if (auth.isAdmin) 'Administration': '/admin'
+            if (auth.session == null)
+              'Sign in': '/login'
+            else ...{
+              'Account': '/profile',
+              if (auth.isAdmin) ...{
+                'Catalog & inventory': '/admin/inventory',
+                'Administration': '/admin'
+              }
+            }
           }.entries.map(
               (e) => ListTile(title: Text(e.key), onTap: () => c.go(e.value))),
-          if (auth.session != null)
-            for (final tab in [
-              'Sessions',
-              if ([1, 2, 3].contains(auth.session?.user.roleId)) ...[
-                'Cases',
-                'Technician'
-              ],
-              if (auth.isAdmin) ...['Access', 'Purchase orders']
-            ])
-              ListTile(
-                  title: Text(tab),
-                  onTap: () => Navigator.of(c).push(
-                      MaterialPageRoute(builder: (_) => WorkflowPage(tab)))),
-          if (auth.session != null)
-            for (final mode in [VerificationMode.email, VerificationMode.phone])
-              ListTile(
-                  title: Text(mode.title),
-                  onTap: () => Navigator.of(c).push(MaterialPageRoute(
-                      builder: (_) => VerificationScreen(mode)))),
           if (auth.session != null)
             ListTile(title: const Text('Sign out'), onTap: () => auth.logout())
         ])),
@@ -220,14 +235,27 @@ class Shell extends ConsumerWidget {
                     child: child))),
         bottomNavigationBar: NavigationBar(
             selectedIndex: selectedIndex,
-            onDestinationSelected: (i) => c.go(['/', '/shop', '/cart'][i]),
-            destinations: const [
+            onDestinationSelected: (i) =>
+                c.go(['/', '/shop', '/cart', '/profile'][i]),
+            destinations: [
+              const NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home_rounded),
+                  label: 'Home'),
+              const NavigationDestination(
+                  icon: Icon(Icons.storefront_outlined),
+                  selectedIcon: Icon(Icons.storefront_rounded),
+                  label: 'Shop'),
               NavigationDestination(
-                  icon: Icon(Icons.home_outlined), label: 'Home'),
-              NavigationDestination(
-                  icon: Icon(Icons.storefront_outlined), label: 'Shop'),
-              NavigationDestination(
-                  icon: Icon(Icons.shopping_bag_outlined), label: 'Cart')
+                  icon: Badge(
+                      isLabelVisible: cartCount > 0,
+                      label: Text('$cartCount'),
+                      child: const Icon(Icons.shopping_bag_outlined)),
+                  label: 'Cart'),
+              const NavigationDestination(
+                  icon: Icon(Icons.person_outline_rounded),
+                  selectedIcon: Icon(Icons.person_rounded),
+                  label: 'Account')
             ]));
   }
 }
@@ -236,15 +264,15 @@ class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
   @override
   Widget build(BuildContext c, WidgetRef r) => ListView(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           LayoutBuilder(builder: (context, constraints) {
             final compact = constraints.maxWidth < 560;
             return Container(
-                padding: EdgeInsets.all(compact ? 24 : 38),
+                padding: EdgeInsets.all(compact ? 20 : 38),
                 decoration: BoxDecoration(
                     color: AppTheme.surfaceSecondary,
-                    borderRadius: BorderRadius.circular(30)),
+                    borderRadius: BorderRadius.circular(24)),
                 child: compact
                     ? const _HeroCopy()
                     : Row(children: const [
@@ -253,65 +281,44 @@ class HomeScreen extends ConsumerWidget {
                         _HeroVisual()
                       ]));
           }),
+          const SizedBox(height: 24),
+          const _CategoryStrip(),
+          const SizedBox(height: 24),
+          _SectionHeading(
+              eyebrow: 'SELECTED FOR YOU',
+              title: 'Featured products',
+              action: 'View all',
+              onPressed: () => c.go('/shop')),
+          const SizedBox(height: 12),
+          const FeaturedProductRail(),
           const SizedBox(height: 28),
           Text('Why RetailCare', style: Theme.of(c).textTheme.titleLarge),
           const SizedBox(height: 12),
           LayoutBuilder(builder: (context, constraints) {
-            final services = const [
-              _TrustItem(
-                  icon: Icons.verified_outlined,
-                  title: 'Genuine products',
-                  subtitle: 'Trusted choices'),
-              _TrustItem(
-                  icon: Icons.shield_outlined,
-                  title: 'Clear warranty',
-                  subtitle: 'Coverage you can track'),
-              _TrustItem(
-                  icon: Icons.lock_outline,
-                  title: 'Easy checkout',
-                  subtitle: 'Simple and secure'),
-              _TrustItem(
-                  icon: Icons.headset_mic_outlined,
-                  title: 'Thoughtful support',
-                  subtitle: 'Help after purchase')
-            ];
-            return GridView.count(
-                crossAxisCount: constraints.maxWidth < 440 ? 1 : 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: constraints.maxWidth < 440 ? 4.2 : 2.4,
-                children: services);
+            final columns = constraints.maxWidth < 700 ? 2 : 4;
+            final width = (constraints.maxWidth - 10 * (columns - 1)) / columns;
+            return Wrap(spacing: 10, runSpacing: 10, children: [
+              for (final item in const [
+                _TrustItem(
+                    icon: Icons.verified_outlined,
+                    title: 'Genuine products',
+                    subtitle: 'Trusted choices'),
+                _TrustItem(
+                    icon: Icons.shield_outlined,
+                    title: 'Clear warranty',
+                    subtitle: 'Easy to track'),
+                _TrustItem(
+                    icon: Icons.lock_outline,
+                    title: 'Easy checkout',
+                    subtitle: 'Simple and secure'),
+                _TrustItem(
+                    icon: Icons.headset_mic_outlined,
+                    title: 'Real support',
+                    subtitle: 'Help after purchase')
+              ])
+                SizedBox(width: width, child: item)
+            ]);
           }),
-          const SizedBox(height: 32),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('SELECTED FOR YOU',
-                  style: Theme.of(c).textTheme.labelSmall?.copyWith(
-                      color: AppTheme.primary,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1)),
-              const SizedBox(height: 4),
-              Text('Featured products.',
-                  style: Theme.of(c).textTheme.titleLarge)
-            ]),
-            TextButton(
-                onPressed: () => c.push('/shop'), child: const Text('View all'))
-          ]),
-          const SizedBox(height: 4),
-          const Text('Devices designed for modern life.',
-              style: TextStyle(color: AppTheme.textSecondary)),
-          const SizedBox(height: 14),
-          const FeaturedProductRail(),
-          const SizedBox(height: 36),
-          _SectionHeading(
-              eyebrow: 'PRODUCT CATEGORIES',
-              title: 'Explore your way.',
-              action: 'All categories',
-              onPressed: () => c.push('/categories')),
-          const SizedBox(height: 14),
-          const _CategoryGrid(),
           const SizedBox(height: 42),
           LayoutBuilder(builder: (context, constraints) {
             final compact = constraints.maxWidth < 650;
@@ -383,7 +390,7 @@ class _FeaturedProductRailState extends ConsumerState<FeaturedProductRail> {
       if (!controller.hasClients || controller.position.maxScrollExtent <= 0) {
         return;
       }
-      final next = controller.offset + 208;
+      final next = controller.offset + 190;
       controller.animateTo(
           next >= controller.position.maxScrollExtent ? 0 : next,
           duration: const Duration(milliseconds: 650),
@@ -403,10 +410,10 @@ class _FeaturedProductRailState extends ConsumerState<FeaturedProductRail> {
         loading: () => const SizedBox(
             height: 300, child: Center(child: CircularProgressIndicator())),
         error: (e, _) => StateMessage(
-            message: 'Unable to load featured products: $e',
+            message: errorText(e),
             onRetry: () => ref.invalidate(catalogProvider)),
         data: (items) {
-          final products = items
+          final products = onePerProduct(items)
               .where((p) => p.price != null && p.quantity > 0)
               .take(widget.limit)
               .toList();
@@ -415,7 +422,7 @@ class _FeaturedProductRailState extends ConsumerState<FeaturedProductRail> {
                 message: 'No featured products are available right now.');
           }
           return SizedBox(
-              height: 322,
+              height: productTileHeight,
               child: ListView.separated(
                   controller: controller,
                   scrollDirection: Axis.horizontal,
@@ -423,67 +430,62 @@ class _FeaturedProductRailState extends ConsumerState<FeaturedProductRail> {
                   itemCount: products.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 14),
                   itemBuilder: (_, i) => SizedBox(
-                      width: 198, child: ProductTile(product: products[i]))));
+                      width: 176, child: ProductTile(product: products[i]))));
         },
       );
 }
 
-class _CategoryGrid extends ConsumerWidget {
-  const _CategoryGrid();
+IconData categoryIcon(String name) => switch (name.trim().toLowerCase()) {
+      'phones' || 'phone' => Icons.smartphone_rounded,
+      'laptops' || 'laptop' => Icons.laptop_mac_rounded,
+      'tablets' || 'tablet' => Icons.tablet_mac_rounded,
+      'accessories' || 'accessory' => Icons.keyboard_alt_outlined,
+      'networking' => Icons.router_outlined,
+      'audio' => Icons.headphones_rounded,
+      'cameras' || 'camera' => Icons.photo_camera_outlined,
+      'smartwatches' => Icons.watch_rounded,
+      'home appliances' => Icons.kitchen_outlined,
+      'monitors' => Icons.monitor_rounded,
+      _ => Icons.category_outlined
+    };
+
+/// Round category shortcuts that scroll sideways.
+class _CategoryStrip extends ConsumerWidget {
+  const _CategoryStrip();
   @override
-  Widget build(BuildContext c, WidgetRef r) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-            color: AppTheme.surfaceSecondary,
-            borderRadius: BorderRadius.circular(24)),
-        child: r.watch(categoriesProvider).when(
-            loading: () => const Padding(
-                padding: EdgeInsets.all(28),
-                child: Center(child: CircularProgressIndicator())),
-            error: (e, _) =>
-                StateMessage(message: 'Unable to load categories: $e'),
-            data: (items) => GridView.builder(
-                itemCount: items.take(6).length,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    childAspectRatio: 1.35),
-                itemBuilder: (_, i) {
-                  final item = items[i];
-                  return InkWell(
+  Widget build(BuildContext c, WidgetRef r) =>
+      r.watch(categoriesProvider).maybeWhen(
+          data: (items) => SizedBox(
+              height: 92,
+              child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  itemBuilder: (_, i) => InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      onTap: () => c.push('/shop'),
-                      child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16)),
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                const Icon(Icons.arrow_forward_rounded,
-                                    color: AppTheme.primary),
-                                const Spacer(),
-                                Text(item.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w800)),
-                                Text(
-                                    item.description ??
-                                        'Explore the collection',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: AppTheme.textSecondary,
-                                        fontSize: 11))
-                              ])));
-                })),
-      );
+                      onTap: () => c.go('/shop?category_id=${items[i].id}'),
+                      child: SizedBox(
+                          width: 78,
+                          child: Column(children: [
+                            Container(
+                                width: 56,
+                                height: 56,
+                                decoration: const BoxDecoration(
+                                    color: AppTheme.surfaceSecondary,
+                                    shape: BoxShape.circle),
+                                child: Icon(categoryIcon(items[i].name),
+                                    color: AppTheme.primary)),
+                            const SizedBox(height: 6),
+                            Text(items[i].name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.text))
+                          ]))))),
+          orElse: () => const SizedBox(height: 92));
 }
 
 class _CareVisual extends StatelessWidget {
@@ -675,14 +677,16 @@ class _HeroCopy extends StatelessWidget {
                   letterSpacing: 1.2)),
           const SizedBox(height: 12),
           Text('Technology at its best',
-              style: Theme.of(c).textTheme.displaySmall),
+              style: MediaQuery.sizeOf(c).width < 560
+                  ? Theme.of(c).textTheme.headlineMedium
+                  : Theme.of(c).textTheme.displaySmall),
           const SizedBox(height: 14),
           const Text(
               'Discover modern devices with dependable care and warranty services for every purchase.',
               style: TextStyle(color: AppTheme.textSecondary, height: 1.55)),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           FilledButton.icon(
-              onPressed: () => c.push('/shop'),
+              onPressed: () => c.go('/shop'),
               icon: const Icon(Icons.arrow_forward_rounded),
               label: const Text('Explore products'))
         ],
@@ -742,7 +746,9 @@ class _TrustItem extends StatelessWidget {
         Flexible(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(title,
+              style: const TextStyle(
+                  fontWeight: FontWeight.w700, color: AppTheme.text)),
           Text(subtitle,
               style:
                   const TextStyle(fontSize: 11, color: AppTheme.textSecondary))
@@ -750,14 +756,37 @@ class _TrustItem extends StatelessWidget {
       ]));
 }
 
+const productTileHeight = 268.0;
+
+/// The shop lists each product once, like the web; its other variants are on
+/// the detail page. A variant that can be bought is preferred.
+List<Product> onePerProduct(Iterable<Product> items) {
+  final result = <int, Product>{};
+  for (final p in items) {
+    final key = p.productId ?? -p.id;
+    final current = result[key];
+    if (current == null || (!canBuy(current) && canBuy(p))) result[key] = p;
+  }
+  return result.values.toList();
+}
+
+bool canBuy(Product p) => p.price != null && p.quantity > 0;
+
 class ShopScreen extends ConsumerStatefulWidget {
-  const ShopScreen({this.initialBrand, super.key});
+  const ShopScreen({this.initialBrand, this.initialCategory, super.key});
   final String? initialBrand;
+  final int? initialCategory;
   @override
   ConsumerState<ShopScreen> createState() => _ShopState();
 }
 
 class _ShopState extends ConsumerState<ShopScreen> {
+  static const sorts = {
+    'featured': 'Featured',
+    'price': 'Price: low to high',
+    'price_desc': 'Price: high to low',
+    'stock': 'Availability'
+  };
   String query = '';
   String sort = 'featured';
   int? category;
@@ -766,122 +795,187 @@ class _ShopState extends ConsumerState<ShopScreen> {
   void initState() {
     super.initState();
     brand = widget.initialBrand;
+    category = widget.initialCategory;
   }
+
+  @override
+  void didUpdateWidget(ShopScreen old) {
+    super.didUpdateWidget(old);
+    if (old.initialBrand != widget.initialBrand) brand = widget.initialBrand;
+    if (old.initialCategory != widget.initialCategory) {
+      category = widget.initialCategory;
+    }
+  }
+
+  List<Product> _visible(List<Product> items) {
+    final visible = onePerProduct(items.where((p) =>
+        (query.isEmpty ||
+            '${p.name} ${p.brand ?? ''} ${p.sku ?? ''}'
+                .toLowerCase()
+                .contains(query)) &&
+        (brand == null || p.brand == brand) &&
+        (category == null || p.categoryId == category)));
+    switch (sort) {
+      case 'price':
+        visible.sort((a, b) =>
+            (a.price ?? double.infinity).compareTo(b.price ?? double.infinity));
+      case 'price_desc':
+        visible.sort((a, b) => (b.price ?? -1).compareTo(a.price ?? -1));
+      case 'stock':
+        visible.sort((a, b) => b.quantity.compareTo(a.quantity));
+    }
+    return visible;
+  }
+
+  Widget _chip(String label, bool selected, VoidCallback onTap) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+          label: Text(label),
+          selected: selected,
+          showCheckmark: false,
+          onSelected: (_) => onTap()));
 
   @override
   Widget build(BuildContext c) {
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('Shop', style: Theme.of(c).textTheme.headlineMedium),
-      const SizedBox(height: 12),
-      TextField(
-          decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Search products, brands or SKU'),
-          onChanged: (v) => setState(() => query = v.trim().toLowerCase())),
-      const SizedBox(height: 8),
-      LayoutBuilder(builder: (context, constraints) {
-        final compact = constraints.maxWidth < 560;
-        final sortField = DropdownButtonFormField<String>(
-            initialValue: sort,
-            decoration: const InputDecoration(labelText: 'Sort'),
-            items: const [
-              DropdownMenuItem(value: 'featured', child: Text('Featured')),
-              DropdownMenuItem(
-                  value: 'price', child: Text('Price: low to high')),
-              DropdownMenuItem(value: 'stock', child: Text('Availability'))
-            ],
-            onChanged: (v) => setState(() => sort = v ?? 'featured'));
-        final categoryField = Consumer(builder: (context, ref, _) {
-          return ref.watch(categoriesProvider).maybeWhen(
-              data: (items) => DropdownButtonFormField<int?>(
-                  initialValue: category,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  items: [
-                    const DropdownMenuItem(value: null, child: Text('All')),
-                    ...items.map((x) =>
-                        DropdownMenuItem(value: x.id, child: Text(x.name)))
-                  ],
-                  onChanged: (v) => setState(() => category = v)),
-              orElse: () => const SizedBox());
-        });
-        return compact
-            ? Column(children: [
-                sortField,
-                const SizedBox(height: 10),
-                categoryField
-              ])
-            : Row(children: [
-                Expanded(child: sortField),
-                const SizedBox(width: 10),
-                Expanded(child: categoryField)
-              ]);
-      }),
-      const SizedBox(height: 16),
-      ProductGrid(query: query, category: category, sort: sort, brand: brand)
-    ]);
+    final catalog = ref.watch(catalogProvider);
+    final products = _visible(catalog.valueOrNull ?? const []);
+    // The category opened from the home page comes first so it stays in view.
+    final loaded = ref.watch(categoriesProvider).valueOrNull ?? const [];
+    final categories = [
+      ...loaded.where((x) => x.id == widget.initialCategory),
+      ...loaded.where((x) => x.id != widget.initialCategory)
+    ];
+    return CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              sliver: SliverToBoxAdapter(
+                  child: TextField(
+                      textInputAction: TextInputAction.search,
+                      decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search),
+                          hintText: 'Search products, brands or SKU'),
+                      onChanged: (v) =>
+                          setState(() => query = v.trim().toLowerCase())))),
+          SliverToBoxAdapter(
+              child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 0),
+                  child: Row(children: [
+                    if (brand != null)
+                      Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: InputChip(
+                              label: Text(brand!),
+                              deleteButtonTooltipMessage: 'Clear brand',
+                              onDeleted: () => setState(() => brand = null))),
+                    _chip('All', category == null,
+                        () => setState(() => category = null)),
+                    for (final x in categories)
+                      _chip(x.name, category == x.id,
+                          () => setState(() => category = x.id))
+                  ]))),
+          SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 4, 0),
+              sliver: SliverToBoxAdapter(
+                  child: Row(children: [
+                Expanded(
+                    child: Text(catalog.hasValue
+                        ? '${products.length} products'
+                        : 'Loading products...')),
+                PopupMenuButton<String>(
+                    tooltip: 'Sort',
+                    initialValue: sort,
+                    onSelected: (v) => setState(() => sort = v),
+                    itemBuilder: (_) => [
+                          for (final x in sorts.entries)
+                            PopupMenuItem(value: x.key, child: Text(x.value))
+                        ],
+                    child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(children: [
+                          const Icon(Icons.swap_vert_rounded,
+                              size: 20, color: AppTheme.primary),
+                          const SizedBox(width: 4),
+                          Text(sorts[sort]!,
+                              style: const TextStyle(
+                                  color: AppTheme.primary,
+                                  fontWeight: FontWeight.w700))
+                        ])))
+              ]))),
+          if (catalog.hasError && !catalog.hasValue)
+            SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                    child: StateMessage(
+                        message: errorText(catalog.error!),
+                        onRetry: () => ref.invalidate(catalogProvider))))
+          else if (!catalog.hasValue)
+            const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: CircularProgressIndicator()))
+          else if (products.isEmpty)
+            const SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyState(
+                    icon: Icons.search_off_rounded,
+                    message: 'No products match your filters.'))
+          else
+            SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                sliver: SliverGrid.builder(
+                    itemCount: products.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 240,
+                            mainAxisExtent: productTileHeight,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12),
+                    itemBuilder: (_, i) => ProductTile(product: products[i])))
+        ]);
   }
 }
 
-class ProductGrid extends ConsumerWidget {
-  const ProductGrid(
-      {this.limit,
-      this.query,
-      this.category,
-      this.sort,
-      this.brand,
-      super.key});
-  final int? limit;
-  final String? query, sort, brand;
-  final int? category;
+class EmptyState extends StatelessWidget {
+  const EmptyState(
+      {required this.icon, required this.message, this.action, super.key});
+  final IconData icon;
+  final String message;
+  final Widget? action;
   @override
-  Widget build(BuildContext c, WidgetRef r) => r.watch(catalogProvider).when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => StateMessage(
-          message: 'Unable to load catalog: $e',
-          onRetry: () => r.invalidate(catalogProvider)),
-      data: (items) {
-        var visible = items
-            .where((p) =>
-                (query == null ||
-                    query!.isEmpty ||
-                    '${p.name} ${p.brand ?? ''} ${p.sku ?? ''}'
-                        .toLowerCase()
-                        .contains(query!)) &&
-                (brand == null || p.brand == brand) &&
-                (category == null || p.categoryId == category))
-            .toList();
-        if (sort == 'price') {
-          visible.sort((a, b) => (a.price ?? double.infinity)
-              .compareTo(b.price ?? double.infinity));
-        }
-        if (sort == 'stock') {
-          visible.sort((a, b) => b.quantity.compareTo(a.quantity));
-        }
-        return visible.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.all(20),
-                child: Text('No products match your filters.'))
-            : LayoutBuilder(builder: (context, constraints) {
-                final columns = constraints.maxWidth >= 980
-                    ? 4
-                    : constraints.maxWidth >= 620
-                        ? 3
-                        : 2;
-                final products =
-                    limit == null ? visible : visible.take(limit!).toList();
-                return GridView.builder(
-                    itemCount: products.length,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns,
-                        crossAxisSpacing: 14,
-                        mainAxisSpacing: 14,
-                        childAspectRatio: columns == 2 ? .66 : .72),
-                    itemBuilder: (_, index) =>
-                        ProductTile(product: products[index]));
-              });
-      });
+  Widget build(BuildContext c) => Center(
+      child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+                padding: const EdgeInsets.all(22),
+                decoration: const BoxDecoration(
+                    color: AppTheme.surfaceSecondary, shape: BoxShape.circle),
+                child: Icon(icon, size: 40, color: AppTheme.primary)),
+            const SizedBox(height: 16),
+            Text(message,
+                textAlign: TextAlign.center,
+                style: Theme.of(c).textTheme.bodyLarge),
+            if (action != null) ...[const SizedBox(height: 16), action!]
+          ])));
+}
+
+/// Adds one item and tells the customer what happened.
+void addToCart(BuildContext c, WidgetRef r, Product p) {
+  final cart = r.read(cartProvider);
+  final before = cart.count;
+  cart.add(p);
+  final messenger = ScaffoldMessenger.of(c);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(
+      duration: const Duration(seconds: 2),
+      persist: false,
+      content: Text(cart.count > before
+          ? 'Added to cart'
+          : 'Only ${p.quantity} in stock, all are in your cart'),
+      action:
+          SnackBarAction(label: 'View cart', onPressed: () => c.go('/cart'))));
 }
 
 class ProductImage extends StatelessWidget {
@@ -906,57 +1000,79 @@ class ProductTile extends ConsumerWidget {
   const ProductTile({required this.product, super.key});
   final Product product;
   @override
-  Widget build(BuildContext c, WidgetRef r) => InkWell(
-      onTap: () => c.push('/products/${product.id}'),
-      child: Card(
-          clipBehavior: Clip.antiAlias,
+  Widget build(BuildContext c, WidgetRef r) => Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+          onTap: () => c.push('/products/${product.id}'),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
                 child: Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    color: AppTheme.surfaceSecondary.withValues(alpha: .42),
+                    padding: const EdgeInsets.all(10),
+                    color: Colors.white,
                     child: product.image != null
                         ? ProductImage(source: product.image!)
-                        : const Center(
-                            child: Icon(Icons.devices,
-                                size: 60, color: AppTheme.primary)))),
+                        : const Icon(Icons.devices,
+                            size: 60, color: AppTheme.primary))),
             Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                padding: const EdgeInsets.fromLTRB(12, 4, 6, 6),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(product.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                      Text(product.brand ?? '',
+                          maxLines: 1,
                           style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.text)),
-                      if (product.brand != null)
-                        Text(product.brand!,
-                            style: const TextStyle(
-                                fontSize: 12, color: AppTheme.textSecondary)),
-                      Text(
-                          product.price == null
-                              ? 'Price not set'
-                              : '₫${product.price!.toStringAsFixed(0)}',
-                          style: const TextStyle(
-                              color: AppTheme.primary,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 16)),
-                      const SizedBox(height: 6),
+                              fontSize: 12, color: AppTheme.textSecondary)),
                       SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                              onPressed: product.quantity > 0
-                                  ? () => r.read(cartProvider).add(product)
-                                  : null,
-                              child: Text(product.quantity > 0
-                                  ? 'Add to cart'
-                                  : 'Out of stock')))
+                          height: 38,
+                          child: Text(product.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  height: 1.3,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.text))),
+                      Row(children: [
+                        Expanded(
+                            child: Text(
+                                product.price == null
+                                    ? 'Price not set'
+                                    : money(product.price!),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: AppTheme.primary,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15))),
+                        canBuy(product)
+                            ? IconButton.filled(
+                                tooltip: 'Add to cart',
+                                onPressed: () => addToCart(c, r, product),
+                                icon: const Icon(Icons.add_rounded))
+                            : const SizedBox(
+                                height: 48,
+                                child: Center(
+                                    child: Text('Sold out',
+                                        style: TextStyle(fontSize: 12))))
+                      ])
                     ]))
           ])));
+}
+
+/// What sets each variant apart: "iPhone 18 Pro 1TB - Bạc" -> "1TB - Bạc".
+String variantLabel(Product p, List<Product> variants) {
+  if (p.variantName != null) return p.variantName!;
+  var shared = p.name;
+  for (final v in variants) {
+    while (!v.name.startsWith(shared)) {
+      shared = shared.substring(0, shared.length - 1);
+    }
+  }
+  final cut = shared.lastIndexOf(' ') + 1;
+  final label =
+      p.name.substring(cut).replaceFirst(RegExp(r'^[-/\s]+'), '').trim();
+  return label.isEmpty ? p.name : label;
 }
 
 class ProductDetailScreen extends ConsumerStatefulWidget {
@@ -973,7 +1089,7 @@ class _ProductDetailState extends ConsumerState<ProductDetailScreen> {
     final r = ref;
     return r.watch(catalogProvider).when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => StateMessage(message: 'Unable to load product: $e'),
+        error: (e, _) => StateMessage(message: errorText(e)),
         data: (items) {
           final p = selected ??
               items.firstWhereOrNull((x) => x.id.toString() == widget.id);
@@ -983,43 +1099,90 @@ class _ProductDetailState extends ConsumerState<ProductDetailScreen> {
           final variants = items
               .where((x) => x.productId != null && x.productId == p.productId)
               .toList();
-          return ListView(padding: const EdgeInsets.all(20), children: [
-            if (p.image != null)
-              SizedBox(
-                  height: 280,
-                  child: ProductImage(source: p.image!, iconSize: 100)),
-            Text(p.brand ?? 'RetailCare',
-                style: Theme.of(c).textTheme.labelLarge),
-            Text(p.name, style: Theme.of(c).textTheme.headlineMedium),
-            if (variants.length > 1)
-              DropdownButtonFormField<int>(
-                  initialValue: p.id,
-                  decoration: const InputDecoration(labelText: 'Variant'),
-                  items: variants
-                      .map((x) => DropdownMenuItem(
-                          value: x.id,
-                          child: Text(x.variantName ?? x.sku ?? 'Variant')))
-                      .toList(),
-                  onChanged: (value) {
-                    final next =
-                        variants.firstWhereOrNull((x) => x.id == value);
-                    if (next != null) setState(() => selected = next);
-                  }),
-            if (p.variantName != null) Text('Variant: ${p.variantName}'),
-            if (p.description != null) Text(p.description!),
-            const SizedBox(height: 12),
-            Text(
-                p.price == null
-                    ? 'Price not set'
-                    : '₫${p.price!.toStringAsFixed(0)}',
-                style: Theme.of(c).textTheme.headlineSmall),
-            Text(p.quantity > 0 ? 'In stock: ${p.quantity}' : 'Out of stock'),
-            FilledButton(
-                onPressed:
-                    p.quantity > 0 ? () => r.read(cartProvider).add(p) : null,
-                child: const Text('Add to cart'))
+          return Column(children: [
+            Expanded(
+                child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                    children: [
+                  Card(
+                      child: Container(
+                          height: 270,
+                          padding: const EdgeInsets.all(16),
+                          child: p.image != null
+                              ? ProductImage(source: p.image!, iconSize: 100)
+                              : const Icon(Icons.devices_rounded,
+                                  size: 100, color: AppTheme.primary))),
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    Expanded(
+                        child: Text(p.brand ?? 'RetailCare',
+                            style: const TextStyle(
+                                color: AppTheme.primary,
+                                fontWeight: FontWeight.w700))),
+                    StockLabel(quantity: p.quantity)
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(p.name,
+                      style: Theme.of(c)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(fontSize: 22, height: 1.25)),
+                  if (variants.length > 1) ...[
+                    const SizedBox(height: 18),
+                    Text('Choose a version',
+                        style: Theme.of(c).textTheme.titleMedium),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 4, children: [
+                      for (final x in variants)
+                        ChoiceChip(
+                            showCheckmark: false,
+                            label: Text(variantLabel(x, variants)),
+                            selected: x.id == p.id,
+                            onSelected: (_) => setState(() => selected = x))
+                    ])
+                  ],
+                  if (p.specifications != null) ...[
+                    const SizedBox(height: 18),
+                    Text('Specifications',
+                        style: Theme.of(c).textTheme.titleMedium),
+                    const SizedBox(height: 6),
+                    for (final line in p.specifications!.split(';'))
+                      if (line.trim().isNotEmpty)
+                        Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text('•  ${line.trim()}'))
+                  ],
+                  if (p.description != null) ...[
+                    const SizedBox(height: 18),
+                    Text('Description',
+                        style: Theme.of(c).textTheme.titleMedium),
+                    const SizedBox(height: 6),
+                    Text(p.description!)
+                  ]
+                ])),
+            ActionBar(
+                label: 'Price',
+                value: p.price == null ? 'Not set' : money(p.price!),
+                button: FilledButton.icon(
+                    onPressed: canBuy(p) ? () => addToCart(c, r, p) : null,
+                    icon: const Icon(Icons.add_shopping_cart_rounded),
+                    label: Text(p.quantity > 0 ? 'Add to cart' : 'Sold out')))
           ]);
         });
+  }
+}
+
+class StockLabel extends StatelessWidget {
+  const StockLabel({required this.quantity, super.key});
+  final int quantity;
+  @override
+  Widget build(BuildContext c) {
+    final (text, color) = quantity <= 0
+        ? ('Out of stock', const Color(0xffb91c1c))
+        : quantity <= 5
+            ? ('Only $quantity left', const Color(0xffb45309))
+            : ('In stock: $quantity', const Color(0xff166534));
+    return StatusPill(text: text, color: color);
   }
 }
 
@@ -1045,7 +1208,7 @@ class CategoriesScreen extends ConsumerWidget {
                     title: Text(x.name),
                     subtitle: Text(x.description ?? 'Explore the collection'),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => c.go('/shop'))))
+                    onTap: () => c.go('/shop?category_id=${x.id}'))))
           ]));
 }
 
@@ -1102,8 +1265,8 @@ class DirectoryScreen extends ConsumerWidget {
                                   Text("Opening hours: ${r['hours']}"),
                                 if (kind == 'offers') ...[
                                   SelectableText(
-                                      "${r['amount']}${r['mode'] == 'PERCENT' ? '%' : ' VND'} off · ${r['code']}"),
-                                  Text("Minimum order: ${r['minimum']} VND"),
+                                      "${r['mode'] == 'PERCENT' ? '${r['amount']}%' : money(r['amount'])} off · ${r['code']}"),
+                                  Text("Minimum order: ${money(r['minimum'] ?? 0)}"),
                                   Text("${r['starts']} – ${r['ends']}")
                                 ]
                               ])))
@@ -1122,28 +1285,92 @@ class CartScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext c, WidgetRef r) {
     final cart = r.watch(cartProvider);
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      Text('Cart', style: Theme.of(c).textTheme.headlineMedium),
-      if (cart.items.isEmpty)
-        const Padding(
-            padding: EdgeInsets.only(top: 30),
-            child: Text('Your cart is empty.')),
-      ...cart.items.map((i) => Card(
-          child: ListTile(
-              title: Text(i.product.name),
-              subtitle: Text(
-                  '₫${(i.product.price ?? 0).toStringAsFixed(0)} × ${i.quantity}'),
-              trailing: IconButton(
-                  onPressed: () => cart.remove(i.product),
-                  icon: const Icon(Icons.delete_outline))))),
-      if (cart.items.isNotEmpty) ...[
-        Text('Total: ₫${cart.total.toStringAsFixed(0)}',
-            style: Theme.of(c).textTheme.titleLarge),
-        const SizedBox(height: 12),
-        FilledButton(
-            onPressed: () => c.push('/checkout'), child: const Text('Checkout'))
-      ]
+    if (cart.items.isEmpty) {
+      return EmptyState(
+          icon: Icons.shopping_bag_outlined,
+          message: 'Your cart is empty.',
+          action: FilledButton(
+              onPressed: () => c.go('/shop'),
+              child: const Text('Browse products')));
+    }
+    return Column(children: [
+      Expanded(
+          child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              children: [
+            Text('Cart (${cart.count})',
+                style: Theme.of(c).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            for (final i in cart.items)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _CartRow(item: i, cart: cart))
+          ])),
+      ActionBar(
+          label: 'Total',
+          value: money(cart.total),
+          button: FilledButton(
+              onPressed: () => c.push('/checkout'),
+              child: const Text('Checkout')))
     ]);
+  }
+}
+
+class _CartRow extends StatelessWidget {
+  const _CartRow({required this.item, required this.cart});
+  final CartItem item;
+  final CartController cart;
+  @override
+  Widget build(BuildContext c) {
+    final p = item.product;
+    return Card(
+        child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 4, 6),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                  width: 72,
+                  height: 72,
+                  child: p.image == null
+                      ? const Icon(Icons.devices, color: AppTheme.primary)
+                      : ProductImage(source: p.image!, iconSize: 40)),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text(p.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600, color: AppTheme.text)),
+                    const SizedBox(height: 4),
+                    Text(money(p.price ?? 0),
+                        style: const TextStyle(
+                            color: AppTheme.primary,
+                            fontWeight: FontWeight.w800)),
+                    Row(children: [
+                      IconButton(
+                          tooltip: 'Decrease quantity',
+                          onPressed: item.quantity > 1
+                              ? () => cart.setQuantity(p, item.quantity - 1)
+                              : null,
+                          icon: const Icon(Icons.remove_circle_outline)),
+                      Text('${item.quantity}',
+                          style: Theme.of(c).textTheme.titleMedium),
+                      IconButton(
+                          tooltip: 'Increase quantity',
+                          onPressed: item.quantity < p.quantity
+                              ? () => cart.setQuantity(p, item.quantity + 1)
+                              : null,
+                          icon: const Icon(Icons.add_circle_outline)),
+                      const Spacer(),
+                      IconButton(
+                          tooltip: 'Remove from cart',
+                          onPressed: () => cart.remove(p),
+                          icon: const Icon(Icons.delete_outline))
+                    ])
+                  ]))
+            ])));
   }
 }
 
@@ -1156,34 +1383,74 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginState extends ConsumerState<LoginScreen> {
   final user = TextEditingController(), pass = TextEditingController();
   String? error;
+  bool hidden = true, busy = false;
+
+  Future<void> _signIn() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final next = GoRouterState.of(context).uri.queryParameters['from'] ?? '/';
+    try {
+      await ref.read(authProvider).login(user.text.trim(), pass.text);
+      if (mounted) context.go(next);
+    } catch (e) {
+      final wrong = e is DioException && e.response?.statusCode == 401;
+      if (mounted) {
+        setState(
+            () => error = wrong ? 'Wrong username or password.' : errorText(e));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext c) => Scaffold(
-      appBar: AppBar(title: const Text('Sign in')),
+      appBar: AppBar(
+          leading:
+              BackButton(onPressed: () => c.canPop() ? c.pop() : c.go('/')),
+          title: const Text('Sign in')),
       body: ListView(padding: const EdgeInsets.all(24), children: [
+        const Align(
+            alignment: Alignment.centerLeft,
+            child: CircleAvatar(
+                radius: 28,
+                backgroundColor: AppTheme.primary,
+                child: Icon(Icons.devices_rounded,
+                    color: Colors.white, size: 28))),
+        const SizedBox(height: 16),
         Text('Welcome back', style: Theme.of(c).textTheme.headlineMedium),
+        const SizedBox(height: 6),
+        const Text('Sign in to order, track repairs and check warranties.'),
         const SizedBox(height: 20),
         TextField(
             controller: user,
+            textInputAction: TextInputAction.next,
             decoration: const InputDecoration(labelText: 'Username')),
         const SizedBox(height: 12),
         TextField(
             controller: pass,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'Password')),
+            obscureText: hidden,
+            onSubmitted: (_) => _signIn(),
+            decoration: InputDecoration(
+                labelText: 'Password',
+                suffixIcon: IconButton(
+                    tooltip: hidden ? 'Show password' : 'Hide password',
+                    onPressed: () => setState(() => hidden = !hidden),
+                    icon: Icon(hidden
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined)))),
         if (error != null)
-          Text(error!, style: TextStyle(color: Theme.of(c).colorScheme.error)),
+          Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(error!,
+                  style: TextStyle(color: Theme.of(c).colorScheme.error))),
         const SizedBox(height: 16),
         FilledButton(
-            onPressed: () async {
-              try {
-                await ref.read(authProvider).login(user.text.trim(), pass.text);
-                if (!c.mounted) return;
-                c.go('/');
-              } catch (e) {
-                setState(() => error = e.toString());
-              }
-            },
-            child: const Text('Sign in')),
+            onPressed: busy ? null : _signIn,
+            child: Text(busy ? 'Signing in...' : 'Sign in')),
         TextButton(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) =>
@@ -1206,6 +1473,7 @@ class _RegisterState extends ConsumerState<RegisterScreen> {
   final phone = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
+  final repeated = TextEditingController();
   String? error;
   @override
   Widget build(BuildContext c) => Scaffold(
@@ -1215,18 +1483,28 @@ class _RegisterState extends ConsumerState<RegisterScreen> {
             controller: phone,
             keyboardType: TextInputType.phone,
             maxLength: 20,
+            textInputAction: TextInputAction.next,
             decoration: const InputDecoration(labelText: 'Phone number')),
+        const SizedBox(height: 12),
         TextField(
             controller: username,
             decoration: const InputDecoration(labelText: 'Username')),
+        const SizedBox(height: 12),
         TextField(
             controller: email,
             keyboardType: TextInputType.emailAddress,
             decoration: const InputDecoration(labelText: 'Email')),
+        const SizedBox(height: 12),
         TextField(
             controller: password,
             obscureText: true,
-            decoration: const InputDecoration(labelText: 'Password')),
+            decoration: const InputDecoration(
+                labelText: 'Password (at least 8 characters)')),
+        const SizedBox(height: 12),
+        TextField(
+            controller: repeated,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Confirm password')),
         if (error != null)
           Text(error!, style: TextStyle(color: Theme.of(c).colorScheme.error)),
         const SizedBox(height: 16),
@@ -1238,6 +1516,10 @@ class _RegisterState extends ConsumerState<RegisterScreen> {
                   password.text.length < 8) {
                 setState(() => error =
                     'Enter a valid phone, username, email and password of at least 8 characters.');
+                return;
+              }
+              if (password.text != repeated.text) {
+                setState(() => error = 'Passwords do not match.');
                 return;
               }
               try {
@@ -1265,7 +1547,7 @@ class _RegisterState extends ConsumerState<RegisterScreen> {
                 if (!c.mounted) return;
                 c.go('/');
               } catch (e) {
-                if (mounted) setState(() => error = e.toString());
+                if (mounted) setState(() => error = errorText(e));
               }
             },
             child: const Text('Register'))

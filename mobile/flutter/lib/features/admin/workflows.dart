@@ -1,409 +1,503 @@
-import '../repair/repair_key.dart';
-import 'admin.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../shared/choices.dart';
+import '../../shared/dialogs.dart';
+import '../../shared/format.dart';
+import '../../shared/status_pill.dart';
 import '../auth/auth.dart';
+import 'admin.dart';
 
-class WorkflowPage extends ConsumerStatefulWidget {
-  const WorkflowPage(this.section, {super.key, this.caseId});
-  final String section;
-  final int? caseId;
+const _identity = '/api/v1/identity';
+const _cases = '/api/sales/payment-cases';
+const _sessions = '/api/identity/auth/sessions';
+
+class SessionsPage extends ConsumerStatefulWidget {
+  const SessionsPage({super.key});
   @override
-  ConsumerState<WorkflowPage> createState() => _WorkflowState();
+  ConsumerState<SessionsPage> createState() => _SessionsState();
 }
 
-class _WorkflowState extends ConsumerState<WorkflowPage> {
-  static const identity = '/api/v1/identity';
-  static const cases = '/api/sales/payment-cases';
-  static const receipts = '/api/catalog/admin/receiving';
-  static const sessions = '/api/identity/auth/sessions';
-  static const repair = '/api/repair/api/repair-service/v1';
-  final paths = {
-    'Technician': '$repair/service-requests',
-    'Access': '$identity/users',
-    'Cases': cases,
-    'Purchase orders': '/api/catalog/procurement/purchase-orders',
-    'Sessions': sessions
-  };
-  List rows = [], roles = [], permissions = [], grants = [];
-  Map? detail;
-  int? selected;
-  bool busy = false;
-  String error = '';
-  String get tab => widget.section;
-  String get activity => '$cases/${widget.caseId}/activity';
+class _SessionsState extends ConsumerState<SessionsPage> with PageLoader {
+  List rows = [];
+
   @override
   void initState() {
     super.initState();
-    load();
+    reload();
   }
 
-  Future<void> load([Future<dynamic> Function()? change]) async {
-    if (busy) return;
-    setState(() {
-      busy = true;
-      error = '';
-    });
-    final api = ref.read(authProvider).api;
-    try {
-      if (change != null) await change();
-      if (widget.caseId != null) {
-        detail = (await api.get(activity)).data as Map;
-        rows = detail!['notes'] as List;
-      } else {
-        rows = (await api.get(paths[tab]!)).data as List;
-        if (tab == 'Access') {
-          roles = (await api.get('$identity/roles')).data as List;
-          permissions = (await api.get('$identity/permissions')).data as List;
-          if (selected != null) {
-            grants = (await api.get('$identity/roles/$selected/permissions'))
-                .data as List;
-          }
-        }
-        if (tab == 'Purchase orders' && selected != null) {
-          detail = (await api.get('$receipts/$selected')).data as Map;
-        }
-      }
-    } catch (e) {
-      error = 'Request failed. Check access and current status, then refresh.';
-    } finally {
-      if (mounted) setState(() => busy = false);
+  @override
+  Future<void> fetch() async =>
+      rows = (await ref.read(authProvider).api.get(_sessions)).data as List;
+
+  Future<void> _revoke(Map row) async {
+    if (!await confirm(context, 'Sign out this device?',
+        text: 'It can still be used for a few minutes, until its access '
+            'expires.',
+        action: 'Sign out')) {
+      return;
     }
+    await run(
+        () => ref.read(authProvider).api.delete('$_sessions/${row['jti']}'),
+        'Session closed.');
   }
 
-  Future<Map<String, String>?> ask(String title, List<String> fields) async {
-    final values = <String, String>{};
-    final form = GlobalKey<FormState>();
-    return showDialog<Map<String, String>>(
-        context: context,
-        builder: (c) => AlertDialog(
-                scrollable: true,
-                title: Text(title),
-                content: Form(
-                    key: form,
-                    child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: fields
-                            .map((key) => TextFormField(
-                                decoration: InputDecoration(labelText: key),
-                                obscureText: key == 'password',
-                                validator: (v) => v == null || v.trim().isEmpty
-                                    ? 'Required'
-                                    : (key.endsWith('Id') ||
-                                                key == 'quantity') &&
-                                            (int.tryParse(v) ?? 0) < 1
-                                        ? 'Positive integer required'
-                                        : null,
-                                onSaved: (v) => values[key] =
-                                    key == 'password' ? v! : v!.trim()))
-                            .toList())),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(c),
-                      child: const Text('Cancel')),
-                  FilledButton(
-                      onPressed: () {
-                        if (form.currentState!.validate()) {
-                          form.currentState!.save();
-                          Navigator.pop(c, values);
-                        }
-                      },
-                      child: const Text('Confirm'))
-                ]));
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: const Text('Active sessions')),
+      body: page(() => [
+            const Text('Every sign-in that is still valid. Close the ones you '
+                'do not recognise.'),
+            const SizedBox(height: 12),
+            for (final r in rows)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Card(
+                      child: ListTile(
+                          leading: const Icon(Icons.devices_rounded),
+                          title:
+                              Text('Session ${'${r['jti']}'.split('-').first}'),
+                          subtitle:
+                              Text('Expires ${orderTime(r['expires_at'])}'),
+                          trailing: TextButton(
+                              onPressed: busy ? null : () => _revoke(r),
+                              child: const Text('Close')))))
+          ]));
+}
+
+class CasesPage extends ConsumerStatefulWidget {
+  const CasesPage({super.key});
+  @override
+  ConsumerState<CasesPage> createState() => _CasesState();
+}
+
+class _CasesState extends ConsumerState<CasesPage> with PageLoader {
+  List rows = [];
+
+  @override
+  void initState() {
+    super.initState();
+    reload();
   }
 
-  Widget action(String label, VoidCallback handler) =>
-      TextButton(onPressed: busy ? null : handler, child: Text(label));
+  @override
+  Future<void> fetch() async =>
+      rows = (await ref.read(authProvider).api.get(_cases)).data as List;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: const Text('Returns, refunds & disputes')),
+      body: page(() => [
+            if (rows.isEmpty) const Text('No requests yet.'),
+            for (final r in rows)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                          title: Text(
+                              '#${r['caseId']} · ${r['type']} · ${money(r['amount'] ?? 0)}'),
+                          subtitle:
+                              Text('Order #${r['orderId']} · ${r['reason']}'),
+                          trailing: StatusPill.status('${r['status']}'),
+                          onTap: () async {
+                            await Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => CasePage(r as Map)));
+                            if (mounted) reload();
+                          })))
+          ]));
+}
+
+const _caseActions = {
+  'MESSAGE': 'Add message',
+  'EVIDENCE': 'Add evidence',
+  'RECEIVED': 'Confirm receipt',
+  'RESTOCK': 'Restock',
+  'HOLD': 'Hold',
+  'EXCHANGE': 'Exchange'
+};
+
+/// One return, refund or dispute, for the customer and for staff.
+class CasePage extends ConsumerStatefulWidget {
+  const CasePage(this.row, {super.key});
+  final Map row;
+  @override
+  ConsumerState<CasePage> createState() => _CaseState();
+}
+
+class _CaseState extends ConsumerState<CasePage> with PageLoader {
+  late Map row = widget.row;
+  List notes = [];
+  Map? line;
+  List? operations;
+
+  String get url => '$_cases/${row['caseId']}';
+  bool get staff => ref.read(authProvider).session!.user.roleId != 4;
+  bool get open => ['REQUESTED', 'PENDING'].contains(row['status']);
+
+  @override
+  void initState() {
+    super.initState();
+    reload();
+  }
+
+  @override
+  Future<void> fetch() async {
+    final api = ref.read(authProvider).api;
+    final values = await Future.wait([
+      api.get('$url/activity'),
+      api.get('$_cases/order/${row['orderId']}'),
+      if (staff) api.get('$url/inventory-operations')
+    ]);
+    notes = values[0].data['notes'] as List;
+    final lines = values[0].data['lines'] as List;
+    line = lines.isEmpty ? null : lines.first as Map;
+    for (final r in values[1].data as List) {
+      if (r['caseId'] == row['caseId']) row = r as Map;
+    }
+    if (staff) operations = values[2].data as List;
+  }
+
+  Future<void> _note(String action) async {
+    final body = await askText(context, _caseActions[action]!,
+        label: action == 'EVIDENCE' ? 'Reference or link' : 'Note', lines: 2);
+    if (body == null) return;
+    await run(
+        () => ref
+            .read(authProvider)
+            .api
+            .post('$url/activity', data: {'action': action, 'body': body}),
+        'Added to the history.');
+  }
+
+  Future<void> _decide(bool approve) async {
+    final reason = await askText(
+        context, approve ? 'Approve request' : 'Reject request',
+        label: 'Reason', action: approve ? 'Approve' : 'Reject', lines: 2);
+    if (reason == null) return;
+    await run(
+        () => ref.read(authProvider).api.patch('$url/approval',
+            data: {'approved': approve, 'decisionReason': reason}),
+        approve ? 'Request approved.' : 'Request rejected.');
+  }
 
   @override
   Widget build(BuildContext context) {
-    final auth = ref.read(authProvider);
-    final api = auth.api;
-    final staff = [1, 2, 3].contains(auth.session?.user.roleId);
-    final state = detail?['order']?['status'];
-    final line = (detail?['lines'] as List?)?.firstOrNull;
+    final title = Theme.of(context).textTheme.titleMedium;
+    final state = line?['disposition'];
     return Scaffold(
-        appBar: AppBar(title: Text(tab), actions: [
-          IconButton(
-              onPressed: busy ? null : () => load(),
-              icon: const Icon(Icons.refresh))
-        ]),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          if (busy) const LinearProgressIndicator(),
-          if (error.isNotEmpty) Text(error),
-          if (tab == 'Technician' && staff)
-            for (final request in rows)
-              for (final item in request['items'] as List)
-                ListTile(
-                    title: Text(
-                        "Repair #${item['repair_id'] ?? item['repairId']} - ${item['status']}"),
-                    subtitle: Text(
-                        "${request['description']} / ${item['condition']}"),
-                    trailing: PopupMenuButton<String>(
-                        enabled: !busy,
-                        itemBuilder: (_) => [
-                              for (final a in [
-                                'DIAGNOSING',
-                                'REPAIR',
-                                'WARRANTY',
-                                'REPAIRING',
-                                'UNREPAIRABLE',
-                                'COMPLETED',
-                                'RETURNED',
-                                'CANCELLED'
-                              ])
-                                PopupMenuItem(
-                                    value: a,
-                                    child: Text(a == 'DIAGNOSING'
-                                        ? 'Take job'
-                                        : a == 'REPAIR' || a == 'WARRANTY'
-                                            ? 'Diagnosis: $a'
-                                            : a))
-                            ],
-                        onSelected: (a) async {
-                          final id = item['repair_id'] ?? item['repairId'];
-                          final diagnosis = a == 'REPAIR' || a == 'WARRANTY';
-                          final done = a == 'COMPLETED';
-                          final f = await ask(a, [
-                            if (diagnosis) ...['Diagnosis', 'Cost'] else 'Note'
-                          ]);
-                          if (f == null || !mounted) return;
-                          final cost = num.tryParse(f['Cost'] ?? '0');
-                          if (cost == null || !cost.isFinite || cost < 0) {
-                            setState(
-                                () => error = 'Enter a non-negative cost.');
-                            return;
-                          }
-                          final path = diagnosis
-                              ? 'diagnosis'
-                              : done
-                                  ? 'completion'
-                                  : 'status';
-                          await load(() => api.dio.request(
-                                  '$repair/repair-records/$id/$path',
-                                  options: Options(
-                                      method:
-                                          path == 'status' ? 'PATCH' : 'PUT',
-                                      headers: {
-                                        'Idempotency-Key': repairKey()
-                                      }),
-                                  data: {
-                                    'repair_id': id,
-                                    'updated_by': auth.session!.user.userId,
-                                    if (diagnosis) ...{
-                                      'diagnosis': f['Diagnosis'],
-                                      'cost': cost,
-                                      'type': a
-                                    } else if (done)
-                                      'repair_result': f['Note']
-                                    else ...{
-                                      'status': a,
-                                      'note': f['Note']
-                                    }
-                                  }));
-                        })),
-          if (widget.caseId != null) ...[
-            if (line != null)
-              Text(
-                  "Item #${line['order_item_id']} × ${line['quantity']} · ${line['disposition']}"),
-            for (final n in rows)
-              ListTile(
-                  title: Text("${n['action']} · #${n['author_id']}"),
-                  subtitle: Text("${n['body']} · ${n['created_at']}")),
-            for (final a in [
-              'MESSAGE',
-              'EVIDENCE',
-              if (staff && line?['disposition'] == 'REQUESTED') 'RECEIVED',
-              if (staff && line?['disposition'] == 'RECEIVED') ...[
-                'RESTOCK',
-                'HOLD',
-                'EXCHANGE'
-              ]
-            ])
-              action(a, () async {
-                final f = await ask(a, ['Note or evidence URL']);
-                if (f != null && mounted) {
-                  await load(() => api.post(activity,
-                      data: {'action': a, 'body': f.values.first}));
-                }
-              }),
-          ],
-          if (tab == 'Sessions')
-            for (final r in rows)
-              ListTile(
-                  title: Text("Expires ${r['expires_at']}"),
-                  trailing: action('Revoke',
-                      () => load(() => api.delete("$sessions/${r['jti']}")))),
-          if (tab == 'Cases' && staff)
-            for (final r in rows)
+        appBar: AppBar(title: Text('Request #${row['caseId']}')),
+        body: page(() => [
               Card(
                   child: Column(children: [
                 ListTile(
-                    title:
-                        Text("#${r['caseId']} · ${r['type']} · ${r['status']}"),
-                    subtitle: Text("${r['amount']} · ${r['reason']}"),
-                    onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => WorkflowPage('Activity',
-                                caseId: r['caseId'])))),
-                action('Inventory history', () async {
-                  try {
-                    final response = await api
-                        .get("$cases/${r['caseId']}/inventory-operations");
-                    if (!context.mounted) return;
-                    await showDialog<void>(
-                        context: context,
-                        builder: (c) => AlertDialog(
-                                title: const Text('Inventory history'),
-                                content: SingleChildScrollView(
-                                    child: Rows(rows: response.data as List)),
-                                actions: [
-                                  TextButton(
-                                      onPressed: () => Navigator.pop(c),
-                                      child: const Text('Close'))
-                                ]));
-                  } catch (_) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                          content: Text('Cannot load inventory history.')));
-                    }
-                  }
-                }),
-                if (['REQUESTED', 'PENDING'].contains(r['status']))
-                  Wrap(children: [
-                    for (final a in ['Approve', 'Reject'])
-                      action(a, () async {
-                        final f = await ask(a, ['Reason']);
-                        if (f != null && mounted) {
-                          await load(() => api.patch(
-                                  "$cases/${r['caseId']}/approval",
-                                  data: {
-                                    'approved': a == 'Approve',
-                                    'decisionReason': f['Reason']
-                                  }));
-                        }
-                      })
-                  ]),
-                if (r['status'] == 'APPROVED')
-                  action(
-                      'Retry inventory sync',
-                      () => load(() => api.post(
-                          "$cases/${r['caseId']}/inventory-operations/retry"))),
-              ])),
-          if (tab == 'Purchase orders' && auth.isAdmin) ...[
-            RecordControls('purchase-orders', () => load()),
-            for (final r in rows)
-              ListTile(
-                  title: Text("PO #${r['purchase_order_id']} · ${r['status']}"),
-                  selected: selected == r['purchase_order_id'],
-                  onTap: busy
-                      ? null
-                      : () {
-                          selected = r['purchase_order_id'];
-                          detail = null;
-                          load();
-                        }),
-            if (detail != null) ...[
-              Text('Purchase order #$selected · $state'),
-              for (final a in [
-                if (state == 'DRAFT') 'SUBMIT',
-                if (state == 'SUBMITTED') ...['APPROVE', 'REJECT']
-              ])
-                action(a, () async {
-                  if (await ask(a, []) != null && mounted) {
-                    await load(() =>
-                        api.post('$receipts/$selected', data: {'action': a}));
-                  }
-                }),
-              for (final item in detail!['items'])
+                    title: Text('${row['type']}'),
+                    subtitle: Text('Order #${row['orderId']}'),
+                    trailing: StatusPill.status('${row['status']}')),
                 ListTile(
-                    title: Text(
-                        "Variant #${item['variant_id']} · ${item['received']}/${item['ordered']}"),
-                    trailing: ['APPROVED', 'PARTIAL'].contains(state)
-                        ? action('Receive', () async {
-                            final f = await ask('Receive stock',
-                                ['warehouseId', 'quantity', 'receiptKey']);
-                            if (f != null && mounted) {
-                              await load(
-                                  () => api.post('$receipts/$selected', data: {
-                                        'action': 'RECEIVE',
-                                        'variantId': item['variant_id'],
-                                        'quantity': int.parse(f['quantity']!),
-                                        'warehouseId':
-                                            int.parse(f['warehouseId']!),
-                                        'receiptKey': f['receiptKey']
-                                      }));
-                            }
-                          })
-                        : null),
-              for (final h in detail!['history'])
-                Text("${h['action']} · #${h['actor_id']} · ${h['created_at']}"),
-            ]
-          ],
-          if (tab == 'Access' && auth.isAdmin) ...[
-            for (final r in rows)
-              ListTile(
-                  title: Text("${r['username']} · Role #${r['roleId']}"),
-                  subtitle: Text(r['email'] ?? ''),
-                  trailing: action('Notify', () async {
-                    final f = await ask("Notify ${r['username']}", ['Message']);
-                    if (f != null && mounted) {
-                      await load(() => api.post(
-                          "$identity/users/${r['userId']}/notifications",
-                          data: {'message': f['Message']}));
-                    }
-                  })),
-            for (final k in ['user', 'role', 'permission'])
-              action('Create $k', () async {
-                final f = await ask(
-                    'New $k',
-                    k == 'user'
-                        ? ['username', 'email', 'password', 'roleId']
-                        : ['${k}Name']);
-                if (f != null && mounted) {
-                  await load(() => api.post('$identity/${k}s', data: {
-                        ...f,
-                        if (k == 'user') 'roleId': int.parse(f['roleId']!)
-                      }));
-                }
-              }),
-            for (final p in permissions)
-              ListTile(
-                  title: Text(p['permissionName']),
-                  subtitle:
-                      RecordControls('permissions', () => load(), row: p)),
-            for (final r in roles)
-              ListTile(
-                  title: Text("#${r['roleId']} · ${r['roleName']}"),
-                  subtitle: RecordControls('roles', () {
-                    selected = null;
-                    load();
-                  }, row: r),
-                  selected: selected == r['roleId'],
-                  onTap: busy
-                      ? null
-                      : () {
-                          selected = r['roleId'];
-                          grants = [];
-                          load();
-                        }),
-            if (selected != null)
-              for (final p in permissions)
-                CheckboxListTile(
-                    title: Text(p['permissionName']),
-                    value: grants
-                        .any((g) => g['permissionId'] == p['permissionId']),
-                    onChanged: busy
-                        ? null
-                        : (grant) {
-                            final url =
-                                "$identity/roles/$selected/permissions/${p['permissionId']}";
-                            load(() =>
-                                grant == true ? api.put(url) : api.delete(url));
-                          }),
-          ]
-        ]));
+                    title: const Text('Amount'),
+                    trailing: Text(money(row['amount'] ?? 0))),
+                ListTile(
+                    title: const Text('Reason'),
+                    subtitle: Text('${row['reason'] ?? '—'}')),
+                if (row['decisionReason'] != null)
+                  ListTile(
+                      title: const Text('Decision'),
+                      subtitle: Text('${row['decisionReason']}')),
+                if (line != null)
+                  ListTile(
+                      title: const Text('Returned item'),
+                      subtitle: Text(
+                          'Order item #${line!['order_item_id']} × ${line!['quantity']}'),
+                      trailing: StatusPill.status('$state'))
+              ])),
+              if (open) ...[
+                const SizedBox(height: 14),
+                Wrap(spacing: 10, runSpacing: 10, children: [
+                  for (final action in [
+                    'MESSAGE',
+                    'EVIDENCE',
+                    if (staff && state == 'REQUESTED') 'RECEIVED',
+                    if (staff && state == 'RECEIVED') ...[
+                      'RESTOCK',
+                      'HOLD',
+                      'EXCHANGE'
+                    ]
+                  ])
+                    OutlinedButton(
+                        onPressed: busy ? null : () => _note(action),
+                        child: Text(_caseActions[action]!))
+                ]),
+                if (staff) ...[
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    Expanded(
+                        child: OutlinedButton(
+                            onPressed: busy ? null : () => _decide(false),
+                            child: const Text('Reject'))),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: FilledButton(
+                            onPressed: busy ? null : () => _decide(true),
+                            child: const Text('Approve')))
+                  ])
+                ]
+              ],
+              const SizedBox(height: 18),
+              Text('History', style: title),
+              if (notes.isEmpty) const Text('Nothing yet.'),
+              for (final n in notes)
+                ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${n['body']}'),
+                    subtitle: Text(
+                        '${n['action']} · User #${n['author_id']} · ${orderTime(n['created_at'])}')),
+              if (operations != null) ...[
+                const SizedBox(height: 18),
+                Text('Inventory sync', style: title),
+                if (operations!.isEmpty) const Text('No inventory operations.'),
+                for (final o in operations!)
+                  ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                          '#${o['operationId']} · ${o['operationType'] ?? ''}'),
+                      subtitle: o['lastError'] == null
+                          ? null
+                          : Text('${o['lastError']}'),
+                      trailing: StatusPill.status('${o['status']}')),
+                if (row['status'] == 'APPROVED' &&
+                    operations!.any((o) => o['status'] != 'SUCCEEDED'))
+                  OutlinedButton(
+                      onPressed: busy
+                          ? null
+                          : () => run(
+                              () => ref
+                                  .read(authProvider)
+                                  .api
+                                  .post('$url/inventory-operations/retry'),
+                              'Sync started again.'),
+                      child: const Text('Retry inventory sync'))
+              ]
+            ]));
   }
+}
+
+class AccessPage extends ConsumerStatefulWidget {
+  const AccessPage({super.key});
+  @override
+  ConsumerState<AccessPage> createState() => _AccessState();
+}
+
+class _AccessState extends ConsumerState<AccessPage> with PageLoader {
+  List users = [], roles = [], permissions = [];
+  String query = '';
+
+  dynamic get api => ref.read(authProvider).api;
+
+  @override
+  void initState() {
+    super.initState();
+    reload();
+  }
+
+  @override
+  Future<void> fetch() async {
+    final values = await Future.wait<dynamic>([
+      api.get('$_identity/users'),
+      api.get('$_identity/roles'),
+      api.get('$_identity/permissions')
+    ]);
+    users = values[0].data as List;
+    roles = values[1].data as List;
+    permissions = values[2].data as List;
+  }
+
+  Future<void> _newUser() async {
+    final data = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (_) => _UserDialog(
+            [for (final r in roles) Choice(r['roleId'], '${r['roleName']}')]));
+    if (data == null) return;
+    await run(() => api.post('$_identity/users', data: data), 'User created.');
+  }
+
+  Future<void> _notify(Map user) async {
+    final message = await askText(context, 'Notify ${user['username']}',
+        label: 'Message', action: 'Send', lines: 3);
+    if (message == null) return;
+    await run(
+        () => api.post('$_identity/users/${user['userId']}/notifications',
+            data: {'message': message}),
+        'Notification sent.');
+  }
+
+  Widget _named(String kind, Map row, {VoidCallback? onTap}) => ListTile(
+      title: Text('${row['${kind}Name']}'),
+      subtitle: Wrap(children: [
+        RecordControls('${kind}s', reload, row: row),
+        if (onTap != null)
+          TextButton.icon(
+              onPressed: onTap,
+              icon: const Icon(Icons.key_rounded),
+              label: const Text('Permissions'))
+      ]));
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+      length: 3,
+      child: Scaffold(
+          appBar: AppBar(
+              title: const Text('Users & access'),
+              bottom: const TabBar(tabs: [
+                Tab(text: 'Users'),
+                Tab(text: 'Roles'),
+                Tab(text: 'Permissions')
+              ])),
+          body: TabBarView(children: [
+            page(() => [
+                  FilledButton.icon(
+                      onPressed: busy ? null : _newUser,
+                      icon: const Icon(Icons.person_add_alt_rounded),
+                      label: const Text('Create user')),
+                  const SizedBox(height: 12),
+                  TextField(
+                      onChanged: (v) => setState(() => query = v.trim()),
+                      decoration: const InputDecoration(
+                          labelText: 'Search users',
+                          prefixIcon: Icon(Icons.search_rounded))),
+                  for (final u in users.where((u) =>
+                      matchesWords('${u['username']} ${u['email']}', query)))
+                    ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('${u['username']}'),
+                        subtitle: Text('${_role(u['roleId'])} · ${u['email']}'),
+                        trailing: IconButton(
+                            tooltip: 'Notify ${u['username']}',
+                            onPressed: busy ? null : () => _notify(u),
+                            icon: const Icon(Icons.notification_add_outlined)))
+                ]),
+            page(() => [
+                  RecordControls('roles', reload),
+                  for (final r in roles)
+                    _named('role', r,
+                        onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) =>
+                                    RolePermissionsPage(r, permissions))))
+                ]),
+            page(() => [
+                  RecordControls('permissions', reload),
+                  for (final p in permissions) _named('permission', p)
+                ])
+          ])));
+
+  String _role(Object? id) {
+    for (final r in roles) {
+      if (r['roleId'] == id) return '${r['roleName']}';
+    }
+    return 'Role #$id';
+  }
+}
+
+class RolePermissionsPage extends ConsumerStatefulWidget {
+  const RolePermissionsPage(this.role, this.permissions, {super.key});
+  final Map role;
+  final List permissions;
+  @override
+  ConsumerState<RolePermissionsPage> createState() => _RolePermissionsState();
+}
+
+class _RolePermissionsState extends ConsumerState<RolePermissionsPage>
+    with PageLoader {
+  Set granted = {};
+  String get url => '$_identity/roles/${widget.role['roleId']}/permissions';
+
+  @override
+  void initState() {
+    super.initState();
+    reload();
+  }
+
+  @override
+  Future<void> fetch() async => granted = {
+        for (final p
+            in (await ref.read(authProvider).api.get(url)).data as List)
+          p['permissionId']
+      };
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: Text('${widget.role['roleName']} permissions')),
+      body: page(() => [
+            for (final p in widget.permissions)
+              SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${p['permissionName']}'),
+                  value: granted.contains(p['permissionId']),
+                  onChanged: busy
+                      ? null
+                      : (grant) {
+                          final api = ref.read(authProvider).api;
+                          final item = '$url/${p['permissionId']}';
+                          run(
+                              () => grant ? api.put(item) : api.delete(item),
+                              grant
+                                  ? 'Permission granted.'
+                                  : 'Permission removed.');
+                        })
+          ]));
+}
+
+class _UserDialog extends StatefulWidget {
+  const _UserDialog(this.roles);
+  final List<Choice> roles;
+  @override
+  State<_UserDialog> createState() => _UserDialogState();
+}
+
+class _UserDialogState extends State<_UserDialog> {
+  final form = GlobalKey<FormState>();
+  final data = <String, dynamic>{};
+
+  Widget _field(String key, String label, String? Function(String) problem,
+          {bool secret = false}) =>
+      Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: TextFormField(
+              obscureText: secret,
+              decoration: InputDecoration(labelText: label),
+              validator: (v) => problem(v!.trim()),
+              onSaved: (v) => data[key] = secret ? v : v!.trim()));
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+          scrollable: true,
+          title: const Text('Create user'),
+          content: Form(
+              key: form,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                _field('username', 'Username',
+                    (v) => v.length < 3 ? 'At least 3 characters' : null),
+                _field('email', 'Email',
+                    (v) => v.contains('@') ? null : 'Enter a valid email'),
+                _field('password', 'Password',
+                    (v) => v.length < 8 ? 'At least 8 characters' : null,
+                    secret: true),
+                ChoiceField(
+                    label: 'Role',
+                    choices: widget.roles,
+                    onSaved: (v) => data['roleId'] = v)
+              ])),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () {
+                  if (!form.currentState!.validate()) return;
+                  form.currentState!.save();
+                  Navigator.pop(context, data);
+                },
+                child: const Text('Create'))
+          ]);
 }

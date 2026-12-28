@@ -7,7 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/auth.dart';
 import '../cart/cart.dart';
+import '../catalog/catalog.dart' show catalogProvider;
 import '../account/account.dart';
+import '../../app/theme.dart';
+import '../../shared/action_bar.dart';
+import '../../shared/format.dart';
 import '../../shared/models/models.dart';
 
 class CheckoutScreen extends ConsumerStatefulWidget {
@@ -18,6 +22,7 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 
 class _CheckoutState extends ConsumerState<CheckoutScreen> {
   Customer? customer;
+  bool loaded = false;
   String coupon = '';
   String method = 'COD';
   String? error;
@@ -37,7 +42,9 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
       final v = await ref.read(accountRepositoryProvider).customer(u.userId);
       if (mounted) setState(() => customer = v);
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => loaded = true);
     }
   }
 
@@ -74,7 +81,8 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
             context: context,
             builder: (c) => AlertDialog(
                     title: const Text('Confirm discount'),
-                    content: Text('Total after discount: ${quote.data} VND'),
+                    content: Text(
+                        'Total after discount: ${quote.data is num ? money(quote.data as num) : quote.data}'),
                     actions: [
                       TextButton(
                           onPressed: () => Navigator.pop(c, false),
@@ -111,11 +119,12 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
       if (!mounted) return;
       checkoutFingerprint = null;
       cart.clear();
+      ref.invalidate(catalogProvider); // stock has changed
       context.go('/orders/${checkout['orderId']}');
     } catch (e) {
       // The backend remains authoritative. Keep the cart and surface the
       // failure; idempotency keys prevent a retry from creating duplicates.
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = errorText(e));
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -132,50 +141,108 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
         '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
+  Widget _section(String title, Widget child) => Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Card(child: SizedBox(width: double.infinity, child: child))
+      ]));
+
+  Widget _payment(String value, IconData icon, String title, String note) =>
+      ListTile(
+          selected: method == value,
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(note),
+          trailing: Icon(method == value
+              ? Icons.radio_button_checked
+              : Icons.radio_button_off),
+          onTap: saving ? null : () => setState(() => method = value));
+
   @override
   Widget build(BuildContext c) {
     final cart = ref.watch(cartProvider);
-    return Scaffold(
-        appBar: AppBar(title: const Text('Checkout')),
-        body: ListView(padding: const EdgeInsets.all(20), children: [
-          if (error != null) Text(error!),
-          Text('Shipping information',
-              style: Theme.of(c).textTheme.headlineSmall),
-          if (customer == null)
-            const Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: CircularProgressIndicator())
-          else ...[
-            Text(customer!.name,
-                style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text(customer!.phone),
-            Text(customer!.address.isEmpty
-                ? 'No shipping address saved'
-                : customer!.address),
-            Text(customer!.email)
-          ],
-          const SizedBox(height: 20),
-          TextFormField(
-              maxLength: 40,
-              decoration: const InputDecoration(labelText: 'Coupon or voucher'),
-              onChanged: (v) => coupon = v.trim().toUpperCase()),
-          DropdownButtonFormField<String>(
-              initialValue: method,
-              decoration: const InputDecoration(labelText: 'Payment method'),
-              items: const [
-                DropdownMenuItem(value: 'COD', child: Text('Cash on delivery')),
-                DropdownMenuItem(
-                    value: 'BANK_TRANSFER', child: Text('Bank transfer'))
-              ],
-              onChanged: (v) => setState(() => method = v ?? 'COD')),
-          const SizedBox(height: 20),
-          Text('Total: ₫${cart.total.toStringAsFixed(0)}',
-              style: Theme.of(c).textTheme.titleLarge),
-          FilledButton(
+    final person = customer;
+    return Column(children: [
+      Expanded(
+          child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              children: [
+            Text('Checkout', style: Theme.of(c).textTheme.titleLarge),
+            const SizedBox(height: 14),
+            _section(
+                'Deliver to',
+                !loaded
+                    ? const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Center(child: CircularProgressIndicator()))
+                    : person == null
+                        ? ListTile(
+                            leading: const Icon(Icons.person_add_alt),
+                            title: const Text('Complete your profile'),
+                            subtitle: const Text(
+                                'We need a name, phone and address to deliver.'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => c.go('/profile'))
+                        : ListTile(
+                            leading: const Icon(Icons.location_on_outlined,
+                                color: AppTheme.primary),
+                            title: Text('${person.name} · ${person.phone}'),
+                            subtitle: Text(person.address.isEmpty
+                                ? 'No shipping address saved'
+                                : person.address),
+                            trailing: TextButton(
+                                onPressed: () => c.go('/profile'),
+                                child: const Text('Edit')))),
+            _section(
+                'Your items',
+                Column(children: [
+                  for (final i in cart.items)
+                    ListTile(
+                        title: Text(i.product.name,
+                            maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Text('Quantity: ${i.quantity}'),
+                        trailing: Text(
+                            money((i.product.price ?? 0) * i.quantity),
+                            style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.text)))
+                ])),
+            _section(
+                'Payment method',
+                Column(children: [
+                  _payment('COD', Icons.payments_outlined, 'Cash on delivery',
+                      'Pay when you receive the order'),
+                  const Divider(height: 1),
+                  _payment('BANK_TRANSFER', Icons.account_balance_outlined,
+                      'Bank transfer', 'Items are held while you pay')
+                ])),
+            TextFormField(
+                maxLength: 40,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                    labelText: 'Coupon or voucher (optional)',
+                    counterText: '',
+                    prefixIcon: Icon(Icons.local_offer_outlined)),
+                onChanged: (v) => coupon = v.trim().toUpperCase())
+          ])),
+      if (error != null)
+        Container(
+            width: double.infinity,
+            color: const Color(0xfffee2e2),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child:
+                Text(error!, style: const TextStyle(color: Color(0xff991b1b)))),
+      ActionBar(
+          label: 'Total',
+          value: money(cart.total),
+          button: FilledButton(
               onPressed: saving || customer == null || cart.items.isEmpty
                   ? null
                   : _submit,
-              child: Text(saving ? 'Processing...' : 'Place order'))
-        ]));
+              child: Text(saving ? 'Processing...' : 'Place order')))
+    ]);
   }
 }

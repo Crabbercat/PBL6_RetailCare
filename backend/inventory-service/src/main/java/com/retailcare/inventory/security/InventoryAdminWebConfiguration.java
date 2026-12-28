@@ -35,8 +35,9 @@ public class InventoryAdminWebConfiguration implements WebMvcConfigurer {
             }
         }).addPathPatterns("/api/v1/inventory/**","/api/purchase_orders/**");
         registry.addInterceptor(new InventoryActorInterceptor(tokenVerifier))
-                .addPathPatterns("/api/v1/inventory/**", "/api/procurement/**");
+                .addPathPatterns("/api/v1/inventory/**");
         registry.addInterceptor(authorizationInterceptor)
-                .addPathPatterns("/api/admin/**");
+                .addPathPatterns("/api/admin/**", "/api/product_prices/**", "/api/procurement/**", "/api/suppliers/**",
+                        "/api/purchase_orders/**", "/api/purchase_order_items/**");
     }
 }

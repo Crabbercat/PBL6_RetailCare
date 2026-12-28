@@ -35,6 +35,9 @@ public class InventoryAdminAuthorizationInterceptor implements HandlerIntercepto
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
+        if (handler instanceof HandlerMethod method &&
+                method.getBeanType() == com.retailcare.inventory.controller.CatalogController.class &&
+                ("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))) return true;
 
         String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (authorization == null || !authorization.startsWith("Bearer ")) {
@@ -46,8 +49,16 @@ public class InventoryAdminAuthorizationInterceptor implements HandlerIntercepto
         }
         long roleId = claimAsLong(claims.get("role_id"));
         // Purchase orders are handled by staff and managers too; the controller checks each action.
-        boolean staffAllowed = roleId <= 3 && handler instanceof HandlerMethod method
-                && ReceivingController.class.isAssignableFrom(method.getBeanType());
+        boolean staffAllowed = false;
+        if (roleId <= 3 && handler instanceof HandlerMethod method) {
+            Class<?> controller = method.getBeanType();
+            boolean read = "GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod());
+            boolean workflow = com.retailcare.inventory.procurement.ProcurementController.class.isAssignableFrom(controller);
+            boolean legacy = com.retailcare.inventory.controller.ProcurementController.class.isAssignableFrom(controller);
+            staffAllowed = ReceivingController.class.isAssignableFrom(controller)
+                    || (read && (workflow || legacy))
+                    || (workflow && "createOrder".equals(method.getMethod().getName()));
+        }
         if (roleId != 1L && !staffAllowed) {
             return reject(response, HttpStatus.FORBIDDEN, "Administrator permission is required");
         }

@@ -19,7 +19,7 @@ Sales contract is maintained here.
 - [Repair Service](../../../backend/service-repair/src/main/resources/openapi/v1/openapi-v1.yaml):
   repair requests, records, state transitions, and history.
 
-Local direct-service and Gateway URLs are documented by each contract.
+[Gateway examples](api-gateway.yaml) cover selected aliases, not every controller. Use the [route inventory](../retailcare-route-inventory.md) for backend paths and the [client guide](../README.md) for rewrites and the separate Assistant API. Server URLs use Compose host defaults.
 Inventory's `inventory-api.yaml` is the input to OpenAPI Generator; the other
 Inventory resource contracts document the existing manually implemented CRUD
 controllers.

@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: Public v1 aliases; legacy /api/{service} routes remain for compatibility.
 servers:
-  - url: http://localhost:8081
+  - url: http://localhost:8100
 paths:
   /api/v1/sales/directory/quote:
     $ref: './sales-service.yaml#/paths/~1api~1directory~1quote'

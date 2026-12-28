@@ -51,9 +51,42 @@ class SalesServiceContextTests {
 	private InventoryReservationClient inventoryReservationClient;
 
 	@org.junit.jupiter.api.BeforeEach
+	void authenticateEmployee() {
+		var mock = (org.springframework.mock.web.MockHttpServletRequest)
+				((org.springframework.web.context.request.ServletRequestAttributes)
+						org.springframework.web.context.request.RequestContextHolder.currentRequestAttributes()).getRequest();
+		mock.addHeader("X-RetailCare-User-Id", "101");
+		mock.addHeader("X-RetailCare-Role-Id", "1");
+	}
+
+	@org.junit.jupiter.api.BeforeEach
 	void configureCatalogPrices() {
 		org.mockito.Mockito.when(inventoryReservationClient.currentPrice(12)).thenReturn(new BigDecimal("125.50"));
 		org.mockito.Mockito.when(inventoryReservationClient.currentPrice(13)).thenReturn(new BigDecimal("1.00"));
+	}
+
+	@Test
+	@org.springframework.transaction.annotation.Transactional
+	void directoryIsScopedBeforePaginationAndUnownedProfilesAreForbidden() {
+		var other = salesService.createCustomer(
+				new CustomerRequest("QA Other", "0901112223", "QA", "other@example.org"));
+		var request = new org.springframework.mock.web.MockHttpServletRequest();
+		request.addHeader("X-RetailCare-User-Id", "99991");
+		request.addHeader("X-RetailCare-Role-Id", "4");
+		var previous = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+		try {
+			org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+					new org.springframework.web.context.request.ServletRequestAttributes(request));
+			assertThat(salesService.getCustomers(null, 1, 100)).isEmpty();
+			var own = salesService.createCustomer(
+					new CustomerRequest("QA Own", "0901112224", "QA", "own@example.org"));
+			assertThat(salesService.getCustomers("QA", 1, 1)).containsExactly(own);
+			assertThat(salesService.getCustomers(null, 2, 1)).isEmpty();
+			assertThatThrownBy(() -> salesService.getCustomer(other.customerId()))
+					.isInstanceOf(com.example.test_db.security.ForbiddenException.class);
+		} finally {
+			org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(previous);
+		}
 	}
 
 	@Test

@@ -2,13 +2,18 @@ openapi: 3.0.3
 info:
   title: Procurement Service API
   version: 1.0.0
-  description: CRUD API for suppliers, purchase orders, and purchase order items.
+  description: >-
+    ADMIN, MANAGER and STAFF can read suppliers and purchase orders and create
+    workflow orders. Supplier changes require ADMIN. STAFF may submit orders
+    and receive approved stock; approval and rejection require ADMIN or MANAGER.
+    Use the receiving workflow for state changes, not direct table edits.
 servers:
-  - url: http://localhost:8102/api
+  - url: http://localhost:8102/api/procurement
     description: Direct Inventory Service (local development)
   - url: http://localhost:8100/api/v1/procurement
     description: API Gateway
-security: []
+security:
+  - bearerAuth: []
 tags:
   - name: suppliers
   - name: purchase-orders
@@ -59,6 +64,9 @@ paths:
         '201':
           $ref: '#/components/responses/CreatedRecord'
   /suppliers/{id}:
+    servers:
+      - url: http://localhost:8102/api
+      - url: http://localhost:8100/api/v1/catalog
     parameters:
       - $ref: '#/components/parameters/ResourceId'
     get:
@@ -87,6 +95,9 @@ paths:
         '204':
           $ref: '#/components/responses/Deleted'
   /purchase_orders:
+    servers:
+      - url: http://localhost:8102/api
+      - url: http://localhost:8100/api/v1/catalog
     get:
       tags: [purchase-orders]
       operationId: listPurchaseOrders
@@ -104,6 +115,9 @@ paths:
         '201':
           $ref: '#/components/responses/CreatedRecord'
   /purchase_orders/{id}:
+    servers:
+      - url: http://localhost:8102/api
+      - url: http://localhost:8100/api/v1/catalog
     parameters:
       - $ref: '#/components/parameters/ResourceId'
     get:
@@ -132,6 +146,9 @@ paths:
         '204':
           $ref: '#/components/responses/Deleted'
   /purchase_order_items:
+    servers:
+      - url: http://localhost:8102/api
+      - url: http://localhost:8100/api/v1/catalog
     get:
       tags: [purchase-order-items]
       operationId: listPurchaseOrderItems
@@ -149,6 +166,9 @@ paths:
         '201':
           $ref: '#/components/responses/CreatedRecord'
   /purchase_order_items/{id}:
+    servers:
+      - url: http://localhost:8102/api
+      - url: http://localhost:8100/api/v1/catalog
     parameters:
       - $ref: '#/components/parameters/ResourceId'
     get:
@@ -177,6 +197,11 @@ paths:
         '204':
           $ref: '#/components/responses/Deleted'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     ResourceId:
       name: id

@@ -29,12 +29,12 @@ public class RepairNotificationPublisher {
     public void publish(Long userId, Long repairId, String status) {
         if (!enabled || userId == null) return;
         String message = switch (status) {
-            case "COMPLETED" -> "Phiếu sửa chữa #" + repairId
-                    + " đã sửa xong. Vui lòng đến cửa hàng để nhận lại máy.";
-            case "HANDOVER_PENDING_CUSTOMER" -> "Phiếu sửa chữa #" + repairId
-                    + " đã được kỹ thuật viên xác nhận bàn giao máy. Vui lòng xác nhận đã nhận máy trong vòng 24 giờ (quá 24 giờ hệ thống sẽ tự động xác nhận).";
-            case "AUTO_RETURNED" -> "Phiếu sửa chữa #" + repairId
-                    + " đã được hệ thống tự động xác nhận đã nhận máy sau 24 giờ kể từ khi kỹ thuật viên bàn giao.";
+            case "COMPLETED" -> "Repair #" + repairId
+                    + " is complete. Please pick up your device at the store.";
+            case "HANDOVER_PENDING_CUSTOMER" -> "Repair #" + repairId
+                    + " was marked as handed over by the technician. Please confirm receipt within 24 hours. Otherwise, receipt will be confirmed automatically.";
+            case "AUTO_RETURNED" -> "Repair #" + repairId
+                    + " was automatically marked as received 24 hours after the technician handed over the device.";
             default -> "Repair #" + repairId + " status " + status;
         };
         try {

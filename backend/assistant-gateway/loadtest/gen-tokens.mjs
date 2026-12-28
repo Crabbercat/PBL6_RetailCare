@@ -79,4 +79,37 @@ const limitLines = [
 ];
 writeFileSync(resolve(outDir, 'limit-users.csv'), limitLines.join('\n') + '\n');
 
-console.log(`Generated JMeter CSVs in ${outDir} (12 load users, 2 dedup requests, 4 per-user limit requests)`);
+const cacheSeedCases = [
+  { roleId: 4, q: 'Xin chào Steve, bạn hỗ trợ những gì tại RetailCare?' },
+  { roleId: 4, q: 'Quy trình sửa chữa tại RetailCare gồm những bước nào?' },
+  { roleId: 4, q: 'Nếu tôi nhận máy rồi mà quên bấm xác nhận trên web thì sau bao lâu tự động xác nhận?' },
+  { roleId: 4, q: 'Nếu tôi từ chối báo giá sửa chữa có phí thì máy sẽ được xử lý ra sao?' },
+  { roleId: 3, q: 'Khi tôi xác nhận bàn giao máy phiếu Hoàn tất thì đơn có sang Đã trả khách ngay không?' },
+  { roleId: 3, q: 'Trạng thái không sửa được cần xử lý bàn giao thế nào?' },
+];
+
+const coldLines = ['token,conv_id,question'];
+cacheSeedCases.forEach((item, i) => {
+  coldLines.push(csvRow([makeToken(301 + i, item.roleId), `jm-cache-cold-${i + 1}`, item.q]));
+});
+writeFileSync(resolve(outDir, 'cache-cold.csv'), coldLines.join('\n') + '\n');
+
+const variantTransforms = [
+  (s) => s,
+  (s) => `  ${s.toLowerCase()}  `,
+  (s) => s.toUpperCase(),
+  (s) => ` ${s.replace(/\s+/g, '   ')} `,
+];
+
+const warmLines = ['token,conv_id,question'];
+let warmIdx = 0;
+for (let round = 0; round < 4; round += 1) {
+  for (const item of cacheSeedCases) {
+    warmIdx += 1;
+    const variant = variantTransforms[round](item.q);
+    warmLines.push(csvRow([makeToken(400 + warmIdx, item.roleId), `jm-cache-warm-${warmIdx}`, variant]));
+  }
+}
+writeFileSync(resolve(outDir, 'cache-warm.csv'), warmLines.join('\n') + '\n');
+
+console.log(`Generated JMeter CSVs in ${outDir} (queue CSVs + 6 cold cache seeds + 24 warm cache burst users)`);

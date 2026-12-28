@@ -56,6 +56,29 @@ type RateLimitConfig struct {
 	WindowMs int
 }
 
+// CacheStreamConfig controls simulated smooth NDJSON streaming when serving a cached reply.
+type CacheStreamConfig struct {
+	InitialDelayMs int
+	ChunkDelayMs   int
+	ChunkWords     int
+	MaxChunkRunes  int
+}
+
+// CacheConfig controls the exact-match Redis response cache placed in front of RequestQueue.
+type CacheConfig struct {
+	Enabled        bool
+	RedisAddr      string
+	RedisPassword  string
+	RedisDB        int
+	KeyPrefix      string
+	TTLSeconds     int
+	CorrTTLSeconds int
+	DialTimeoutMs  int
+	IOTimeoutMs    int
+	ResponseHeader string
+	Stream         CacheStreamConfig
+}
+
 // APIConfig is the HTTP contract with the web page (frontend/test-assistant-web must use the same values).
 type APIConfig struct {
 	BasePath        string
@@ -198,6 +221,7 @@ type Config struct {
 	FeatureLevel         map[UserRole]FeatureLevel
 	RateLimit            RateLimitConfig
 	Queue                QueueConfig
+	Cache                CacheConfig
 	API                  APIConfig
 	Auth                 AuthConfig
 	LeakGuardWindowWords int
@@ -214,7 +238,7 @@ const ConfigFile = "config.json"
 
 type schemaNode struct {
 	key      string
-	leaf     string // str | int | num | json | list; empty for an object
+	leaf     string // str | int | num | bool | json | list; empty for an object
 	children []schemaNode
 }
 
@@ -245,6 +269,12 @@ var schema = slices.Concat(
 	[]schemaNode{
 		{key: "rateLimit", children: leaves("int", "requests", "windowMs")},
 		{key: "queue", children: leaves("int", "concurrency", "maxCapacity", "maxPerUser", "resumeBelowPerUser", "maxWaitMs")},
+		{key: "cache", children: slices.Concat(
+			leaves("bool", "enabled"),
+			leaves("str", "redisAddr", "keyPrefix", "responseHeader"),
+			leaves("int", "redisDb", "ttlSeconds", "corrTtlSeconds", "dialTimeoutMs", "ioTimeoutMs"),
+			[]schemaNode{{key: "stream", children: leaves("int", "initialDelayMs", "chunkDelayMs", "chunkWords", "maxChunkRunes")}},
+		)},
 		{key: "leakGuard", children: leaves("int", "windowWords")},
 		{key: "api", children: slices.Concat(
 			leaves("str", "basePath"), leaves("int", "contractVersion"),
@@ -285,7 +315,7 @@ var schema = slices.Concat(
 
 var topKeys = []string{
 	"port", "fallbackLlm", "embed", "rag", "health", "firstByteTimeoutMs", "warmUpTimeoutMs", "warmupRoles", "slowLlmWarnMs", "numCtx", "numPredict", "temperature",
-	"contextMarginTokens", "keepAlive", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir", "featureLevel", "rateLimit", "queue",
+	"contextMarginTokens", "keepAlive", "llmApiFile", "promptVersion", "promptsDir", "kbDir", "toolsFile", "dataDir", "featureLevel", "rateLimit", "queue", "cache",
 	"leakGuard", "api", "auth", "data", "corsOrigins", "consentNoticeVersion", "retentionDays", "maxMessages", "maxMessageChars", "maxBodyBytes",
 }
 
@@ -344,6 +374,15 @@ func applyEnv(file any, env map[string]string, problems *[]string) any {
 				if number, err := strconv.ParseFloat(strings.TrimSpace(raw), 64); err == nil && strings.TrimSpace(raw) != "" {
 					out[n.key] = number
 				} else {
+					out[n.key] = raw
+				}
+			case "bool":
+				switch strings.ToLower(strings.TrimSpace(raw)) {
+				case "true", "1":
+					out[n.key] = true
+				case "false", "0":
+					out[n.key] = false
+				default:
 					out[n.key] = raw
 				}
 			case "list":
@@ -436,6 +475,15 @@ func (r *reader) integer(object jsonObject, key, prefix string) int {
 	}
 	r.bad(prefix+key, "số nguyên ≥ 0", present)
 	return 0
+}
+
+func (r *reader) boolean(object jsonObject, key, prefix string) bool {
+	value, present := object[key]
+	if flag, ok := value.(bool); ok {
+		return flag
+	}
+	r.bad(prefix+key, "boolean (true | false)", present)
+	return false
 }
 
 func (r *reader) level(object jsonObject, role UserRole) FeatureLevel {
@@ -877,6 +925,27 @@ func LoadConfig(env map[string]string, file any) (*Config, error) {
 		MaxPerUser:         r.positive(queue, "maxPerUser", "queue."),
 		ResumeBelowPerUser: r.positive(queue, "resumeBelowPerUser", "queue."),
 		MaxWaitMs:          r.positive(queue, "maxWaitMs", "queue."),
+	}
+	cacheObj := r.section(root, "cache", "cache", []string{"enabled", "redisAddr", "redisDb", "keyPrefix", "ttlSeconds", "corrTtlSeconds",
+		"dialTimeoutMs", "ioTimeoutMs", "responseHeader", "stream"})
+	cacheStream := r.section(cacheObj, "stream", "cache.stream", []string{"initialDelayMs", "chunkDelayMs", "chunkWords", "maxChunkRunes"})
+	config.Cache = CacheConfig{
+		Enabled:        r.boolean(cacheObj, "enabled", "cache."),
+		RedisAddr:      r.str(cacheObj, "redisAddr", "cache."),
+		RedisPassword:  strings.TrimSpace(env["REDIS_PASSWORD"]),
+		RedisDB:        r.integer(cacheObj, "redisDb", "cache."),
+		KeyPrefix:      r.str(cacheObj, "keyPrefix", "cache."),
+		TTLSeconds:     r.positive(cacheObj, "ttlSeconds", "cache."),
+		CorrTTLSeconds: r.positive(cacheObj, "corrTtlSeconds", "cache."),
+		DialTimeoutMs:  r.positive(cacheObj, "dialTimeoutMs", "cache."),
+		IOTimeoutMs:    r.positive(cacheObj, "ioTimeoutMs", "cache."),
+		ResponseHeader: r.str(cacheObj, "responseHeader", "cache."),
+		Stream: CacheStreamConfig{
+			InitialDelayMs: r.integer(cacheStream, "initialDelayMs", "cache.stream."),
+			ChunkDelayMs:   r.integer(cacheStream, "chunkDelayMs", "cache.stream."),
+			ChunkWords:     r.positive(cacheStream, "chunkWords", "cache.stream."),
+			MaxChunkRunes:  r.positive(cacheStream, "maxChunkRunes", "cache.stream."),
+		},
 	}
 	config.API = r.api(root)
 	config.Auth = r.auth(root)

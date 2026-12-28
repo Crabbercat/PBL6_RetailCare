@@ -209,13 +209,17 @@ func main() {
 			"Chạy lại scripts/connect-llm.sh.", gateway.StderrIsTerminal()))
 	}
 
+	respCache := gateway.NewResponseCache(config.Cache)
+	defer respCache.Close()
+
 	handler := gateway.NewHandler(gateway.Deps{
-		Config: config, LLM: b.llm, Prompts: b.prompts, Store: store, Tools: b.tools, Retriever: retriever, Health: health, Client: client, Logger: logger, Now: now,
+		Config: config, LLM: b.llm, Prompts: b.prompts, Store: store, Tools: b.tools, Retriever: retriever, Cache: respCache, Health: health, Client: client, Logger: logger, Now: now,
 	})
 	currentLLM := b.llm.Current()
 	logger.Emit("info", "gateway_started", map[string]any{
 		"port": config.Port, "prompt_version": b.prompts.Version, "kb_version": b.kb.Version,
 		"llm_model": currentLLM.Model, "llm_base_url": currentLLM.BaseURL, "has_api_key": currentLLM.APIKey != "",
+		"cache_enabled": config.Cache.Enabled,
 	})
 	warmUp(currentLLM)
 	log.Printf("[gateway] listening on :%d; model %s at %s; kb %d docs (%s); %d tools; levels %v; retrieval for %v",

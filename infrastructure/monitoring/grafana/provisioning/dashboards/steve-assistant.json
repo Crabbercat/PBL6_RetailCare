@@ -27,7 +27,7 @@
         "multi": true,
         "includeAll": true,
         "allValue": ".+",
-        "query": "llm_call,llm_call_warn,llm_warmup,queue_rejected,queue_expired,client_event,admin_llm_check,admin_llm_update,llm_target_changed,llm_health_changed,prompt_leak_blocked,auth_failed,role_denied,rate_limited,llm_unavailable,gateway_started",
+        "query": "llm_call,llm_call_warn,llm_warmup,cache_hit,cache_miss,cache_store,cache_skip,cache_error,queue_rejected,queue_expired,client_event,admin_llm_check,admin_llm_update,llm_target_changed,llm_health_changed,prompt_leak_blocked,auth_failed,role_denied,rate_limited,llm_unavailable,gateway_started",
         "current": {
           "selected": true,
           "text": ["All"],
@@ -38,6 +38,11 @@
           { "selected": false, "text": "llm_call", "value": "llm_call" },
           { "selected": false, "text": "llm_call_warn", "value": "llm_call_warn" },
           { "selected": false, "text": "llm_warmup", "value": "llm_warmup" },
+          { "selected": false, "text": "cache_hit", "value": "cache_hit" },
+          { "selected": false, "text": "cache_miss", "value": "cache_miss" },
+          { "selected": false, "text": "cache_store", "value": "cache_store" },
+          { "selected": false, "text": "cache_skip", "value": "cache_skip" },
+          { "selected": false, "text": "cache_error", "value": "cache_error" },
           { "selected": false, "text": "queue_rejected", "value": "queue_rejected" },
           { "selected": false, "text": "queue_expired", "value": "queue_expired" },
           { "selected": false, "text": "client_event", "value": "client_event" },
@@ -81,7 +86,7 @@
       "type": "stat",
       "title": "Total LLM Calls",
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "gridPos": { "h": 4, "w": 5, "x": 0, "y": 0 },
       "options": {
         "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
         "colorMode": "value",
@@ -99,11 +104,42 @@
       ]
     },
     {
+      "id": 8,
+      "type": "stat",
+      "title": "Cache Hits",
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "h": 4, "w": 5, "x": 5, "y": 0 },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "text", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json | event=\"cache_hit\" [$__range]))"
+        }
+      ]
+    },
+    {
       "id": 2,
       "type": "stat",
       "title": "Avg Latency",
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "gridPos": { "h": 4, "w": 5, "x": 10, "y": 0 },
       "options": {
         "reduceOptions": { "calcs": ["mean"], "fields": "", "values": false },
         "colorMode": "value",
@@ -125,7 +161,7 @@
       "type": "stat",
       "title": "Avg Prompt Eval (KV Cache)",
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "gridPos": { "h": 4, "w": 5, "x": 15, "y": 0 },
       "options": {
         "reduceOptions": { "calcs": ["mean"], "fields": "", "values": false },
         "colorMode": "value",
@@ -147,7 +183,7 @@
       "type": "stat",
       "title": "Warnings & Errors",
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
       "options": {
         "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
         "colorMode": "value",
@@ -244,7 +280,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json | event=~\"$event\" | level=~\"$level\" | line_format `{{ if eq .level \"error\" }}\u001b[1;41;97m ERROR \u001b[0m{{ else if eq .level \"warn\" }}\u001b[1;43;97m WARN \u001b[0m{{ else }}\u001b[1;100;97m INFO \u001b[0m{{ end }} {{ if eq .event \"llm_call\" }}\u001b[1;44;97m LLM_CALL \u001b[0m role={{ .role }} model={{ .model }} latency={{ .latency_ms }}ms{{ if .prompt_eval_ms }} (prompt={{ .prompt_eval_ms }}ms eval={{ .eval_ms }}ms){{ end }} tokens={{ .prompt_tokens }}->{{ .output_tokens }} done={{ .done_reason }}{{ if .error }} err={{ .error }}{{ end }}{{ else if eq .event \"llm_call_warn\" }}\u001b[1;43;97m LLM_CALL_WARN \u001b[0m {{ .content }} | latency={{ .latency_ms }}ms model={{ .model }} role={{ .role }}{{ else if eq .event \"llm_warmup\" }}{{ if eq .ok \"true\" }}\u001b[1;42;97m LLM_WARMUP \u001b[0m{{ else }}\u001b[1;43;97m LLM_WARMUP \u001b[0m{{ end }} role={{ .role }} model={{ .model }} latency={{ .latency_ms }}ms ok={{ .ok }}{{ if .error }} err={{ .error }}{{ end }}{{ else if eq .event \"queue_rejected\" }}\u001b[1;43;97m QUEUE_REJECTED \u001b[0m reason={{ .reason }} role={{ .role }} pending={{ .user_pending }} queue={{ .queue_size }}{{ else if eq .event \"queue_expired\" }}\u001b[1;41;97m QUEUE_EXPIRED \u001b[0m role={{ .role }} wait={{ .wait_ms }}ms queue={{ .queue_size }}{{ else if eq .event \"client_event\" }}\u001b[1;100;96m CLIENT_EVENT \u001b[0m role={{ .role }} type={{ .type }} corr={{ .correlation_id }}{{ else if eq .event \"admin_llm_check\" }}\u001b[1;45;97m ADMIN_LLM_CHECK \u001b[0m ok={{ .ok }} model={{ .model }} url={{ .base_url }}{{ if .error }} err={{ .error }}{{ end }}{{ else if eq .event \"admin_llm_update\" }}\u001b[1;45;97m ADMIN_LLM_UPDATE \u001b[0m ok={{ .ok }} {{ .old_model }}->{{ .new_model }} url={{ .new_base_url }} key={{ .has_api_key }}{{ if .error }} err={{ .error }}{{ end }}{{ else if eq .event \"llm_target_changed\" }}\u001b[1;45;97m LLM_TARGET_CHANGED \u001b[0m model={{ .new_model }} url={{ .new_base_url }} key={{ .has_api_key }}{{ else if eq .event \"llm_health_changed\" }}{{ if eq .to \"ok\" }}\u001b[1;42;97m LLM_HEALTH_CHANGED \u001b[0m{{ else if eq .to \"degraded\" }}\u001b[1;43;97m LLM_HEALTH_CHANGED \u001b[0m{{ else if eq .to \"unavailable\" }}\u001b[1;41;97m LLM_HEALTH_CHANGED \u001b[0m{{ else }}\u001b[1;100;97m LLM_HEALTH_CHANGED \u001b[0m{{ end }} {{ .from }}->{{ .to }} reason={{ .reason }} model={{ .model }}{{ else if eq .event \"gateway_started\" }}\u001b[1;42;97m GATEWAY_STARTED \u001b[0m port={{ .port }} model={{ .llm_model }} url={{ .llm_base_url }} prompt={{ .prompt_version }}{{ else if eq .event \"llm_unavailable\" }}\u001b[1;41;97m LLM_UNAVAILABLE \u001b[0m role={{ .role }} latency={{ .latency_ms }}ms err={{ .error }}{{ else if eq .event \"rate_limited\" }}\u001b[1;43;97m RATE_LIMITED \u001b[0m role={{ .role }} user={{ .user_ref }}{{ else if or (eq .event \"auth_failed\") (eq .event \"role_denied\") (eq .event \"prompt_leak_blocked\") }}\u001b[1;41;97m {{ .event | ToUpper }} \u001b[0m{{ if .role }} role={{ .role }}{{ end }}{{ if .path }} path={{ .path }}{{ end }}{{ if .reason }} reason={{ .reason }}{{ end }}{{ if .error }} err={{ .error }}{{ end }}{{ else }}\u001b[1;100;97m {{ .event | ToUpper }} \u001b[0m{{ if .role }} role={{ .role }}{{ end }}{{ if .reason }} reason={{ .reason }}{{ end }}{{ end }}`"
+          "expr": "{container=~\".*assistant-gateway.*\", stream=\"stdout\"} | json | event=~\"$event\" | level=~\"$level\" | line_format `{{ if eq .level \"error\" }}\u001b[1;41;97m ERROR \u001b[0m{{ else if eq .level \"warn\" }}\u001b[1;43;97m WARN \u001b[0m{{ else }}\u001b[1;100;97m INFO \u001b[0m{{ end }} {{ if eq .event \"llm_call\" }}\u001b[1;44;97m LLM_CALL \u001b[0m role={{ .role }} model={{ .model }} latency={{ .latency_ms }}ms{{ if .prompt_eval_ms }} (prompt={{ .prompt_eval_ms }}ms eval={{ .eval_ms }}ms){{ end }} tokens={{ .prompt_tokens }}->{{ .output_tokens }} done={{ .done_reason }}{{ if .error }} err={{ .error }}{{ end }}{{ else if eq .event \"llm_call_warn\" }}\u001b[1;43;97m LLM_CALL_WARN \u001b[0m {{ .content }} | latency={{ .latency_ms }}ms model={{ .model }} role={{ .role }}{{ else if eq .event \"llm_warmup\" }}{{ if eq .ok \"true\" }}\u001b[1;42;97m LLM_WARMUP \u001b[0m{{ else }}\u001b[1;43;97m LLM_WARMUP \u001b[0m{{ end }} role={{ .role }} model={{ .model }} latency={{ .latency_ms }}ms ok={{ .ok }}{{ if .error }} err={{ .error }}{{ end }}{{ else if eq .event \"cache_hit\" }}\u001b[1;42;97m CACHE_HIT \u001b[0m role={{ .role }} model={{ .model }} key={{ .cache_key }} lookup={{ .lookup_ms }}ms stream={{ .stream_ms }}ms{{ if .output_tokens }} tokens={{ .output_tokens }}{{ end }}{{ if eq .leak_blocked \"true\" }} leak=true{{ end }}{{ else if eq .event \"cache_miss\" }}\u001b[1;100;97m CACHE_MISS \u001b[0m role={{ .role }} model={{ .model }} key={{ .cache_key }} lookup={{ .lookup_ms }}ms{{ else if eq .event \"cache_store\" }}\u001b[1;100;96m CACHE_STORE \u001b[0m role={{ .role }} model={{ .model }} key={{ .cache_key }} ttl={{ .ttl_s }}s store={{ .store_ms }}ms{{ if .output_tokens }} tokens={{ .output_tokens }}{{ end }}{{ if eq .leak_blocked \"true\" }} leak=true{{ end }}{{ else if eq .event \"cache_skip\" }}\u001b[1;100;37m CACHE_SKIP \u001b[0m role={{ .role }} reason={{ .reason }}{{ if .cache_key }} key={{ .cache_key }}{{ end }}{{ else if eq .event \"cache_error\" }}\u001b[1;43;97m CACHE_ERROR \u001b[0m op={{ .op }} role={{ .role }}{{ if .cache_key }} key={{ .cache_key }}{{ end }}{{ if .latency_ms }} latency={{ .latency_ms }}ms{{ end }} err={{ .error }}{{ else if eq .event \"queue_rejected\" }}\u001b[1;43;97m QUEUE_REJECTED \u001b[0m reason={{ .reason }} role={{ .role }} pending={{ .user_pending }} queue={{ .queue_size }}{{ else if eq .event \"queue_expired\" }}\u001b[1;41;97m QUEUE_EXPIRED \u001b[0m role={{ .role }} wait={{ .wait_ms }}ms queue={{ .queue_size }}{{ else if eq .event \"client_event\" }}\u001b[1;100;96m CLIENT_EVENT \u001b[0m role={{ .role }} type={{ .type }}{{ if .rating }} rating={{ .rating }}{{ end }} corr={{ .correlation_id }}{{ if eq .cache_evicted \"true\" }} cache_evicted=true key={{ .cache_key }}{{ end }}{{ else if eq .event \"admin_llm_check\" }}\u001b[1;45;97m ADMIN_LLM_CHECK \u001b[0m ok={{ .ok }} model={{ .model }} url={{ .base_url }}{{ if .error }} err={{ .error }}{{ end }}{{ else if eq .event \"admin_llm_update\" }}\u001b[1;45;97m ADMIN_LLM_UPDATE \u001b[0m ok={{ .ok }} {{ .old_model }}->{{ .new_model }} url={{ .new_base_url }} key={{ .has_api_key }}{{ if .error }} err={{ .error }}{{ end }}{{ else if eq .event \"llm_target_changed\" }}\u001b[1;45;97m LLM_TARGET_CHANGED \u001b[0m model={{ .new_model }} url={{ .new_base_url }} key={{ .has_api_key }}{{ else if eq .event \"llm_health_changed\" }}{{ if eq .to \"ok\" }}\u001b[1;42;97m LLM_HEALTH_CHANGED \u001b[0m{{ else if eq .to \"degraded\" }}\u001b[1;43;97m LLM_HEALTH_CHANGED \u001b[0m{{ else if eq .to \"unavailable\" }}\u001b[1;41;97m LLM_HEALTH_CHANGED \u001b[0m{{ else }}\u001b[1;100;97m LLM_HEALTH_CHANGED \u001b[0m{{ end }} {{ .from }}->{{ .to }} reason={{ .reason }} model={{ .model }}{{ else if eq .event \"gateway_started\" }}\u001b[1;42;97m GATEWAY_STARTED \u001b[0m port={{ .port }} model={{ .llm_model }} url={{ .llm_base_url }} prompt={{ .prompt_version }}{{ else if eq .event \"llm_unavailable\" }}\u001b[1;41;97m LLM_UNAVAILABLE \u001b[0m role={{ .role }} latency={{ .latency_ms }}ms err={{ .error }}{{ else if eq .event \"rate_limited\" }}\u001b[1;43;97m RATE_LIMITED \u001b[0m role={{ .role }} user={{ .user_ref }}{{ else if or (eq .event \"auth_failed\") (eq .event \"role_denied\") (eq .event \"prompt_leak_blocked\") }}\u001b[1;41;97m {{ .event | ToUpper }} \u001b[0m{{ if .role }} role={{ .role }}{{ end }}{{ if .path }} path={{ .path }}{{ end }}{{ if .reason }} reason={{ .reason }}{{ end }}{{ if .error }} err={{ .error }}{{ end }}{{ else }}\u001b[1;100;97m {{ .event | ToUpper }} \u001b[0m{{ if .role }} role={{ .role }}{{ end }}{{ if .reason }} reason={{ .reason }}{{ end }}{{ end }}`"
         }
       ]
     }

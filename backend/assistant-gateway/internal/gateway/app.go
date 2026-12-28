@@ -43,6 +43,7 @@ type Deps struct {
 	Tools []ContractTool
 	// MVP-b retrieval; nil disables it.
 	Retriever Retriever
+	Cache     *ResponseCache
 	Health    *LlmHealth
 	Client    *http.Client
 	Logger    *StdoutLogger
@@ -299,12 +300,33 @@ func (a *app) events(w http.ResponseWriter, r *http.Request) {
 	}
 	eventID := correlationOf(r)
 	var turn any
+	var turnID string
 	if id, ok := body["correlation_id"].(string); ok {
-		turn = truncate(id, a.Config.API.MaxIDChars)
+		turnID = truncate(id, a.Config.API.MaxIDChars)
+		turn = turnID
 	}
-	a.Logger.Emit("info", "client_event", map[string]any{
+	eventFields := map[string]any{
 		"correlation_id": turn, "event_id": eventID, "type": kind, "role": who.Role, "user_ref": who.UserRef,
-	})
+	}
+	if kind == "rating" {
+		if rating, _ := body["rating"].(string); rating != "" {
+			eventFields["rating"] = rating
+			if rating == "down" && turnID != "" && a.Cache != nil && a.Config.Cache.Enabled {
+				delStart := a.Now()
+				shortHash, evicted, err := a.Cache.InvalidateByCorrelation(r.Context(), turnID)
+				if err != nil {
+					a.Logger.Emit("warn", "cache_error", map[string]any{
+						"correlation_id": turnID, "event_id": eventID, "role": who.Role,
+						"op": "del", "latency_ms": a.Now() - delStart, "error": err.Error(),
+					})
+				} else if evicted {
+					eventFields["cache_evicted"] = true
+					eventFields["cache_key"] = shortHash
+				}
+			}
+		}
+	}
+	a.Logger.Emit("info", "client_event", eventFields)
 	if who.Consent != nil && *who.Consent {
 		// correlation_id from the client names the chat turn the event is about; keep it to label that LLM call.
 		body["correlation_id"], body["event_id"], body["user_ref"], body["role"] = turn, eventID, who.UserRef, who.Role
@@ -501,6 +523,106 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 
 	lastMsg := messages[len(messages)-1]
 	isToolFollowUp := lastMsg.Role == "tool"
+
+	// Exact-match Redis cache sits BEFORE RequestQueue so cached non-tool replies never consume queue slots or wait behind slow GPU turns.
+	cacheEnabled := a.Cache != nil && config.Cache.Enabled
+	cacheHeader := ""
+	cacheKey := ""
+	shortCacheKey := ""
+	if cacheEnabled {
+		if HasToolHistory(messages) {
+			cacheHeader = "SKIP"
+			a.Logger.Emit("info", "cache_skip", map[string]any{
+				"correlation_id": correlationID, "conversation_id": conversationID,
+				"user_ref": who.UserRef, "role": who.Role, "reason": "tool_history",
+			})
+		} else if a.Health.SkipPrimary() {
+			cacheHeader = "SKIP"
+			a.Logger.Emit("info", "cache_skip", map[string]any{
+				"correlation_id": correlationID, "conversation_id": conversationID,
+				"user_ref": who.UserRef, "role": who.Role, "reason": "primary_down",
+			})
+		} else {
+			currentTarget := a.LLM.Current()
+			baseSystem, promptErr := a.Prompts.Build(who.Role, level, nil)
+			if promptErr == nil {
+				var roleTools []OllamaTool
+				if !toolsOff {
+					for _, tool := range ToolsFor(a.Tools, who.Role, level) {
+						roleTools = append(roleTools, ToOllamaTool(tool))
+					}
+				}
+				keptForCache, _ := fitContext(baseSystem, roleTools, messages, config.NumCtx-config.NumPredict-config.ContextMarginTokens)
+				cacheKey, shortCacheKey = BuildCacheKey(config.Cache.KeyPrefix, CacheKeyInput{
+					Role:          who.Role,
+					FeatureLevel:  level,
+					ToolsOff:      toolsOff,
+					Model:         currentTarget.Model,
+					PromptVersion: a.Prompts.Version,
+					KBVersion:     a.Prompts.KbVersion(),
+					PromptHash:    HashPrompt(baseSystem),
+					Messages:      keptForCache,
+				})
+				lookupStart := a.Now()
+				cached, hit, cacheErr := a.Cache.Get(r.Context(), cacheKey)
+				lookupMs := max(a.Now()-lookupStart, 0)
+				if cacheErr != nil {
+					cacheHeader = "MISS"
+					a.Logger.Emit("warn", "cache_error", map[string]any{
+						"correlation_id": correlationID, "conversation_id": conversationID,
+						"user_ref": who.UserRef, "role": who.Role, "op": "get",
+						"cache_key": shortCacheKey, "latency_ms": lookupMs, "error": cacheErr.Error(),
+					})
+				} else if hit {
+					if !cached.LeakBlocked {
+						if bindErr := a.Cache.BindCorrelation(r.Context(), correlationID, cacheKey); bindErr != nil {
+							a.Logger.Emit("warn", "cache_error", map[string]any{
+								"correlation_id": correlationID, "conversation_id": conversationID,
+								"user_ref": who.UserRef, "role": who.Role, "op": "bind_corr",
+								"cache_key": shortCacheKey, "error": bindErr.Error(),
+							})
+						}
+					}
+					header := w.Header()
+					header.Set("Content-Type", "application/x-ndjson")
+					header.Set("Cache-Control", "no-cache")
+					header.Set("X-Accel-Buffering", "no")
+					header.Set(config.API.Headers.CorrelationID, correlationID)
+					header.Set(config.API.Headers.FeatureLevel, string(level))
+					header.Set(config.Cache.ResponseHeader, "HIT")
+					w.WriteHeader(http.StatusOK)
+
+					streamStart := a.Now()
+					chunksSent, streamErr := StreamCachedReply(r.Context(), w, flusher(w), *cached, config.Cache.Stream)
+					streamMs := max(a.Now()-streamStart, 0)
+					totalMs := max(a.Now()-lookupStart, 0)
+					hitFields := map[string]any{
+						"correlation_id": correlationID, "conversation_id": conversationID,
+						"user_ref": who.UserRef, "role": who.Role, "model": cached.Model,
+						"feature_level": level, "cache_key": shortCacheKey,
+						"lookup_ms": lookupMs, "stream_ms": streamMs, "latency_ms": totalMs,
+						"chunks": chunksSent, "leak_blocked": cached.LeakBlocked,
+					}
+					if cached.OutputTokens != nil {
+						hitFields["output_tokens"] = *cached.OutputTokens
+					}
+					a.Logger.Emit("info", "cache_hit", hitFields)
+					if streamErr == nil {
+						a.logCachedTurn(who, correlationID, conversationID, level, *cached, baseSystem, roleTools, !toolsOff, keptForCache, lookupMs, totalMs)
+					}
+					return
+				} else {
+					cacheHeader = "MISS"
+					a.Logger.Emit("info", "cache_miss", map[string]any{
+						"correlation_id": correlationID, "conversation_id": conversationID,
+						"user_ref": who.UserRef, "role": who.Role, "model": currentTarget.Model,
+						"feature_level": level, "cache_key": shortCacheKey, "lookup_ms": lookupMs,
+					})
+				}
+			}
+		}
+	}
+
 	dedupKey := DedupKey(who.UserRef, conversationID, lastMsg.Role, lastMsg.Content)
 	release, waitMs, qErr := a.queue.Acquire(r.Context(), who.UserRef, dedupKey, isToolFollowUp)
 	if qErr != nil {
@@ -622,6 +744,9 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		header.Set("X-Accel-Buffering", "no")
 		header.Set(config.API.Headers.CorrelationID, correlationID)
 		header.Set(config.API.Headers.FeatureLevel, string(try.level))
+		if cacheHeader != "" {
+			header.Set(config.Cache.ResponseHeader, cacheHeader)
+		}
 		w.WriteHeader(http.StatusOK)
 
 		// Translate vLLM SSE -> NDJSON and cut the reply if it starts reciting the system prompt's rules.
@@ -639,9 +764,13 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 		if streamErr != nil {
 			log.Printf("[chat] %s stream ended early: %v", correlationID, streamErr)
 		}
+		summary := withThinking(SummarizeStream(sent.String()), thinkingChars)
 		// The logged conversation is what the model saw (old turns dropped), so a training sample matches it.
 		a.logTurn(who, correlationID, conversationID, try, request, system, !toolsOff, leakTriggered, sentMessages, len(messages)-len(sentMessages), retrieved,
-			withThinking(SummarizeStream(sent.String()), thinkingChars), a.Now()-started)
+			summary, a.Now()-started)
+		if cacheEnabled && cacheKey != "" {
+			a.maybeStoreCache(r.Context(), who, correlationID, conversationID, try, cacheKey, shortCacheKey, summary, leakTriggered, streamErr)
+		}
 		return
 	}
 	a.Store.LogOps(map[string]any{"kind": "llm_call", "correlation_id": correlationID, "role": who.Role, "error": "unavailable",
@@ -657,6 +786,142 @@ func (a *app) chat(w http.ResponseWriter, r *http.Request) {
 func withThinking(summary ChatSummary, chars int) ChatSummary {
 	summary.ThinkingChars += chars
 	return summary
+}
+
+func (a *app) maybeStoreCache(ctx context.Context, who caller, correlationID, conversationID string, try attempt,
+	cacheKey, shortKey string, summary ChatSummary, leakTriggered bool, streamErr error) {
+	skip := func(reason string) {
+		a.Logger.Emit("info", "cache_skip", map[string]any{
+			"correlation_id": correlationID, "conversation_id": conversationID,
+			"user_ref": who.UserRef, "role": who.Role, "cache_key": shortKey, "reason": reason,
+		})
+	}
+	if !try.primary {
+		skip("degraded")
+		return
+	}
+	if streamErr != nil || summary.Error != "" {
+		skip("stream_error")
+		return
+	}
+	if len(summary.ToolCalls) > 0 {
+		skip("tool_call")
+		return
+	}
+
+	var entry CachedReply
+	if leakTriggered {
+		// Store ONLY the clean refusal text (never the partial leaked words emitted before LeakGuard cut the stream).
+		entry = CachedReply{
+			Model:        try.target.Model,
+			FeatureLevel: try.level,
+			Content:      a.guard.Refusal,
+			LeakBlocked:  true,
+			PromptTokens: summary.PromptTokens,
+			OutputTokens: summary.OutputTokens,
+			CachedAt:     time.Now().UTC().Format(a.Config.Data.TimestampLayout),
+		}
+	} else {
+		if summary.DoneReason != "stop" {
+			skip("non_stop")
+			return
+		}
+		if strings.TrimSpace(summary.Content) == "" {
+			skip("empty_reply")
+			return
+		}
+		entry = CachedReply{
+			Model:        try.target.Model,
+			FeatureLevel: try.level,
+			Content:      summary.Content,
+			LeakBlocked:  false,
+			PromptTokens: summary.PromptTokens,
+			OutputTokens: summary.OutputTokens,
+			CachedAt:     time.Now().UTC().Format(a.Config.Data.TimestampLayout),
+		}
+	}
+
+	storeStart := a.Now()
+	if err := a.Cache.Set(ctx, cacheKey, entry); err != nil {
+		a.Logger.Emit("warn", "cache_error", map[string]any{
+			"correlation_id": correlationID, "conversation_id": conversationID,
+			"user_ref": who.UserRef, "role": who.Role, "op": "set",
+			"cache_key": shortKey, "latency_ms": max(a.Now()-storeStart, 0), "error": err.Error(),
+		})
+		return
+	}
+	if !entry.LeakBlocked {
+		if err := a.Cache.BindCorrelation(ctx, correlationID, cacheKey); err != nil {
+			a.Logger.Emit("warn", "cache_error", map[string]any{
+				"correlation_id": correlationID, "conversation_id": conversationID,
+				"user_ref": who.UserRef, "role": who.Role, "op": "bind_corr",
+				"cache_key": shortKey, "error": err.Error(),
+			})
+		}
+	}
+	storeFields := map[string]any{
+		"correlation_id": correlationID, "conversation_id": conversationID,
+		"user_ref": who.UserRef, "role": who.Role, "model": try.target.Model,
+		"cache_key": shortKey, "ttl_s": a.Config.Cache.TTLSeconds,
+		"store_ms": max(a.Now()-storeStart, 0), "leak_blocked": entry.LeakBlocked,
+	}
+	if summary.OutputTokens != nil {
+		storeFields["output_tokens"] = *summary.OutputTokens
+	}
+	a.Logger.Emit("info", "cache_store", storeFields)
+}
+
+func (a *app) logCachedTurn(who caller, correlationID, conversationID string, level FeatureLevel,
+	cached CachedReply, system string, tools []OllamaTool, toolsEnabled bool, messages []clientMessage, lookupMs, totalMs int64) {
+	a.Store.LogOps(map[string]any{
+		"kind": "cache_hit", "correlation_id": correlationID, "user_ref": who.UserRef, "role": who.Role,
+		"model": cached.Model, "latency_ms": totalMs, "lookup_ms": lookupMs, "gpu_ms": int64(0),
+		"leak_blocked": cached.LeakBlocked,
+	})
+	if who.Consent == nil || !*who.Consent {
+		return
+	}
+	a.Store.LogConversation(conversationID, who.UserRef, string(who.Role), string(level))
+	if tools == nil {
+		tools = []OllamaTool{}
+	}
+	writeTools := map[string]bool{}
+	for _, t := range a.Tools {
+		if t.Kind == "write" {
+			writeTools[t.Name] = true
+		}
+	}
+	consentVer := a.Store.GetConsentVersion(who.UserRef)
+	if consentVer == "" {
+		consentVer = a.Config.ConsentNoticeVersion
+	}
+	a.Store.RecordSessionTurn(SessionTurnInput{
+		UserRef:        who.UserRef,
+		ConsentVersion: consentVer,
+		Role:           who.Role,
+		FeatureLevel:   level,
+		Model:          cached.Model,
+		PromptVersion:  a.Prompts.Version,
+		KBVersion:      a.Prompts.KbVersion(),
+		SystemPrompt:   system,
+		Tools:          tools,
+		ToolsEnabled:   toolsEnabled,
+		WriteToolNames: writeTools,
+		ConversationID: conversationID,
+		CorrelationID:  correlationID,
+		SentMessages:   messages,
+		Summary: ChatSummary{
+			Content:      cached.Content,
+			ToolCalls:    []json.RawMessage{},
+			PromptTokens: cached.PromptTokens,
+			OutputTokens: cached.OutputTokens,
+			DoneReason:   "stop",
+		},
+		LeakGuardTriggered: cached.LeakBlocked,
+		Degraded:           false,
+		CacheHit:           true,
+		LatencyMs:          totalMs,
+	})
 }
 
 func (a *app) logTurn(who caller, correlationID, conversationID string, try attempt, request chatRequest,

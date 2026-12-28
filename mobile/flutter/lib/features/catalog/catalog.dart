@@ -18,7 +18,8 @@ class CatalogRepository {
         .toList();
   }
 
-  Future<List<Product>> products() async {
+  /// Staff also need the products that customers no longer see.
+  Future<List<Product>> products({bool includeInactive = false}) async {
     final responses = await Future.wait([
       api.get('/api/catalog/products'),
       api.get('/api/catalog/product_variants'),
@@ -57,7 +58,11 @@ class CatalogRepository {
         result.add(Product.fromJson(p));
         continue;
       }
+      // Customers only see variants that are still sold, as on the web.
       for (final v in pv) {
+        final active =
+            p['status'] != 'INACTIVE' && (v['status'] ?? 'ACTIVE') == 'ACTIVE';
+        if (!active && !includeInactive) continue;
         final price = activePrices
             .where(
                 (x) => x['variant_id'].toString() == v['variant_id'].toString())
@@ -84,7 +89,9 @@ class CatalogRepository {
               : rawImage.startsWith('/products/')
                   ? 'assets$rawImage'
                   : rawImage,
-          'id': v['variant_id']
+          'id': v['variant_id'],
+          'active': active,
+          if (includeInactive) ...{'name': p['name'], 'variant_name': v['name']}
         }));
       }
     }

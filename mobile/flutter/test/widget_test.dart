@@ -6,7 +6,10 @@ import 'package:retailcare_mobile/features/catalog/catalog.dart';
 void main() {
   testWidgets('RetailCare starts on the storefront', (tester) async {
     await tester.pumpWidget(ProviderScope(
-      overrides: [catalogProvider.overrideWith((ref) async => const [])],
+      overrides: [
+        catalogProvider.overrideWith((ref) async => const []),
+        categoriesProvider.overrideWith((ref) async => const [])
+      ],
       child: const RetailCareApp(),
     ));
     await tester.pump();

@@ -1,244 +1,560 @@
-import 'package:flutter/material.dart';
-import 'repair_key.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../auth/auth.dart';
-import '../account/account.dart';
+import '../../app/theme.dart';
+import '../../shared/choices.dart';
+import '../../shared/dialogs.dart';
+import '../../shared/format.dart';
 import '../../shared/models/models.dart';
+import '../../shared/status_pill.dart';
+import '../account/account.dart';
+import '../auth/auth.dart';
+import 'repair_key.dart';
 
+const _base = '/api/repair/api/repair-service/v1';
+const _returnable = ['COMPLETED', 'CANCELLED', 'UNREPAIRABLE'];
+
+/// The repair service answers in snake_case, except for payments.
+Map<String, dynamic> camelKeys(Object? row) => {
+      for (final e in (row as Map).entries)
+        '${e.key}'.replaceAllMapped(
+            RegExp('_([a-z])'), (m) => m[1]!.toUpperCase()): e.value
+    };
+
+num remainingCost(Map record, List payments) {
+  final paid = payments
+      .where((p) => p['status'] == 'SUCCESS')
+      .fold<num>(0, (sum, p) => sum + (p['amount'] as num? ?? 0));
+  return (record['cost'] as num? ?? 0) - paid;
+}
+
+/// Customers see their own repairs; staff see and handle all of them.
 class RepairScreen extends ConsumerStatefulWidget {
   const RepairScreen({super.key});
   @override
   ConsumerState<RepairScreen> createState() => _RepairState();
 }
 
-class _RepairState extends ConsumerState<RepairScreen> {
+class _RepairState extends ConsumerState<RepairScreen> with PageLoader {
   Customer? customer;
-  List<ProductUnit> units = [];
-  List<dynamic> requests = [], history = [], payments = [];
-  Map<String, dynamic>? detail;
-  final description = TextEditingController();
-  int? unit;
-  String? error;
-  bool loading = true, saving = false;
-  dynamic get api => ref.read(authProvider).api;
+  List<Choice> customers = [];
+  List<Map<String, dynamic>> repairs = [];
+  bool openOnly = false;
+  bool get isStaff => ref.read(authProvider).session!.user.roleId != 4;
+
   @override
   void initState() {
     super.initState();
-    _load();
+    reload();
   }
 
-  Future<void> _load() async {
-    try {
-      error = null;
-      final u = ref.read(authProvider).session!.user;
-      final repo = ref.read(accountRepositoryProvider);
-      customer = await repo.customer(u.userId);
+  @override
+  Future<void> fetch() async {
+    final api = ref.read(authProvider).api;
+    if (isStaff) {
+      customers = await ChoiceLoader(api).load('customer');
+    } else {
+      customer = await ref
+          .read(accountRepositoryProvider)
+          .customer(ref.read(authProvider).session!.user.userId);
       if (customer == null) {
-        throw Exception('No customer profile is linked to this account.');
+        throw Exception('Complete your profile first to use repair support.');
       }
-      units = await repo.units(customer!.id);
-      final response = await api.get(
-          '/api/repair/api/repair-service/v1/service-requests',
-          query: {'customer_id': customer!.id});
-      requests = [
-        for (final request in response.data as List)
-          for (final item in request['items'] as List)
-            {
-              ...item,
-              'repairId': item['repair_id'] ?? item['repairId'],
-              'createdAt': request['created_at'] ?? request['createdAt']
-            }
-      ];
-      if (mounted) setState(() => loading = false);
+    }
+    final response = await api.get('$_base/service-requests',
+        query: {if (customer != null) 'customer_id': customer!.id});
+    repairs = [
+      for (final request in response.data as List)
+        for (final item in request['items'] as List)
+          {...camelKeys(request), ...camelKeys(item)}
+    ]..sort((a, b) => (b['repairId'] as int).compareTo(a['repairId'] as int));
+  }
+
+  Future<void> _open(Widget page) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    if (mounted) reload();
+  }
+
+  @override
+  Widget build(BuildContext c) => page(() {
+        final shown = openOnly
+            ? repairs.where((r) => r['status'] != 'RETURNED').toList()
+            : repairs;
+        return [
+          Text(isStaff ? 'Repairs' : 'Repair & warranty support',
+              style: Theme.of(c).textTheme.headlineSmall),
+          const SizedBox(height: 12),
+          if (isStaff)
+            FilledButton.icon(
+                onPressed: () => _open(NewRepairPage(customers)),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('New repair request'))
+          else
+            const Card(
+                child: ListTile(
+                    leading: Icon(Icons.storefront_outlined,
+                        color: AppTheme.primary),
+                    title: Text('Need a repair?'),
+                    subtitle: Text(
+                        'Bring the device to a RetailCare store. Staff create '
+                        'the request, then you follow it here.'))),
+          SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Hide returned devices'),
+              value: openOnly,
+              onChanged: (v) => setState(() => openOnly = v)),
+          if (shown.isEmpty) const Text('No repair requests.'),
+          for (final r in shown)
+            Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                        onTap: () => _open(RepairDetailPage(r,
+                            customerName: isStaff
+                                ? nameOf(customers, r['customerId'], 'Customer')
+                                : null)),
+                        child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Repair #${r['repairId']}',
+                                      style: Theme.of(c).textTheme.titleMedium),
+                                  const SizedBox(height: 6),
+                                  StatusPill.status('${r['status']}'),
+                                  const SizedBox(height: 8),
+                                  Text('${r['description']}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis),
+                                  Text([
+                                    if (isStaff)
+                                      nameOf(customers, r['customerId'],
+                                          'Customer'),
+                                    orderTime(r['createdAt'])
+                                  ].join(' · '))
+                                ])))))
+        ];
+      });
+}
+
+class NewRepairPage extends ConsumerStatefulWidget {
+  const NewRepairPage(this.customers, {super.key});
+  final List<Choice> customers;
+  @override
+  ConsumerState<NewRepairPage> createState() => _NewRepairState();
+}
+
+class _NewRepairState extends ConsumerState<NewRepairPage> {
+  final form = GlobalKey<FormState>();
+  final condition =
+      TextEditingController(text: 'Device is not working properly');
+  final description = TextEditingController();
+  final key = repairKey(); // the same request is never created twice
+  List<ProductUnit>? units;
+  int? customerId, unitId;
+  bool saving = false;
+  String? error;
+
+  Future<void> _customer(int? id) async {
+    setState(() {
+      customerId = id;
+      unitId = null;
+      units = null;
+      error = null;
+    });
+    if (id == null) return;
+    try {
+      final found = await ref.read(accountRepositoryProvider).units(id);
+      if (mounted && customerId == id) {
+        setState(
+            () => units = found.where((u) => u.variantId != null).toList());
+      }
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          error = e.toString();
-          loading = false;
-        });
-      }
+      if (mounted) setState(() => error = errorText(e));
     }
   }
 
   Future<void> _create() async {
-    if (customer == null || unit == null || description.text.trim().isEmpty) {
-      return;
-    }
-    setState(() => saving = true);
+    if (!form.currentState!.validate()) return;
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    final auth = ref.read(authProvider);
+    final unit = units!.firstWhere((u) => u.id == unitId);
     try {
-      final u = ref.read(authProvider).session!.user;
-      final key = repairKey();
-      final selectedUnit = units.firstWhere((x) => x.id == unit);
-      await api.dio.post('/api/repair/api/repair-service/v1/service-requests',
+      await auth.api.dio.post('$_base/service-requests',
           options: Options(headers: {'Idempotency-Key': key}),
           data: {
-            'created_by': u.userId,
-            'customer_id': customer!.id,
+            'created_by': auth.session!.user.userId,
+            'customer_id': customerId,
             'description': description.text.trim(),
             'items': [
               {
-                'unit_id': unit,
-                'serial_number': selectedUnit.serial,
-                'variant_id': selectedUnit.variantId,
-                'condition': 'Device is not working properly'
+                'unit_id': unit.id,
+                'serial_number': unit.serial,
+                'variant_id': unit.variantId,
+                'condition': condition.text.trim()
               }
             ]
           });
-      description.clear();
-      unit = null;
-      await _load();
+      if (!mounted) return;
+      showMessage(context, 'Repair request created.');
+      Navigator.pop(context);
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = errorText(e));
     } finally {
       if (mounted) setState(() => saving = false);
     }
   }
 
-  Future<void> _select(dynamic request) async {
-    final m = Map<String, dynamic>.from(request as Map);
-    final id = m['repairId'] ?? m['requestId'];
-    if (id == null || customer == null) return;
-    try {
-      final values = await Future.wait<dynamic>([
-        api.get('/api/repair/api/repair-service/v1/repair-records/$id',
-            query: {'customer_id': customer!.id}),
-        api.get('/api/repair/api/repair-service/v1/repair-records/$id/history'),
-        api.get('/api/repair/api/repair-service/v1/repair-records/$id/payments',
-            query: {'customerId': customer!.id})
-      ]);
-      if (mounted) {
-        setState(() {
-          detail = {
-            ...Map<String, dynamic>.from(values[0].data as Map),
-            'repairId': id
-          };
-          error = null;
-          history = values[1].data as List;
-          payments = values[2].data as List;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => error = e.toString());
-    }
-  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: const Text('New repair request')),
+      body: Form(
+          key: form,
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            ChoiceField(
+                label: 'Customer',
+                choices: widget.customers,
+                value: customerId,
+                onChanged: _customer),
+            const SizedBox(height: 14),
+            if (customerId != null && units == null && error == null)
+              const LinearProgressIndicator(),
+            if (units != null)
+              units!.isEmpty
+                  ? const Text('This customer has no registered device.')
+                  : ChoiceField(
+                      label: 'Registered device',
+                      choices: [
+                        for (final u in units!)
+                          Choice(u.id, u.serial, note: u.status)
+                      ],
+                      value: unitId,
+                      onChanged: (v) => unitId = v),
+            const SizedBox(height: 14),
+            TextFormField(
+                controller: condition,
+                validator: _required,
+                decoration: const InputDecoration(labelText: 'Condition')),
+            const SizedBox(height: 14),
+            TextFormField(
+                controller: description,
+                maxLines: 4,
+                validator: _required,
+                decoration: const InputDecoration(
+                    labelText: 'Describe the issue', alignLabelWithHint: true)),
+            if (error != null)
+              Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(error!,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error))),
+            const SizedBox(height: 16),
+            FilledButton(
+                onPressed:
+                    saving || units == null || units!.isEmpty ? null : _create,
+                child: Text(saving ? 'Creating...' : 'Create request'))
+          ])));
+}
 
-  Future<void> _decision(String decision) async {
-    final id = detail?['repairId'];
-    if (id == null) return;
-    try {
-      await api.dio.post(
-          '/api/repair/api/repair-service/v1/repair-records/$id/decision',
-          options: Options(headers: {'Idempotency-Key': repairKey()}),
-          data: {
-            'repair_id': id,
-            'customer_id': customer!.id,
-            'decision': decision,
-          });
-      await _select({'repairId': id});
-    } catch (e) {
-      if (mounted) setState(() => error = e.toString());
-    }
-  }
+String? _required(String? v) =>
+    v == null || v.trim().isEmpty ? 'Required' : null;
 
-  Future<void> _pay() async {
-    final id = detail?['repairId'];
-    final cost =
-        ((detail?['repairCost'] ?? detail?['cost'] ?? 0) as num).toDouble();
-    final paid = payments
-        .where((x) => (x as Map)['status'] == 'SUCCESS')
-        .fold<double>(
-            0, (s, x) => s + (((x as Map)['amount'] ?? 0) as num).toDouble());
-    if (id == null || cost - paid <= 0) return;
-    try {
-      await api.dio.post(
-          '/api/repair/api/repair-service/v1/repair-records/$id/payments',
-          options: Options(headers: {'Idempotency-Key': repairKey()}),
-          data: {
-            'customerId': customer!.id,
-            'amount': cost - paid,
-          });
-      await _select({'repairId': id});
-    } catch (e) {
-      if (mounted) setState(() => error = e.toString());
-    }
+class RepairDetailPage extends ConsumerStatefulWidget {
+  const RepairDetailPage(this.request, {this.customerName, super.key});
+  final Map<String, dynamic> request;
+  final String? customerName;
+  @override
+  ConsumerState<RepairDetailPage> createState() => _RepairDetailState();
+}
+
+class _RepairDetailState extends ConsumerState<RepairDetailPage>
+    with PageLoader {
+  Map<String, dynamic> record = {};
+  List<Map<String, dynamic>> history = [], payments = [];
+
+  int get id => widget.request['repairId'];
+  int get customerId => widget.request['customerId'];
+  User get user => ref.read(authProvider).session!.user;
+  bool get isCustomer => user.roleId == 4;
+  String get status => '${record['status']}';
+  num get remaining => remainingCost(record, payments);
+
+  @override
+  void initState() {
+    super.initState();
+    reload();
   }
 
   @override
-  Widget build(BuildContext c) {
-    if (loading) return const Center(child: CircularProgressIndicator());
-    if (error != null && requests.isEmpty) {
-      return StatePanel(message: error!, retry: _load);
-    }
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('Repair support', style: Theme.of(c).textTheme.headlineSmall),
-      DropdownButtonFormField<int>(
-          initialValue: unit,
-          decoration: const InputDecoration(labelText: 'Registered device'),
-          items: units
-              .map((x) => DropdownMenuItem(value: x.id, child: Text(x.serial)))
-              .toList(),
-          onChanged: (v) => setState(() => unit = v)),
-      TextField(
-          controller: description,
-          maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Describe the issue')),
-      const SizedBox(height: 8),
-      FilledButton(
-          onPressed: saving ? null : _create,
-          child: Text(saving ? 'Submitting...' : 'Submit repair request')),
-      if (error != null)
-        Text(error!, style: TextStyle(color: Theme.of(c).colorScheme.error)),
-      const Divider(),
-      if (requests.isEmpty)
-        const Text('No repair requests.')
-      else
-        ...requests.map((x) {
-          final m = Map<String, dynamic>.from(x as Map);
-          return Card(
-              child: ListTile(
-                  title: Text('Repair #${m['repairId'] ?? m['requestId']}'),
-                  subtitle:
-                      Text('${m['status'] ?? ''} · ${m['createdAt'] ?? ''}'),
-                  onTap: () => _select(m)));
-        }),
-      if (detail != null) ...[
-        const Divider(),
-        Text('Repair details', style: Theme.of(c).textTheme.titleLarge),
-        Text('Status: ${detail!['status']}'),
-        Text('Diagnosis: ${detail!['diagnosis'] ?? 'Pending'}'),
-        Text('Cost: ${detail!['repairCost'] ?? detail!['cost'] ?? 0}'),
-        if (detail!['status'] == 'WAITING_FOR_CUSTOMER_APPROVAL')
-          Row(children: [
-            Expanded(
-                child: OutlinedButton(
-                    onPressed: () => _decision('APPROVE'),
-                    child: const Text('Approve'))),
-            Expanded(
-                child: OutlinedButton(
-                    onPressed: () => _decision('REJECT'),
-                    child: const Text('Reject')))
-          ]),
-        if (detail!['status'] == 'REPAIRING')
-          FilledButton(
-              onPressed: _pay, child: const Text('Pay repair balance')),
-        if (detail!['repair_result'] != null) Text(detail!['repair_result']),
-        Text('History', style: Theme.of(c).textTheme.titleLarge),
-        ...history.map((x) {
-          final m = Map<String, dynamic>.from(x as Map);
-          return ListTile(
-              title: Text(
-                  '${m['fromStatus'] ?? ''} → ${m['toStatus'] ?? m['status'] ?? ''}'),
-              subtitle: Text('${m['createdAt'] ?? ''}'));
-        }),
-        Text('Payments', style: Theme.of(c).textTheme.titleLarge),
-        ...payments.map((x) {
-          final m = Map<String, dynamic>.from(x as Map);
-          return ListTile(
-              title: Text('${m['status'] ?? ''}'),
-              subtitle: Text('${m['amount'] ?? ''}'));
-        })
-      ]
+  Future<void> fetch() async {
+    final api = ref.read(authProvider).api;
+    final values = await Future.wait([
+      api.get('$_base/repair-records/$id', query: {'customer_id': customerId}),
+      api.get('$_base/repair-records/$id/history'),
+      api.get('$_base/repair-records/$id/payments',
+          query: {'customerId': customerId})
     ]);
+    record = camelKeys(values[0].data);
+    history = (values[1].data as List).map(camelKeys).toList();
+    payments = (values[2].data as List).map(camelKeys).toList();
   }
+
+  Future<void> _send(
+          String method, String path, Map<String, dynamic> data, String done) =>
+      run(
+          () => ref.read(authProvider).api.dio.request(
+              '$_base/repair-records/$id/$path',
+              options: Options(
+                  method: method, headers: {'Idempotency-Key': repairKey()}),
+              data: data),
+          done);
+
+  Future<void> _status(String next, String done, {String? note}) => _send(
+      'PATCH',
+      'status',
+      {
+        'repair_id': id,
+        'updated_by': user.userId,
+        'status': next,
+        if (note != null) 'note': note
+      },
+      done);
+
+  Future<void> _decide(bool approve) async {
+    if (!await confirm(
+        context, approve ? 'Approve the quote?' : 'Reject the quote?',
+        text: approve
+            ? 'The technician starts the repair for ${money(record['cost'] ?? 0)}.'
+            : 'The repair is cancelled.',
+        action: approve ? 'Approve' : 'Reject')) {
+      return;
+    }
+    await _send(
+        'POST',
+        'decision',
+        {
+          'repair_id': id,
+          'customer_id': customerId,
+          'decision': approve ? 'APPROVE' : 'REJECT'
+        },
+        approve ? 'Quote approved.' : 'Quote rejected.');
+  }
+
+  Future<void> _pay() async {
+    final amount = remaining;
+    if (!await confirm(context, 'Pay ${money(amount)}?', action: 'Pay')) return;
+    await _send('POST', 'payments',
+        {'customerId': customerId, 'amount': amount}, 'Payment recorded.');
+  }
+
+  Future<void> _return() async {
+    if (!await confirm(context,
+        isCustomer ? 'Did you get your device back?' : 'Device handed over?',
+        text: isCustomer
+            ? null
+            : 'The customer is asked to confirm. Without an answer the system '
+                'confirms after 24 hours.')) {
+      return;
+    }
+    await _status(
+        'RETURNED', isCustomer ? 'Receipt confirmed.' : 'Handover confirmed.');
+  }
+
+  Future<void> _unrepairable() async {
+    final note =
+        await askText(context, 'Cannot be repaired', label: 'Reason', lines: 2);
+    if (note != null) {
+      await _status('UNREPAIRABLE', 'Repair closed.', note: note);
+    }
+  }
+
+  Future<void> _complete() async {
+    final result = await askText(context, 'Complete the repair',
+        label: 'What was done', lines: 2);
+    if (result == null) return;
+    await _send(
+        'PUT',
+        'completion',
+        {'repair_id': id, 'updated_by': user.userId, 'repair_result': result},
+        'Repair completed.');
+  }
+
+  Future<void> _diagnose() async {
+    final data = await showDialog<Map<String, dynamic>>(
+        context: context, builder: (_) => const _DiagnosisDialog());
+    if (data == null) return;
+    await _send(
+        'PUT',
+        'diagnosis',
+        {'repair_id': id, 'updated_by': user.userId, ...data},
+        'Quote sent to the customer.');
+  }
+
+  List<Widget> _actions() {
+    Widget main(String text, VoidCallback action) =>
+        FilledButton(onPressed: busy ? null : action, child: Text(text));
+    Widget other(String text, VoidCallback action) =>
+        OutlinedButton(onPressed: busy ? null : action, child: Text(text));
+    final handedOver = record['handedOverAt'] != null;
+    final paid = status != 'COMPLETED' || remaining <= 0;
+
+    if (isCustomer) {
+      return [
+        if (status == 'WAITING_FOR_CUSTOMER_APPROVAL') ...[
+          main('Approve quote', () => _decide(true)),
+          other('Reject quote', () => _decide(false))
+        ],
+        if (remaining > 0 && ['REPAIRING', 'COMPLETED'].contains(status))
+          main('Pay ${money(remaining)}', _pay),
+        if (_returnable.contains(status))
+          if (!handedOver)
+            const Text('The technician confirms the handover at the store '
+                'first. Then you confirm that you have the device.')
+          else if (paid)
+            main('I have my device back', _return)
+      ];
+    }
+    final mine = record['technicianId'] == user.userId;
+    if (status == 'RECEIVED') {
+      return [
+        main('Take job', () => _status('DIAGNOSING', 'You took this job.'))
+      ];
+    }
+    if (status == 'RETURNED') return [];
+    if (!mine) {
+      return [
+        Text(record['technicianId'] == null
+            ? 'No technician is assigned.'
+            : 'Assigned to user #${record['technicianId']}. Only they can update this repair.')
+      ];
+    }
+    return [
+      if (status == 'DIAGNOSING') main('Send diagnosis and quote', _diagnose),
+      if (status == 'WAITING_FOR_CUSTOMER_APPROVAL')
+        const Text('Waiting for the customer to approve the quote.'),
+      if (status == 'REPAIRING') main('Complete repair', _complete),
+      if (['DIAGNOSING', 'REPAIRING'].contains(status))
+        other('Cannot be repaired', _unrepairable),
+      if (_returnable.contains(status))
+        if (handedOver)
+          Text('Handed over ${orderTime(record['handedOverAt'])}. Waiting for '
+              'the customer to confirm.')
+        else if (paid)
+          main('Confirm handover', _return)
+        else
+          Text('The customer still has to pay ${money(remaining)}.')
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: Text('Repair #$id')),
+      body: page(() {
+        final title = Theme.of(context).textTheme.titleMedium;
+        Widget fact(String label, String? value) => ListTile(
+            dense: true,
+            title: Text(label),
+            subtitle: Text(value ?? '—',
+                style: const TextStyle(fontSize: 15, color: AppTheme.text)));
+        return [
+          Card(
+              child: Column(children: [
+            ListTile(
+                title: const Text('Status'),
+                trailing: StatusPill.status(status)),
+            if (widget.customerName != null)
+              fact('Customer', widget.customerName),
+            fact('Issue', '${widget.request['description']}'),
+            fact('Condition', '${widget.request['condition'] ?? '—'}'),
+            fact('Type', record['type'] ?? 'Waiting for diagnosis'),
+            fact('Diagnosis', record['diagnosis'] ?? 'Waiting for diagnosis'),
+            if (record['cost'] != null) fact('Cost', money(record['cost'])),
+            if (record['repairResult'] != null)
+              fact('Result', record['repairResult'])
+          ])),
+          const SizedBox(height: 14),
+          for (final action in _actions())
+            Padding(padding: const EdgeInsets.only(bottom: 10), child: action),
+          if (payments.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('Payments', style: title),
+            for (final p in payments)
+              ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(money(p['amount'] ?? 0)),
+                  subtitle: Text(orderTime(p['createdAt'])),
+                  trailing: StatusPill.status('${p['status']}'))
+          ],
+          const SizedBox(height: 8),
+          Text('History', style: title),
+          for (final h in history)
+            ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.schedule_rounded),
+                title: Text('${h['status']}'.replaceAll('_', ' ')),
+                subtitle: Text([
+                  if ('${h['note'] ?? ''}'.isNotEmpty) h['note'],
+                  orderTime(h['createdAt'])
+                ].join('\n')))
+        ];
+      }));
+}
+
+class _DiagnosisDialog extends StatefulWidget {
+  const _DiagnosisDialog();
+  @override
+  State<_DiagnosisDialog> createState() => _DiagnosisState();
+}
+
+class _DiagnosisState extends State<_DiagnosisDialog> {
+  final form = GlobalKey<FormState>();
+  final diagnosis = TextEditingController();
+  final cost = TextEditingController(text: '0');
+  String type = 'REPAIR';
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+          scrollable: true,
+          title: const Text('Diagnosis and quote'),
+          content: Form(
+              key: form,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                SegmentedButton<String>(segments: const [
+                  ButtonSegment(value: 'REPAIR', label: Text('Repair')),
+                  ButtonSegment(value: 'WARRANTY', label: Text('Warranty'))
+                ], selected: {
+                  type
+                }, onSelectionChanged: (v) => setState(() => type = v.first)),
+                const SizedBox(height: 14),
+                TextFormField(
+                    controller: diagnosis,
+                    maxLines: 2,
+                    validator: _required,
+                    decoration: const InputDecoration(labelText: 'Diagnosis')),
+                const SizedBox(height: 14),
+                TextFormField(
+                    controller: cost,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [MoneyInput()],
+                    validator: _required,
+                    decoration: const InputDecoration(labelText: 'Cost (VND)'))
+              ])),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () {
+                  if (!form.currentState!.validate()) return;
+                  Navigator.pop(context, {
+                    'type': type,
+                    'diagnosis': diagnosis.text.trim(),
+                    'cost': digitsOf(cost.text)
+                  });
+                },
+                child: const Text('Send'))
+          ]);
 }

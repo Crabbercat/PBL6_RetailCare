@@ -1,11 +1,19 @@
+import 'package:dio/dio.dart';
+import '../../../admin/purchase_orders.dart';
 import '../../../admin/workflows.dart';
+import '../../../auth/verification.dart';
+import '../../../../shared/choices.dart' show ChoiceField, Choice;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../auth/auth.dart';
 import '../../data/account_repository.dart';
+import '../../../../app/theme.dart';
+import '../../../../shared/format.dart';
 import '../../../../shared/models/models.dart';
+import '../../../../shared/status_pill.dart';
+import '../../../catalog/catalog.dart' show catalogProvider;
 import '../widgets/state_panel.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
@@ -37,7 +45,7 @@ class _NotificationsState extends ConsumerState<NotificationsScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = errorText(e));
     }
   }
 
@@ -102,7 +110,7 @@ class _NotificationsState extends ConsumerState<NotificationsScreen> {
                         fontWeight:
                             n.read ? FontWeight.normal : FontWeight.bold)),
                 subtitle: Text(
-                    '${n.read ? "Read" : "New"} · ${DateTime.tryParse(n.createdAt)?.toLocal().toString().split(".").first ?? n.createdAt}'),
+                    '${n.read ? "Read" : "New"} · ${orderTime(n.createdAt)}'),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (!n.read)
                     IconButton(
@@ -118,72 +126,137 @@ class _NotificationsState extends ConsumerState<NotificationsScreen> {
   }
 }
 
-final coverageProvider = FutureProvider.autoDispose.family<List<Warranty>, int>(
-    (ref, id) => ref.watch(accountRepositoryProvider).warranties(id));
 final contactsProvider = FutureProvider.autoDispose((ref) async => (await ref
         .watch(authProvider)
         .api
         .get<Map<String, dynamic>>('/api/v1/identity/auth/contacts'))
     .data);
 
-class AssetsScreen extends ConsumerWidget {
+String _dates(Warranty w) =>
+    '${w.startDate?.split('T').first ?? '—'} – ${w.endDate?.split('T').first ?? '—'}';
+
+class AssetsScreen extends ConsumerStatefulWidget {
   const AssetsScreen({super.key});
   @override
-  Widget build(BuildContext c, WidgetRef ref) {
-    final u = ref.watch(authProvider).session?.user;
-    return FutureBuilder<Customer?>(
-        future: u == null
-            ? null
-            : ref.read(accountRepositoryProvider).customer(u.userId),
-        builder: (c, s) {
-          if (s.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (s.hasError || s.data == null) {
-            return StatePanel(
-                message: s.error?.toString() ?? 'No customer profile found');
-          }
-          return FutureBuilder<List<ProductUnit>>(
-              future: ref.read(accountRepositoryProvider).units(s.data!.id),
-              builder: (c, d) {
-                if (d.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (d.hasError) return StatePanel(message: d.error.toString());
-                return ListView(padding: const EdgeInsets.all(16), children: [
-                  Text('My devices & warranties',
-                      style: Theme.of(c).textTheme.headlineSmall),
-                  if (d.data!.isEmpty) const Text('No registered devices.'),
-                  ...d.data!.map((x) => ExpansionTile(
-                          title: Text(x.serial),
-                          subtitle: Text('Order item #${x.orderItemId}'),
-                          children: [
-                            Text(x.status),
-                            ref.watch(coverageProvider(s.data!.id)).when(
-                                loading: () => const LinearProgressIndicator(),
-                                error: (_, stack) => StatePanel(
-                                    message: 'Unable to load warranties',
-                                    retry: () => ref.invalidate(
-                                        coverageProvider(s.data!.id))),
-                                data: (items) {
-                                  final matches =
-                                      items.where((w) => w.unitId == x.id);
-                                  return Column(children: [
-                                    if (matches.isEmpty)
-                                      const Text('No warranty found'),
-                                    for (final w in matches)
-                                      ListTile(
-                                          title:
-                                              Text('${w.type} · ${w.status}'),
-                                          subtitle: Text(
-                                              "${w.startDate?.split('T').first ?? '—'} – ${w.endDate?.split('T').first ?? '—'}"))
-                                  ]);
-                                })
-                          ]))
-                ]);
-              });
-        });
+  ConsumerState<AssetsScreen> createState() => _AssetsState();
+}
+
+class _AssetsState extends ConsumerState<AssetsScreen> {
+  final serial = TextEditingController();
+  List<ProductUnit>? units;
+  List<Warranty> warranties = [];
+  Warranty? found;
+  String? error, lookupError;
+  bool looking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
   }
+
+  Future<void> _load() async {
+    final repo = ref.read(accountRepositoryProvider);
+    setState(() => error = null);
+    try {
+      final customer =
+          await repo.customer(ref.read(authProvider).session!.user.userId);
+      if (customer == null) throw Exception('No customer profile found.');
+      final values = await Future.wait(
+          [repo.units(customer.id), repo.warranties(customer.id)]);
+      if (!mounted) return;
+      setState(() {
+        units = values[0] as List<ProductUnit>;
+        warranties = values[1] as List<Warranty>;
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    }
+  }
+
+  Future<void> _lookUp() async {
+    final value = serial.text.trim();
+    if (value.isEmpty || looking) return;
+    setState(() {
+      looking = true;
+      lookupError = null;
+      found = null;
+    });
+    try {
+      final result = await ref.read(accountRepositoryProvider).warranty(value);
+      if (mounted) setState(() => found = result);
+    } catch (e) {
+      if (mounted) {
+        final code = e is DioException ? e.response?.statusCode : null;
+        setState(() => lookupError = code == 403 || code == 404
+            ? 'No warranty found for this serial number on your account.'
+            : errorText(e));
+      }
+    } finally {
+      if (mounted) setState(() => looking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final title = Theme.of(c).textTheme.titleMedium;
+    return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          Text('My devices & warranties',
+              style: Theme.of(c).textTheme.headlineSmall),
+          const SizedBox(height: 16),
+          Text('Look up a warranty', style: title),
+          const SizedBox(height: 8),
+          TextField(
+              controller: serial,
+              onSubmitted: (_) => _lookUp(),
+              decoration: InputDecoration(
+                  labelText: 'Serial number',
+                  suffixIcon: IconButton(
+                      tooltip: 'Check warranty',
+                      onPressed: looking ? null : _lookUp,
+                      icon: const Icon(Icons.search_rounded)))),
+          if (lookupError != null)
+            Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(lookupError!,
+                    style: TextStyle(color: Theme.of(c).colorScheme.error))),
+          if (found != null) _warranty(found!),
+          const SizedBox(height: 22),
+          Text('Registered devices', style: title),
+          const SizedBox(height: 8),
+          if (error != null)
+            StatePanel(message: error!, retry: _load)
+          else if (units == null)
+            const LinearProgressIndicator()
+          else if (units!.isEmpty)
+            const Text('No registered devices.')
+          else
+            for (final unit in units!)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Card(
+                      child: Column(children: [
+                    ListTile(
+                        leading: const Icon(Icons.devices_other_outlined,
+                            color: AppTheme.primary),
+                        title: Text(unit.serial),
+                        subtitle: Text('Order item #${unit.orderItemId}'),
+                        trailing: StatusPill.status(unit.status)),
+                    for (final w in warranties)
+                      if (w.unitId == unit.id) _warranty(w),
+                    if (!warranties.any((w) => w.unitId == unit.id))
+                      const ListTile(title: Text('No warranty found'))
+                  ])))
+        ]);
+  }
+
+  Widget _warranty(Warranty w) => ListTile(
+      leading: const Icon(Icons.verified_user_outlined),
+      title: Text(w.type.isEmpty ? 'Standard warranty' : w.type),
+      subtitle: Text(_dates(w)),
+      trailing: StatusPill.status(w.status));
 }
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -229,7 +302,7 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
       email.text = value.email;
       if (mounted) setState(() {});
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = errorText(e));
     }
   }
 
@@ -256,61 +329,162 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
               phone: phone.text.trim(),
               address: address.text.trim(),
               email: email.text.trim()));
-      if (mounted) setState(() => message = 'Profile updated.');
+      if (mounted) setState(() => message = 'Profile saved.');
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = errorText(e));
     } finally {
       if (mounted) setState(() => saving = false);
     }
   }
 
-  @override
-  Widget build(BuildContext c) =>
-      ListView(padding: const EdgeInsets.all(16), children: [
-        Text('Profile', style: Theme.of(c).textTheme.headlineSmall),
-        TextField(
-            controller: name,
-            decoration: const InputDecoration(labelText: 'Full name')),
-        TextField(
-            controller: phone,
-            decoration: const InputDecoration(labelText: 'Phone')),
-        TextField(
-            controller: email,
-            decoration: const InputDecoration(labelText: 'Email')),
-        TextField(
-            controller: address,
-            decoration: const InputDecoration(labelText: 'Address'),
-            maxLines: 2),
-        if (error != null)
-          Text(error!, style: TextStyle(color: Theme.of(c).colorScheme.error)),
-        if (message != null)
-          Text(message!,
-              style: TextStyle(color: Theme.of(c).colorScheme.primary)),
-        const SizedBox(height: 16),
-        FilledButton(
-            onPressed: saving || !ready ? null : _save,
-            child: Text(saving
-                ? 'Saving...'
-                : customer == null
-                    ? 'Create profile'
-                    : 'Save changes')),
-        ref.watch(contactsProvider).maybeWhen(
-            data: (v) => Text(
-                "Email: ${v?['emailVerified'] == true ? 'Verified' : 'Unverified'} · Phone: ${v?['verifiedPhone'] ?? 'Unverified'}"),
-            orElse: () => const SizedBox.shrink()),
-        const Divider(),
-        ListTile(
-            title: const Text('My devices & warranties'),
-            onTap: () => c.push('/assets')),
-        ListTile(
-            title: const Text('Notifications'),
-            onTap: () => c.push('/notifications')),
-        ListTile(
-            title: const Text('Repair support'),
-            onTap: () => c.push('/repair')),
-        ListTile(
-            title: const Text('Order history'), onTap: () => c.push('/orders')),
+  Widget _menu(IconData icon, String title, String path) =>
+      _item(icon, title, () => context.push(path));
+
+  Widget _item(IconData icon, String title, VoidCallback open) => ListTile(
+      leading: Icon(icon, color: AppTheme.primary),
+      title: Text(title),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: open);
+
+  Widget _page(IconData icon, String title, Widget page) =>
+      _item(icon, title, () async {
+        await Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => page));
+        if (mounted) ref.invalidate(contactsProvider);
+      });
+
+  Widget _group(String title, List<Widget> rows) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SizedBox(height: 20),
+        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              for (final (i, row) in rows.indexed) ...[
+                if (i > 0) const Divider(height: 1),
+                row
+              ]
+            ]))
       ]);
+
+  @override
+  Widget build(BuildContext c) {
+    final user = ref.watch(authProvider).session?.user;
+    final initial =
+        (user?.username ?? '').isEmpty ? '?' : user!.username[0].toUpperCase();
+    return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          Row(children: [
+            CircleAvatar(
+                radius: 28,
+                backgroundColor: AppTheme.primary,
+                child: Text(initial,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800))),
+            const SizedBox(width: 14),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(user?.username ?? '',
+                      style: Theme.of(c).textTheme.titleLarge),
+                  Text(user?.email ?? '',
+                      maxLines: 1, overflow: TextOverflow.ellipsis)
+                ]))
+          ]),
+          const SizedBox(height: 16),
+          Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(children: [
+                _menu(Icons.receipt_long_outlined, 'Order history', '/orders'),
+                const Divider(height: 1),
+                _menu(Icons.devices_other_outlined, 'My devices & warranties',
+                    '/assets'),
+                const Divider(height: 1),
+                if (user?.roleId == 4) ...[
+                  _menu(Icons.build_outlined, 'Repair support', '/repair'),
+                  const Divider(height: 1)
+                ],
+                _menu(Icons.notifications_none_rounded, 'Notifications',
+                    '/notifications')
+              ])),
+          if (user != null && user.roleId != 4)
+            _group('Staff workspace', [
+              _menu(Icons.build_outlined, 'Repairs', '/repair'),
+              _page(Icons.assignment_return_outlined,
+                  'Returns, refunds & disputes', const CasesPage()),
+              _page(Icons.local_shipping_outlined, 'Purchase orders',
+                  const PurchaseOrdersPage()),
+              if (user.roleId == 1) ...[
+                _menu(Icons.inventory_2_outlined, 'Catalog & inventory',
+                    '/admin/inventory'),
+                _menu(Icons.admin_panel_settings_outlined, 'Administration',
+                    '/admin'),
+                _page(
+                    Icons.group_outlined, 'Users & access', const AccessPage())
+              ]
+            ]),
+          const SizedBox(height: 24),
+          Text('Contact details', style: Theme.of(c).textTheme.titleMedium),
+          const SizedBox(height: 12),
+          TextField(
+              controller: name,
+              decoration: const InputDecoration(labelText: 'Full name')),
+          const SizedBox(height: 14),
+          TextField(
+              controller: phone,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Phone')),
+          const SizedBox(height: 14),
+          TextField(
+              controller: email,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'Email')),
+          const SizedBox(height: 14),
+          TextField(
+              controller: address,
+              decoration: const InputDecoration(labelText: 'Address'),
+              maxLines: 2),
+          const SizedBox(height: 10),
+          ref.watch(contactsProvider).maybeWhen(
+              data: (v) => Text(
+                  "Email: ${v?['emailVerified'] == true ? 'Verified' : 'Unverified'} · Phone: ${v?['verifiedPhone'] ?? 'Unverified'}"),
+              orElse: () => const SizedBox.shrink()),
+          if (error != null)
+            Text(error!,
+                style: TextStyle(color: Theme.of(c).colorScheme.error)),
+          if (message != null)
+            Text(message!,
+                style: TextStyle(color: Theme.of(c).colorScheme.primary)),
+          const SizedBox(height: 14),
+          FilledButton(
+              onPressed: saving || !ready ? null : _save,
+              child: Text(saving
+                  ? 'Saving...'
+                  : customer == null
+                      ? 'Create profile'
+                      : 'Save changes')),
+          _group('Security & help', [
+            _page(Icons.mark_email_read_outlined, 'Verify email',
+                const VerificationScreen(VerificationMode.email)),
+            _page(Icons.sms_outlined, 'Verify phone',
+                const VerificationScreen(VerificationMode.phone)),
+            _page(
+                Icons.devices_rounded, 'Active sessions', const SessionsPage()),
+            _menu(Icons.help_outline_rounded, 'Help center', '/support')
+          ]),
+          const SizedBox(height: 14),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+              onPressed: () => ref.read(authProvider).logout(),
+              icon: const Icon(Icons.logout_rounded),
+              label: const Text('Sign out'))
+        ]);
+  }
 }
 
 class OrderDetailScreen extends ConsumerStatefulWidget {
@@ -357,7 +531,7 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          error = e.toString();
+          error = errorText(e);
           loading = false;
         });
       }
@@ -365,81 +539,28 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
   }
 
   Future<void> _caseForm() async {
-    final payment = payments.cast<Map>().firstOrNull;
-    if (payment == null) return;
-    final amount = TextEditingController(), reason = TextEditingController();
-    String type = 'REFUND';
-    int? itemId;
-    int qty = 1;
-    final result = await showDialog<bool>(
+    final paid =
+        payments.where((p) => ['SUCCESS', 'PAID'].contains(p['status']));
+    final payment = (paid.isEmpty ? payments.first : paid.first) as Map;
+    final sent = await showDialog<bool>(
         context: context,
-        builder: (c) => AlertDialog(
-                scrollable: true,
-                title: const Text('Payment case'),
-                content: Column(mainAxisSize: MainAxisSize.min, children: [
-                  DropdownButtonFormField<String>(
-                      initialValue: type,
-                      items: const [
-                        DropdownMenuItem(
-                            value: 'RETURN', child: Text('Return')),
-                        DropdownMenuItem(
-                            value: 'REFUND', child: Text('Refund')),
-                        DropdownMenuItem(
-                            value: 'DISPUTE', child: Text('Dispute'))
-                      ],
-                      onChanged: (v) => type = v ?? type),
-                  DropdownButtonFormField<int>(
-                      isExpanded: true,
-                      decoration:
-                          const InputDecoration(labelText: 'Item for returns'),
-                      items: items
-                          .map((x) => DropdownMenuItem<int>(
-                              value: x['orderItemId'] as int,
-                              child: Text('Variant #undefined')))
-                          .toList(),
-                      onChanged: (v) => itemId = v),
-                  TextFormField(
-                      initialValue: '1',
-                      decoration:
-                          const InputDecoration(labelText: 'Return quantity'),
-                      keyboardType: TextInputType.number,
-                      onChanged: (v) => qty = int.tryParse(v) ?? 0),
-                  TextField(
-                      controller: amount,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Amount')),
-                  TextField(
-                      controller: reason,
-                      decoration: const InputDecoration(labelText: 'Reason'))
-                ]),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(c),
-                      child: const Text('Cancel')),
-                  FilledButton(
-                      onPressed: () {
-                        if (double.tryParse(amount.text) != null &&
-                            double.parse(amount.text) > 0 &&
-                            reason.text.trim().isNotEmpty) {
-                          Navigator.pop(c, true);
-                        }
-                      },
-                      child: const Text('Submit'))
-                ]));
-    if (result == true) {
-      try {
-        await ref.read(accountRepositoryProvider).createPaymentCase(
-            paymentId: payment['paymentId'],
-            type: type,
-            amount: double.parse(amount.text),
-            reason: reason.text.trim(),
-            orderItemId: itemId,
-            quantity: qty);
-        await _load();
-      } catch (e) {
-        if (mounted) setState(() => error = e.toString());
-      }
-    }
+        builder: (_) => _CaseDialog(
+            amount: payment['amount'] as num? ?? 0,
+            items: [
+              for (final x in items)
+                Choice(x['orderItemId'], _itemName(x['variantId']),
+                    note: 'Quantity: ${x['quantity']}')
+            ],
+            submit: (type, amount, reason, itemId, quantity) => ref
+                .read(accountRepositoryProvider)
+                .createPaymentCase(
+                    paymentId: payment['paymentId'],
+                    type: type,
+                    amount: amount,
+                    reason: reason,
+                    orderItemId: itemId,
+                    quantity: quantity)));
+    if (sent == true && mounted) await _load();
   }
 
   Future<void> _cancelOrder() async {
@@ -450,11 +571,12 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
           .read(authProvider)
           .api
           .post('/api/v1/sales/orders/${widget.id}/cancel');
+      ref.invalidate(catalogProvider); // stock has changed
       await _load();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
+            .showSnackBar(SnackBar(content: Text(errorText(e))));
       }
     } finally {
       if (mounted) setState(() => cancelling = false);
@@ -466,45 +588,214 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
     if (loading) return const Center(child: CircularProgressIndicator());
     if (error != null) return StatePanel(message: error!, retry: _load);
     final o = order!;
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('Order #${o['orderId']}',
-          style: Theme.of(c).textTheme.headlineSmall),
-      Text('Status: ${o['status']}'),
-      Text('Total: ₫${o['totalAmount']}'),
-      const Divider(),
-      Text('Items', style: Theme.of(c).textTheme.titleLarge),
-      ...items.map((x) => ListTile(
-          title: Text('Variant #${x['variantId']} × ${x['quantity']}'),
-          subtitle: Text('Unit price: ${x['unitPrice']}'))),
-      Text('Payments', style: Theme.of(c).textTheme.titleLarge),
-      ...payments.map((x) => ListTile(
-          title: Text('${x['method']} · ${x['status']}'),
-          subtitle: Text('₫${x['amount']}'))),
-      if (isCustomer &&
-          ['PENDING', 'CONFIRMED'].contains(o['status']) &&
-          !payments.any((payment) =>
-              ['SUCCESS', 'PAID', 'REFUNDED'].contains(payment['status'])))
-        OutlinedButton(
-            onPressed: cancelling ? null : _cancelOrder,
-            child: const Text('Cancel order')),
-      if (payments.isNotEmpty)
-        OutlinedButton(
-            onPressed: _caseForm, child: const Text('Create payment case')),
-      Text('Status history', style: Theme.of(c).textTheme.titleLarge),
-      ...history.map((x) => ListTile(
-          title: Text('${x['fromStatus']} → ${x['toStatus']}'),
-          subtitle: Text('${x['reason'] ?? ''} · ${x['createdAt'] ?? ''}'))),
-      Text('Payment cases', style: Theme.of(c).textTheme.titleLarge),
-      ...cases.map((x) => ListTile(
-          onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (_) =>
-                      WorkflowPage('Activity', caseId: x['caseId']))),
-          title: Text('${x['type']} · ${x['status']}'),
-          subtitle: Text(x['reason'] ?? '')))
-    ]);
+    final title = Theme.of(c).textTheme.titleMedium;
+    Widget section(String text, List<Widget> rows) => Padding(
+        padding: const EdgeInsets.only(top: 18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(text, style: title),
+          const SizedBox(height: 8),
+          Card(clipBehavior: Clip.antiAlias, child: Column(children: rows))
+        ]));
+    return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              Row(children: [
+                Expanded(
+                    child: Text('Order #${o['orderId']}',
+                        style: Theme.of(c).textTheme.headlineSmall)),
+                StatusPill.status('${o['status']}')
+              ]),
+              const SizedBox(height: 4),
+              Text(orderTime(o['createdAt'])),
+              section('Items', [
+                for (final x in items)
+                  ListTile(
+                      title: Text(_itemName(x['variantId'])),
+                      subtitle: Text([
+                        '${_price(x['unitPrice'])} × ${x['quantity']}',
+                        // Staff need this number to register the sold device.
+                        if (!isCustomer) 'Order item #${x['orderItemId']}'
+                      ].join(' · '))),
+                const Divider(height: 1),
+                ListTile(
+                    title: const Text('Total'),
+                    trailing: Text(_price(o['totalAmount']),
+                        style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.primary)))
+              ]),
+              if (payments.isNotEmpty)
+                section('Payment', [
+                  for (final x in payments)
+                    ListTile(
+                        leading: const Icon(Icons.payments_outlined),
+                        title: Text(x['method'] == 'COD'
+                            ? 'Cash on delivery'
+                            : '${x['method']}'.replaceAll('_', ' ')),
+                        subtitle: Text(_price(x['amount'])),
+                        trailing: StatusPill.status('${x['status']}'))
+                ]),
+              if (history.isNotEmpty)
+                section('Status history', [
+                  for (final x in history)
+                    ListTile(
+                        leading: const Icon(Icons.schedule_rounded),
+                        title: Text(x['fromStatus'] == null
+                            ? '${x['toStatus']}'
+                            : '${x['fromStatus']} → ${x['toStatus']}'),
+                        subtitle: Text([
+                          if ('${x['reason'] ?? ''}'.isNotEmpty) x['reason'],
+                          orderTime(x['createdAt'])
+                        ].join('\n')))
+                ]),
+              if (cases.isNotEmpty)
+                section('Returns, refunds & disputes', [
+                  for (final x in cases)
+                    ListTile(
+                        onTap: () async {
+                          await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => CasePage(x as Map)));
+                          if (mounted) _load();
+                        },
+                        title: Text('${x['type']}'),
+                        subtitle: Text(x['reason'] ?? ''),
+                        trailing: StatusPill.status('${x['status']}'))
+                ]),
+              const SizedBox(height: 18),
+              if (isCustomer &&
+                  ['PENDING', 'CONFIRMED'].contains(o['status']) &&
+                  !payments.any((payment) => ['SUCCESS', 'PAID', 'REFUNDED']
+                      .contains(payment['status'])))
+                SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                        onPressed: cancelling ? null : _cancelOrder,
+                        child: const Text('Cancel order'))),
+              if (payments.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                        onPressed: _caseForm,
+                        child: const Text('Return, refund or dispute')))
+              ]
+            ]));
   }
+
+  String _price(Object? value) =>
+      value is num ? money(value) : '${value ?? ''}';
+
+  String _itemName(Object? variantId) {
+    final products = ref.watch(catalogProvider).valueOrNull ?? const [];
+    for (final p in products) {
+      if (p.variantId == variantId) return p.name;
+    }
+    return 'Variant #$variantId';
+  }
+}
+
+class _CaseDialog extends StatefulWidget {
+  const _CaseDialog(
+      {required this.amount, required this.items, required this.submit});
+  final num amount;
+  final List<Choice> items;
+  final Future<void> Function(
+          String type, double amount, String reason, int? itemId, int quantity)
+      submit;
+  @override
+  State<_CaseDialog> createState() => _CaseDialogState();
+}
+
+class _CaseDialogState extends State<_CaseDialog> {
+  final form = GlobalKey<FormState>();
+  late final amount = TextEditingController(text: vnd(widget.amount));
+  final reason = TextEditingController();
+  final quantity = TextEditingController(text: '1');
+  late int? itemId = widget.items.length == 1 ? widget.items.first.id : null;
+  String type = 'RETURN';
+  bool sending = false;
+  String? error;
+
+  Future<void> _send() async {
+    if (!form.currentState!.validate()) return;
+    setState(() {
+      sending = true;
+      error = null;
+    });
+    try {
+      await widget.submit(type, digitsOf(amount.text).toDouble(),
+          reason.text.trim(), itemId, digitsOf(quantity.text));
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+          scrollable: true,
+          title: const Text('New request'),
+          content: Form(
+              key: form,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                DropdownButtonFormField<String>(
+                    initialValue: type,
+                    decoration: const InputDecoration(labelText: 'Type'),
+                    items: const [
+                      DropdownMenuItem(value: 'RETURN', child: Text('Return')),
+                      DropdownMenuItem(value: 'REFUND', child: Text('Refund')),
+                      DropdownMenuItem(value: 'DISPUTE', child: Text('Dispute'))
+                    ],
+                    onChanged: (v) => setState(() => type = v ?? type)),
+                if (type == 'RETURN') ...[
+                  const SizedBox(height: 14),
+                  ChoiceField(
+                      label: 'Item to return',
+                      choices: widget.items,
+                      value: itemId,
+                      onChanged: (v) => itemId = v),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                      controller: quantity,
+                      keyboardType: TextInputType.number,
+                      validator: (v) => digitsOf(v!) < 1 ? 'At least 1' : null,
+                      decoration: const InputDecoration(labelText: 'Quantity'))
+                ],
+                const SizedBox(height: 14),
+                TextFormField(
+                    controller: amount,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [MoneyInput()],
+                    validator: (v) =>
+                        digitsOf(v!) < 1 ? 'Enter an amount above 0' : null,
+                    decoration:
+                        const InputDecoration(labelText: 'Amount (VND)')),
+                const SizedBox(height: 14),
+                TextFormField(
+                    controller: reason,
+                    maxLines: 2,
+                    maxLength: 500,
+                    validator: (v) => v!.trim().isEmpty ? 'Required' : null,
+                    decoration: const InputDecoration(labelText: 'Reason')),
+                if (error != null)
+                  Text(error!,
+                      style:
+                          TextStyle(color: Theme.of(context).colorScheme.error))
+              ])),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: sending ? null : _send, child: const Text('Submit'))
+          ]);
 }
 
 class OrdersScreen extends ConsumerWidget {
@@ -522,7 +813,8 @@ class OrdersScreen extends ConsumerWidget {
           }
           if (s.hasError || s.data == null) {
             return StatePanel(
-                message: s.error?.toString() ?? 'No customer profile found');
+                message: (s.error == null ? null : errorText(s.error!)) ??
+                    'No customer profile found');
           }
           return FutureBuilder<List<Order>>(
               future: ref.read(accountRepositoryProvider).orders(s.data!.id),
@@ -530,17 +822,45 @@ class OrdersScreen extends ConsumerWidget {
                 if (d.connectionState != ConnectionState.done) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                if (d.hasError) return StatePanel(message: d.error.toString());
-                return ListView(padding: const EdgeInsets.all(16), children: [
-                  Text('Order history',
-                      style: Theme.of(c).textTheme.headlineSmall),
-                  ...d.data!.map((o) => Card(
-                      child: ListTile(
-                          title: Text('Order #${o.id}'),
-                          subtitle: Text('${o.status} · ${o.createdAt}'),
-                          trailing: Text('₫${o.total.toStringAsFixed(0)}'),
-                          onTap: () => c.push('/orders/${o.id}'))))
-                ]);
+                if (d.hasError) return StatePanel(message: errorText(d.error!));
+                return ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    children: [
+                      Text('Order history',
+                          style: Theme.of(c).textTheme.headlineSmall),
+                      const SizedBox(height: 12),
+                      if (d.data!.isEmpty) const Text('No orders yet.'),
+                      for (final o in d.data!)
+                        Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Card(
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                    onTap: () => c.push('/orders/${o.id}'),
+                                    child: Padding(
+                                        padding: const EdgeInsets.all(16),
+                                        child: Column(children: [
+                                          Row(children: [
+                                            Expanded(
+                                                child: Text('Order #${o.id}',
+                                                    style: Theme.of(c)
+                                                        .textTheme
+                                                        .titleMedium)),
+                                            StatusPill.status(o.status)
+                                          ]),
+                                          const SizedBox(height: 8),
+                                          Row(children: [
+                                            Expanded(
+                                                child: Text(
+                                                    orderTime(o.createdAt))),
+                                            Text(money(o.total),
+                                                style: const TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: AppTheme.primary))
+                                          ])
+                                        ])))))
+                    ]);
               });
         });
   }

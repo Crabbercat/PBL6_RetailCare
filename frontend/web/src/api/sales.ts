@@ -88,10 +88,11 @@ export function listOrders(customerId: number) { return customerPages<Order>(`/o
 export function createOrder(customerId: number, items: OrderItemRequest[], idempotencyKey?: string) {
   return request<Order>('/orders', { method: 'POST', body: JSON.stringify({ customerId, items, idempotencyKey }) });
 }
+export function listStaffCustomers() { return customerPages<Customer>('/customers'); }
 export function listStaffOrders() { return customerPages<Order>('/orders'); }
 export function listStaffPayments() { return customerPages<Payment>('/payments'); }
-export function updateOrderStatus(orderId: number, status: 'CONFIRMED' | 'CANCELLED' | 'PROCESSING' | 'COMPLETED') {
-  return request<Order>(`/orders/${orderId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+export function updateOrderStatus(orderId: number, status: 'CONFIRMED' | 'CANCELLED' | 'PROCESSING' | 'COMPLETED', reason?:string) {
+  return request<Order>(`/orders/${orderId}/status`, { method: 'PATCH', body: JSON.stringify({ status, reason }) });
 }
 export function getOrder(orderId: number) { return request<Order>(`/orders/${orderId}`); }
 export function getOrderItems(orderId: number) { return request<OrderItem[]>(`/orders/${orderId}/items`); }
@@ -106,8 +107,8 @@ export function createPaymentCase(paymentId: number, type: PaymentCase['type'], 
 export function createPayment(orderId: number, amount: number, method: string, idempotencyKey?: string) {
   return request<Payment>('/payments', { method: 'POST', body: JSON.stringify({ orderId, amount, method, status: 'PENDING', idempotencyKey: idempotencyKey ?? crypto.randomUUID() }) });
 }
-export function updatePaymentStatus(paymentId: number, status: 'SUCCESS' | 'FAILED' | 'CANCELLED') {
-  return request<Payment>(`/payments/${paymentId}/status`, { method: 'PATCH', body: JSON.stringify({ status, refundConfirmed: false }) });
+export function updatePaymentStatus(paymentId: number, status: 'SUCCESS' | 'FAILED' | 'CANCELLED', reason?:string) {
+  return request<Payment>(`/payments/${paymentId}/status`, { method: 'PATCH', body: JSON.stringify({ status, reason, refundConfirmed: false }) });
 }
 export function listProductUnits(customerId: number) { return customerPages<ProductUnit>(`/product-units?customerId=${customerId}`); }
 export function listWarranties(customerId: number) { return customerPages<Warranty>(`/warranties?customerId=${customerId}`); }

@@ -12,9 +12,18 @@ export default function Checkout() {
   const { items, total, clear } = useCart();
   const navigate = useNavigate();
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [coupon,setCoupon]=useState('');
+  const couponKey='retailcare.coupon.'+user?.userId;
+  const [coupon,setCoupon]=useState(()=>sessionStorage.getItem(couponKey)??'');
+  const [method, setMethod] = useState('COD');
+  const autoQuote=useRef(false);
+  useEffect(()=>{
+    if(items.length && customer && coupon && !autoQuote.current && sessionStorage.getItem(couponKey)===coupon){
+      autoQuote.current=true;
+      void applyCoupon();
+    }
+  },[items.length,customer,coupon]);
   const [quote,setQuote]=useState<{key:string;total:number}>();
-  const quoteKey=JSON.stringify([items.map(i=>[i.product.variant_id,i.quantity]),coupon]);
+  const quoteKey=JSON.stringify([items.map(i=>[i.product.variant_id,i.quantity]),coupon,method]);
   const quoted=quote?.key===quoteKey?quote.total:undefined;
   async function applyCoupon(){
     setSaving(true); setError(null); setQuote(undefined);
@@ -23,7 +32,6 @@ export default function Checkout() {
       setQuote({key:quoteKey,total:value});
     } catch(e){setError((e as Error).message)} finally {setSaving(false)}
   }
-  const [method, setMethod] = useState('COD');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
@@ -60,6 +68,7 @@ export default function Checkout() {
         return;
       }
       attempt.current = null;
+      sessionStorage.removeItem(couponKey);
       clear();
       navigate(`/orders/${checkout.orderId}`);
     } catch (e) {
@@ -70,5 +79,5 @@ export default function Checkout() {
   };
 
   if (!user) return <div className="container page"><p>Please sign in before checkout.</p><Link to="/login" className="btn btn--primary">Sign in</Link></div>;
-  return <div className="container page"><h1 className="page__title">Checkout</h1>{error && <p className="form-error" role="alert">{error}</p>}{!items.length ? <p>Your cart is empty. <Link to="/shop">Continue shopping</Link></p> : <form className="checkout-form" onSubmit={submit}><h2>Shipping information</h2>{customer ? <><p><strong>{customer.fullname}</strong></p><p>{customer.phone}</p><p>{customer.address || 'No shipping address saved'}</p><p>{customer.email}</p></> : <p>No customer profile found. Please complete your profile first.</p>}<label>Payment method<select value={method} onChange={(event) => setMethod(event.target.value)}><option value="COD">Cash on delivery (mock)</option><option value="BANK_TRANSFER">Bank transfer (mock)</option></select></label><p className="checkout-note">Payment is created as pending. Confirmation requires a configured payment provider or explicitly enabled development mock webhook.</p><label>Coupon or voucher<input disabled={saving} maxLength={40} value={coupon} onChange={e=>setCoupon(e.target.value.trim().toUpperCase())}/></label><button type="button" className="btn btn--ghost" disabled={!coupon||saving} onClick={applyCoupon}>Apply code</button>{quoted!==undefined && <p>Before discount: {money(total)}</p>}<div className="checkout-total"><span>Total</span><strong>{money(quoted??total)}</strong></div><button className="btn btn--primary" disabled={!customer || saving || (!!coupon && quoted===undefined)}>{saving ? 'Processing...' : 'Place order'}</button></form>}</div>;
+  return <div className="container page"><h1 className="page__title">Checkout</h1>{error && <p className="form-error" role="alert">{error}</p>}{!items.length ? <p>Your cart is empty. {coupon && 'Voucher '+coupon+' saved for checkout. '} <Link to="/shop">Continue shopping</Link></p> : <form className="checkout-form" onSubmit={submit}><h2>Shipping information</h2>{customer ? <><p><strong>{customer.fullname}</strong></p><p>{customer.phone}</p><p>{customer.address || 'No shipping address saved'}</p><p>{customer.email}</p></> : <p>No customer profile found. Please complete your profile first.</p>}<label>Payment method<select value={method} onChange={(event) => setMethod(event.target.value)}><option value="COD">Cash on delivery (mock)</option><option value="BANK_TRANSFER">Bank transfer (mock)</option></select></label><p className="checkout-note">Payment is created as pending. Confirmation requires a configured payment provider or explicitly enabled development mock webhook.</p><label>Coupon or voucher<input disabled={saving} maxLength={40} value={coupon} onChange={e=>{sessionStorage.removeItem(couponKey);setCoupon(e.target.value.trim().toUpperCase())}}/></label><button type="button" className="btn btn--ghost" disabled={!coupon||saving} onClick={applyCoupon}>Apply code</button>{quoted!==undefined && <p>Before discount: {money(total)}</p>}<div className="checkout-total"><span>Total</span><strong>{money(quoted??total)}</strong></div><button className="btn btn--primary" disabled={!customer || saving || (!!coupon && quoted===undefined)}>{saving ? 'Processing...' : 'Place order'}</button></form>}</div>;
 }

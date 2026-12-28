@@ -3,7 +3,7 @@ import { Bell } from 'lucide-react';
 import { accountTime } from './accountTime';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { deleteNotification, listNotifications, markNotificationRead, type Notification as UserNotification } from '../../api/notifications';
+import { notificationTarget, deleteNotification, listNotifications, markNotificationRead, type Notification as UserNotification } from '../../api/notifications';
 import { useAuth } from '../../auth/AuthContext';
 
 const formatTime = accountTime;
@@ -32,8 +32,24 @@ export default function Notifications() {
       const updated = await markNotificationRead(item.notificationId);
       setItems((current) => current.map((candidate) => candidate.notificationId === updated.notificationId ? updated : candidate));
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to mark notification as read'); }
-    finally { setActionId(null); }
+    finally { setActionId(null); window.dispatchEvent(new Event('notifications-changed')); }
   };
+
+  async function markAll(){
+    setActionId(-1); setError('');
+    const pending=items.filter(n=>!n.isRead);
+    const done=new Set<number>();
+    async function worker(){
+      for(let item=pending.shift();item;item=pending.shift()){
+        try { await markNotificationRead(item.notificationId); done.add(item.notificationId); }
+        catch { setError('Some messages could not be marked read. Please retry.'); }
+      }
+    }
+    await Promise.all(Array.from({length:4},worker));
+    setItems(rows=>rows.map(n=>done.has(n.notificationId)?{...n,isRead:true}:n));
+    setActionId(null);
+    window.dispatchEvent(new Event('notifications-changed'));
+  }
 
   const remove = async (item: UserNotification) => {
     if (!window.confirm('Delete this notification?')) return;
@@ -42,7 +58,7 @@ export default function Notifications() {
       await deleteNotification(item.notificationId);
       setItems((current) => current.filter((candidate) => candidate.notificationId !== item.notificationId));
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete notification'); }
-    finally { setActionId(null); }
+    finally { setActionId(null); window.dispatchEvent(new Event('notifications-changed')); }
   };
 
   if (!user) return <div className="container page"><p>Please sign in to view notifications.</p><Link to="/login" className="btn btn--primary">Sign in</Link></div>;
@@ -54,14 +70,15 @@ export default function Notifications() {
     <div className="inbox-filter" role="group" aria-label="Filter notifications">
       <button aria-pressed={!onlyUnread} onClick={() => setOnlyUnread(false)}>All</button>
       <button aria-pressed={onlyUnread} onClick={() => setOnlyUnread(true)}>Unread ({unread})</button>
+      <button disabled={!unread || actionId!==null} onClick={markAll}>{actionId===-1?'Updating…':'Mark all as read'}</button>
     </div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <p role="status">Loading notifications…</p> : visible.length ? <AccountTable key={String(onlyUnread)} columns={['Status','Message','Received','Actions']}>
-      {visible.map(item=><tr key={item.notificationId}>
+      {visible.map(item=>{const target=notificationTarget(item.message);return <tr key={item.notificationId}>
         <td><StatusBadge value={item.isRead?'Read':'New'}/></td>
-        <td>{item.isRead?item.message:<strong>{item.message}</strong>}</td>
+        <td>{target?<Link to={target} onClick={()=>{if(!item.isRead && actionId===null) void markRead(item)}}>{item.message}</Link>:item.isRead?item.message:<strong>{item.message}</strong>}</td>
         <td>{formatTime(item.createdAt)}</td>
-        <td><div className="staff-actions">{!item.isRead && <button className="btn btn--ghost btn--sm" disabled={actionId != null} onClick={() => void markRead(item)}>Mark read</button>}<button className="btn btn--ghost btn--sm" disabled={actionId != null} data-tone="danger" onClick={() => void remove(item)}>Delete</button></div></td></tr>)}</AccountTable> : <section className="inbox-empty">
+        <td><div className="staff-actions">{!item.isRead && <button className="btn btn--ghost btn--sm" disabled={actionId != null} onClick={() => void markRead(item)}>Mark read</button>}<button className="btn btn--ghost btn--sm" disabled={actionId != null} data-tone="danger" onClick={() => void remove(item)}>Delete</button></div></td></tr>})}</AccountTable> : <section className="inbox-empty">
       <Bell size={32} strokeWidth={1.4} aria-hidden />
       <h2>{onlyUnread ? 'No unread notifications' : 'No notifications yet'}</h2>
       <p>{onlyUnread ? 'Switch to All to see earlier messages.' : 'Order updates and repair messages will appear here.'}</p>

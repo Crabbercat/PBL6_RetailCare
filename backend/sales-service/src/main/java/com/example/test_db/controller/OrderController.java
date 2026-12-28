@@ -70,7 +70,7 @@ public class OrderController {
 	public OrderResponse updateOrderStatus(
 			@PathVariable @Min(1) Integer orderId,
 			@Valid @RequestBody OrderStatusRequest request) {
-		return salesService.updateOrderStatus(orderId, request.status());
+		return salesService.updateOrderStatus(orderId, request.status(), request.reason());
 	}
 
 	@GetMapping("/{orderId}/payments")

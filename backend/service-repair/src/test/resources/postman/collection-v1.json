@@ -17,7 +17,7 @@
           "const status = { type: 'string', enum: STATUS };",
           "const obj = (properties, required) => ({ type: 'object', required: required || Object.keys(properties), properties });",
           "",
-          "const ServiceRequestItemResult = obj({ item_id: int, unit_id: { type: ['integer', 'null'] }, serial_number: nStr, warranty_status: nStr, warranty_covered: { type: ['boolean', 'null'] }, variant_id: int, condition: { type: 'string' }, repair_id: int, status });",
+          "const ServiceRequestItemResult = obj({ technician_id: { type: ['integer', 'null'] }, item_id: int, unit_id: { type: ['integer', 'null'] }, serial_number: nStr, warranty_status: nStr, warranty_covered: { type: ['boolean', 'null'] }, variant_id: int, condition: { type: 'string' }, repair_id: int, status });",
           "const ServiceRequestResult = obj({ request_id: int, customer_id: int, created_by: int, description: { type: 'string' }, created_at: { type: 'string' }, items: { type: 'array', items: ServiceRequestItemResult } });",
           "const recordProps = { repair_id: int, item_id: int, technician_id: nInt, status, diagnosis: nStr, type: { type: ['string', 'null'], enum: ['WARRANTY', 'REPAIR', null] }, cost: { type: ['number', 'null'], minimum: 0 }, repair_result: nStr, completed_at: nStr };",
           "const RepairRecordDetailResult = obj(recordProps);",
@@ -1517,6 +1517,57 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"decision\": \"APPROVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code = INVALID_TRANSITION', () => pm.expect(pm.response.json().code).to.eql('INVALID_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách hủy khi kỹ thuật viên đã nhận → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-RetailCare-User-Id",
+                "value": "{{customer_user_id}}"
+              },
+              {
+                "key": "X-RetailCare-Role-Id",
+                "value": "4"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-records/{{repair_id_1}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "repair-records",
+                "{{repair_id_1}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"repair_id\": {{repair_id_1}},\n  \"decision\": \"CANCEL\"\n}"
             }
           },
           "event": [

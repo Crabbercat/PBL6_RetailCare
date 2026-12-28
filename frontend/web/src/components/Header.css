@@ -66,3 +66,5 @@
 @media (prefers-reduced-motion: reduce) {
   .sidebar, .sidebar-backdrop { animation: none; }
 }
+
+.header .unread-badge { background:#c82338; color:white; top:-2px; right:-3px; box-shadow:0 0 0 2px var(--color-surface); pointer-events:none; }

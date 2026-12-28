@@ -15,7 +15,8 @@ import '../../shared/format.dart';
 import '../../shared/models/models.dart';
 
 class CheckoutScreen extends ConsumerStatefulWidget {
-  const CheckoutScreen({super.key});
+  const CheckoutScreen({super.key, this.initialCoupon = ''});
+  final String initialCoupon;
   @override
   ConsumerState<CheckoutScreen> createState() => _CheckoutState();
 }
@@ -23,7 +24,7 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 class _CheckoutState extends ConsumerState<CheckoutScreen> {
   Customer? customer;
   bool loaded = false;
-  String coupon = '';
+  late String coupon = widget.initialCoupon;
   String method = 'COD';
   String? error;
   bool saving = false;
@@ -45,6 +46,45 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
       if (mounted) setState(() => error = errorText(e));
     } finally {
       if (mounted) setState(() => loaded = true);
+    }
+  }
+
+  num? quoted;
+  String? quotedFor;
+  Future<void> _apply() async {
+    final cart = ref.read(cartProvider);
+    final key = jsonEncode([
+      coupon,
+      method,
+      for (final i in cart.items) [i.product.variantId, i.quantity]
+    ]);
+    setState(() {
+      saving = true;
+      error = null;
+      quoted = null;
+    });
+    try {
+      final response = await ref
+          .read(authProvider)
+          .api
+          .dio
+          .post('/api/v1/sales/directory/quote', data: {
+        'items': [
+          for (final i in cart.items)
+            {'variantId': i.product.variantId, 'quantity': i.quantity}
+        ],
+        'paymentMethod': method,
+        'coupon': coupon
+      });
+      if (mounted)
+        setState(() {
+          quoted = num.parse(response.data.toString());
+          quotedFor = key;
+        });
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
@@ -164,6 +204,22 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
   Widget build(BuildContext c) {
     final cart = ref.watch(cartProvider);
     final person = customer;
+    final estimate = quotedFor ==
+            jsonEncode([
+              coupon,
+              method,
+              for (final i in cart.items) [i.product.variantId, i.quantity]
+            ])
+        ? quoted
+        : null;
+    if (cart.items.isEmpty)
+      return Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Your cart is empty.'),
+        FilledButton(
+            onPressed: () => c.go('/shop'),
+            child: const Text('Continue shopping'))
+      ]));
     return Column(children: [
       Expanded(
           child: ListView(
@@ -172,7 +228,7 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
             Text('Checkout', style: Theme.of(c).textTheme.titleLarge),
             const SizedBox(height: 14),
             _section(
-                'Deliver to',
+                'Shipping information',
                 !loaded
                     ? const Padding(
                         padding: EdgeInsets.all(20),
@@ -213,20 +269,33 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
             _section(
                 'Payment method',
                 Column(children: [
-                  _payment('COD', Icons.payments_outlined, 'Cash on delivery',
+                  _payment(
+                      'COD',
+                      Icons.payments_outlined,
+                      'Cash on delivery (mock)',
                       'Pay when you receive the order'),
                   const Divider(height: 1),
                   _payment('BANK_TRANSFER', Icons.account_balance_outlined,
-                      'Bank transfer', 'Items are held while you pay')
+                      'Bank transfer (mock)', 'Items are held while you pay')
                 ])),
             TextFormField(
+                initialValue: coupon,
                 maxLength: 40,
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(
                     labelText: 'Coupon or voucher (optional)',
                     counterText: '',
                     prefixIcon: Icon(Icons.local_offer_outlined)),
-                onChanged: (v) => coupon = v.trim().toUpperCase())
+                enabled: !saving,
+                onChanged: (v) =>
+                    setState(() => coupon = v.trim().toUpperCase())),
+            const SizedBox(height: 12),
+            OutlinedButton(
+                onPressed: saving || coupon.isEmpty ? null : _apply,
+                child: const Text('Apply code')),
+            if (estimate != null) Text('Before discount: ${money(cart.total)}'),
+            const Text(
+                'Payment is created as pending. Confirmation requires a payment provider or an enabled development mock webhook.')
           ])),
       if (error != null)
         Container(
@@ -237,7 +306,7 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                 Text(error!, style: const TextStyle(color: Color(0xff991b1b)))),
       ActionBar(
           label: 'Total',
-          value: money(cart.total),
+          value: money(estimate ?? cart.total),
           button: FilledButton(
               onPressed: saving || customer == null || cart.items.isEmpty
                   ? null

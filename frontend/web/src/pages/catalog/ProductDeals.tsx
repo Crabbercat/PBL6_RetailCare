@@ -11,6 +11,8 @@ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).f
 export default function ProductDeals() {
   const [products,setProducts]=useState<Product[]>([]);
   const [rows,setRows]=useState<Deal[]>([]);
+  const [filter,setFilter]=useState('');
+  const [stage,setStage]=useState('');
   const [query,setQuery]=useState('');
   const [start,setStart]=useState(today);
   const [busy,setBusy]=useState(true);
@@ -65,8 +67,12 @@ export default function ProductDeals() {
     <div className="ops-heading"><h2>Active & scheduled discounts</h2>
       <button className="btn btn--ghost" disabled={busy} onClick={()=>refresh(n=>n+1)}>Refresh</button></div>
     {busy ? <p role="status">Loading…</p> : !error && !rows.length && <p>No discounts.</p>}
-    <StaffTable columns={['Product','Variants','Discount','Starts','Ends','Status','Actions']}>
-    {rows.map(d=><tr key={d.id}>
+    <div className="ops-tools">
+      <input type="search" aria-label="Search discounts" placeholder="Product name or ID" value={filter} onChange={e=>setFilter(e.target.value)}/>
+      <select value={stage} aria-label="Discount status" onChange={e=>setStage(e.target.value)}><option value="">All statuses</option><option value="active">Active</option><option value="scheduled">Scheduled</option></select>
+    </div>
+    <StaffTable key={JSON.stringify([filter,stage])} columns={['Product','Variants','Discount','Starts','Ends','Status','Actions']}>
+    {rows.filter(d=>(!stage || (d.scheduled?'scheduled':'active')===stage) && (d.name+' #'+d.product_id).toLowerCase().includes(filter.trim().toLowerCase())).map(d=><tr key={d.id}>
       <td>{d.name}<small>#{d.product_id}</small></td><td>{d.variants}</td><td>{d.percent}%</td>
       <td>{accountTime(d.start_at)}</td><td>{accountTime(d.end_at)}</td><td><StatusBadge value={d.scheduled?'Scheduled':'Active'}/></td><td>
       <button disabled={busy} className="btn" data-tone="danger" onClick={()=>void save(d)}>{d.scheduled?'Cancel discount':'Stop discount'}</button>

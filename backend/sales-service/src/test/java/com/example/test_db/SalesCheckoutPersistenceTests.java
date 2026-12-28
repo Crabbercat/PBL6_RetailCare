@@ -40,6 +40,9 @@ import com.example.test_db.service.SalesManagementService;
 		"payment.mock.enabled=false"
 })
 class SalesCheckoutPersistenceTests {
+    @Autowired
+    private com.example.test_db.controller.DirectoryController directory;
+
 
 	@Autowired
 	private SalesManagementService salesService;
@@ -81,6 +84,9 @@ class SalesCheckoutPersistenceTests {
 			var key = UUID.randomUUID().toString();
 			jdbcTemplate.update("INSERT INTO directory(kind,name,code,active,mode,amount,minimum,quota,starts,ends) VALUES('offers','Test','SAVE10',true,'PERCENT',10,1,1,CURRENT_DATE,CURRENT_DATE)");
             var command = new CheckoutRequest(List.of(new CheckoutRequest.Item(501, 2)), CheckoutRequest.Method.COD, " save10 ");
+            var offer = directory.list("offers").stream().filter(row -> "SAVE10".equals(row.get("code"))).findFirst().orElseThrow();
+            assertThat(((Number) offer.get("used")).intValue()).isZero();
+            assertThat(((Number) offer.get("quota")).intValue()).isOne();
             var quote = salesService.quote(command);
 			org.mockito.Mockito.when(inventoryClient.reserveCheckout(org.mockito.ArgumentMatchers.anyInt(),
 					org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.anyList()))

@@ -15,6 +15,7 @@ public interface ServiceRequestMapper {
     List<ServiceRequestResult> toResults(List<ServiceRequest> requests);
 
     @Mapping(target = "repairId", source = "repairRecord.repairId")
+    @Mapping(target = "technicianId", source = "repairRecord.technicianId")
     @Mapping(target = "status", source = "repairRecord.status")
     @Mapping(target = "handedOverAt", source = "repairRecord.handedOverAt")
     ServiceRequestItemResult toResult(ServiceRequestItem item);

@@ -16,8 +16,8 @@ properties:
     description: Không dùng nữa và bị bỏ qua nếu gửi; Repair lấy từ header X-RetailCare-User-Id
   decision:
     type: string
-    enum: [APPROVE, REJECT]
-    description: APPROVE (đồng ý sửa) hoặc REJECT (từ chối)
+    enum: [APPROVE, REJECT, CANCEL]
+    description: APPROVE (đồng ý sửa) hoặc REJECT (từ chối báo giá), CANCEL (hủy trước khi tiếp nhận)
   note:
     type: string
     description: Ghi chú của khách, ví dụ lý do từ chối

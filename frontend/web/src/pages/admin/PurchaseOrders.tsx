@@ -7,7 +7,7 @@ import { call } from '../../api/workflows';
 import { money, ProductCell, ProductSearch, toVariants, type Variant } from './ProductPicker';
 import './PurchaseOrders.css';
 
-type Order = { purchase_order_id: number; supplier_id: number; created_by: number | null; status: string; total_amount: number };
+type Order = { created_at?:string; purchase_order_id: number; supplier_id: number; created_by: number | null; status: string; total_amount: number };
 type Detail = {
   order: { purchase_order_id: number; status: string; warehouse_id: number | null };
   items: { variant_id: number; ordered: number; received: number; line_total: number | null }[];
@@ -25,6 +25,11 @@ const LOW_STOCK_PREVIEW = 5;
 const isActive = (row: { status: string | null }) => row.status !== 'INACTIVE';
 /** Purchasing workflow: create an order, approve it, then receive it into the chosen warehouse. */
 export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) {
+  const [search,setSearch]=useState('');
+  const [vendor,setVendor]=useState('');
+  const [state,setState]=useState('');
+  const [from,setFrom]=useState('');
+  const [until,setUntil]=useState('');
   const [orders, setOrders] = useState<Order[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
@@ -220,17 +225,30 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
       </div>
       {lowStock.length > LOW_STOCK_PREVIEW && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowAllLow(!showAllLow)}>{showAllLow ? 'Show less' : `Show all ${lowStock.length}`}</button>}</>}
     </section>}
-    <StaffTable columns={['Purchase order','Supplier','Total','Status','Actions']}>
-      {orders.map(order=>{
+    <div className="ops-tools">
+      <input type="search" aria-label="Search purchase orders" placeholder="Order ID or supplier" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <select aria-label="Filter by supplier" value={vendor} onChange={e=>setVendor(e.target.value)}><option value="">All suppliers</option>{suppliers.map(v=><option key={v.supplier_id} value={v.supplier_id}>{v.name}</option>)}</select>
+      <select aria-label="Purchase status" value={state} onChange={e=>setState(e.target.value)}><option value="">All statuses</option>{[...new Set(orders.map(o=>o.status))].map(v=><option key={v}>{v}</option>)}</select>
+      <label>From <input type="date" value={from} max={until} onChange={e=>setFrom(e.target.value)}/></label>
+      <label>To <input type="date" value={until} min={from} onChange={e=>setUntil(e.target.value)}/></label>
+      <button className="btn btn--ghost" onClick={()=>{setSearch('');setState('');setVendor('');setFrom('');setUntil('')}}>Clear filters</button>
+    </div>
+    <StaffTable key={JSON.stringify([search,vendor,state,from,until])} columns={['Purchase order','Created','Supplier','Total','Status','Actions']}>
+      {orders.filter(o=>{
+        const date=o.created_at?.slice(0,10);
+        return (!vendor||String(o.supplier_id)===vendor) && (!state||state===o.status) &&
+          (!from||(date&&date>=from)) && (!until||(date&&date<=until)) &&
+          ('#'+o.purchase_order_id+' '+supplierName(o.supplier_id)).toLowerCase().includes(search.trim().toLowerCase());
+      }).map(order=>{
         const id=order.purchase_order_id;
         const open=detail?.order.purchase_order_id===id;
         return <Fragment key={id}>
-          <tr><td>#{id}</td><td>{supplierName(order.supplier_id)}</td><td>{money(order.total_amount)}</td>
+          <tr><td>#{id}</td><td>{order.created_at?.slice(0,10)??'Unknown'}</td><td>{supplierName(order.supplier_id)}</td><td>{money(order.total_amount)}</td>
             <td><StatusBadge value={order.status}/></td>
             <td><button type="button" className="btn btn--ghost" disabled={busy} aria-expanded={open}
               onClick={()=>open?setDetail(undefined):void run(()=>loadDetail(id))}>{open?'Close':'View order'}</button></td>
           </tr>
-          {open && detail && <tr><td className="staff-expanded" colSpan={5}>{renderDetail(order,detail)}</td></tr>}
+          {open && detail && <tr><td className="staff-expanded" colSpan={6}>{renderDetail(order,detail)}</td></tr>}
         </Fragment>;
       })}
     </StaffTable>

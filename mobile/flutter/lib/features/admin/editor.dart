@@ -34,7 +34,7 @@ const statusRoutes = {
     'DEFECTIVE': ['RETIRED']
   },
   'payment-cases': {
-    'REQUESTED':['APPROVED','REJECTED'], 'PENDING': ['APPROVED', 'REJECTED']
+    'PENDING': ['APPROVED', 'REJECTED']
   },
   'payments': {
     'PENDING': ['SUCCESS', 'FAILED', 'CANCELLED']

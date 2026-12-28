@@ -456,12 +456,19 @@ public class SalesManagementService {
 
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public OrderResponse updateOrderStatus(Integer orderId, String status) {
+        return updateOrderStatus(orderId, status, null);
+    }
+
+    public OrderResponse updateOrderStatus(Integer orderId, String status, String reason) {
 		ownership.requireStaff();
 		var result = transactionTemplate.execute(transactionStatus -> {
 			if ("CANCELLED".equalsIgnoreCase(status.trim()) && isCheckoutOrder(orderId)) {
 				throw new ResourceConflictException("Checkout cancellation must use the dedicated operation");
 			}
-			return updateOrderStatusInTransaction(orderId, status);
+			var update = updateOrderStatusInTransaction(orderId, status);
+            if ("CANCELLED".equalsIgnoreCase(status.trim()) && reason != null && !reason.isBlank())
+                recordOrderStatus(orderId, "CANCELLING", "CANCELLING", "Rejected: " + reason.trim());
+            return update;
 		});
 		if (result.operationId() != null && !inventoryOperationOutbox.dispatchNow(result.operationId())) {
 			throw new ResourceConflictException(
@@ -653,7 +660,11 @@ public class SalesManagementService {
 				throw new ResourceConflictException("Committed checkout cannot be cancelled in its current state");
 			}
 		}
-		payment.setUpdatedAt(LocalDateTime.now());
+		if (Set.of("FAILED", "CANCELLED").contains(targetStatus) && request.reason() != null && !request.reason().isBlank()) {
+            var state = payment.getOrder().getStatus();
+            recordOrderStatus(orderId, state, state, "Rejected: " + request.reason().trim());
+        }
+        payment.setUpdatedAt(LocalDateTime.now());
 		return new PaymentStatusResult(toPaymentResponse(paymentRepository.save(payment)), operationId);
 	}
 

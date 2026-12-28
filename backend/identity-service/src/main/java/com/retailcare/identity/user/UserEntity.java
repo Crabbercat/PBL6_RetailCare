@@ -76,6 +76,8 @@ public class UserEntity {
         return passwordHash;
     }
 
+    void setActive(boolean active) { status = active ? "ACTIVE" : "INACTIVE"; }
+
     public void changePassword(String passwordHash) {
         this.passwordHash = passwordHash;
     }

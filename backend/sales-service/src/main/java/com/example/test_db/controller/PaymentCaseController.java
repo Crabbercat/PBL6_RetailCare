@@ -74,7 +74,7 @@ public class PaymentCaseController {
     @PatchMapping("/{caseId}/approval")
     public PaymentCaseResponse approve(@PathVariable @Min(1) Integer caseId,
             @Valid @RequestBody PaymentCaseApprovalRequest request) {
-        guard.authenticatedUser();
+        guard.requireManager();
         return salesService.approvePaymentCase(caseId, request.approved(), request.decisionReason());
     }
 
@@ -86,7 +86,7 @@ public class PaymentCaseController {
 
     @PostMapping("/{caseId}/inventory-operations/retry")
     public List<InventoryOperationResponse> retryInventoryOperations(@PathVariable @Min(1) Integer caseId) {
-        guard.authenticatedUser();
+        guard.requireManager();
         return salesService.retryPaymentCaseInventoryOperations(caseId);
     }
 }

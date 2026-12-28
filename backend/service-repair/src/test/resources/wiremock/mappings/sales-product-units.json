@@ -1,0 +1,33 @@
+{
+  "mappings": [
+    {
+      "request": { "method": "GET", "url": "/api/product-units/by-id/9000" },
+      "response": { "status": 200, "headers": { "Content-Type": "application/json" },
+                    "jsonBody": { "unitId": 9000, "customerId": 42, "variantId": 1503, "serialNumber": "SN-9000" } }
+    },
+    {
+      "request": { "method": "GET", "url": "/api/product-units/SN-9000" },
+      "response": { "status": 200, "headers": { "Content-Type": "application/json" },
+                    "jsonBody": { "unitId": 9000, "customerId": 42, "variantId": 1503, "serialNumber": "SN-9000" } }
+    },
+    {
+      "request": { "method": "GET", "url": "/api/product-units/SN-9000/warranty" },
+      "response": { "status": 200, "headers": { "Content-Type": "application/json" },
+                    "jsonBody": { "warrantyId": 1, "unitId": 9000, "type": "STANDARD", "status": "ACTIVE" } }
+    },
+    {
+      "request": { "method": "GET", "url": "/api/product-units/by-id/9001" },
+      "response": { "status": 200, "headers": { "Content-Type": "application/json" },
+                    "jsonBody": { "unitId": 9001, "customerId": 42, "variantId": 1504, "serialNumber": "SN-9001" } }
+    },
+    {
+      "request": { "method": "GET", "url": "/api/product-units/SN-9001" },
+      "response": { "status": 200, "headers": { "Content-Type": "application/json" },
+                    "jsonBody": { "unitId": 9001, "customerId": 42, "variantId": 1504, "serialNumber": "SN-9001" } }
+    },
+    {
+      "request": { "method": "GET", "url": "/api/product-units/SN-9001/warranty" },
+      "response": { "status": 404 }
+    }
+  ]
+}

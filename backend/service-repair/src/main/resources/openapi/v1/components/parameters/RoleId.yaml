@@ -1,0 +1,11 @@
+name: X-RetailCare-Role-Id
+in: header
+required: true
+description: |
+  role_id của người gọi, API Gateway chèn cùng X-RetailCare-User-Id. 1 ADMIN, 2 MANAGER, 3 STAFF được coi là
+  Technician; 4 CUSTOMER là Customer. Thiếu header hoặc không phải số nguyên -> 401 UNAUTHORIZED; vai trò khác,
+  hoặc vai trò không được phép với thao tác -> 403 FORBIDDEN.
+schema:
+  type: integer
+  format: int32
+example: 3

@@ -58,8 +58,13 @@ logging:
     org.zalando.logbook.Logbook: TRACE
 
 repair:
+  # Sales owns customers.user_id and sold device/warranty records.
   sales:
-    url: ${REPAIR_SALES_URL:http://localhost:8084}
+    url: ${REPAIR_SALES_URL:${SALES_SERVICE_URL:http://sales-service:8084}}
   notifications:
     url: ${IDENTITY_SERVICE_URL:}
     enabled: ${REPAIR_NOTIFICATIONS_ENABLED:false}
+  auto-return:
+    enabled: ${REPAIR_AUTO_RETURN_ENABLED:true}
+    after-hours: ${REPAIR_AUTO_RETURN_AFTER_HOURS:24}
+    check-interval-ms: ${REPAIR_AUTO_RETURN_CHECK_INTERVAL_MS:300000}

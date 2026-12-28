@@ -1,0 +1,12 @@
+{
+  "name": "retailcare-assistant-eval",
+  "private": true,
+  "type": "module",
+  "description": "Evaluation of the Assistant Gateway (detailed-spec 4.5, 5.7) against the real model; see ../README.md",
+  "scripts": {
+    "eval": "tsx run.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}

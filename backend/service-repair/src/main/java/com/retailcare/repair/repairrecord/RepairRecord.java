@@ -55,6 +55,8 @@ public class RepairRecord {
 
     private OffsetDateTime completedAt;
 
+    private OffsetDateTime handedOverAt;
+
     // Only used to insert the RECEIVED row together with the record; history is read through RepairHistoryRepository.
     @OneToMany(mappedBy = "repairRecord", cascade = CascadeType.PERSIST)
     @Getter(AccessLevel.NONE)

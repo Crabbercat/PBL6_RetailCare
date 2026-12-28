@@ -54,7 +54,7 @@ class IdempotencyIT extends IntegrationTest {
         UUID key = UUID.randomUUID();
         send(post(BASE + "/service-requests"), key, createCommand(1));
 
-        MvcResult otherUser = send(post(BASE + "/service-requests"), key, createCommand(1).createdBy(8L));
+        MvcResult otherUser = sendAs(8L, STAFF_ROLE, post(BASE + "/service-requests"), key, createCommand(1));
 
         assertThat(otherUser.getResponse().getStatus()).isEqualTo(201);
         assertThat(count("service_requests")).isEqualTo(2);
@@ -64,7 +64,7 @@ class IdempotencyIT extends IntegrationTest {
     void failedCommandDoesNotKeepTheKeySoTheClientCanRetry() throws Exception {
         long repairId = createRequest(1).getItems().getFirst().getRepairId();
         UUID key = UUID.randomUUID();
-        RecordDiagnosisCommand diagnosis = new RecordDiagnosisCommand(repairId, TECHNICIAN, "Hỏng IC nguồn",
+        RecordDiagnosisCommand diagnosis = new RecordDiagnosisCommand(repairId, "Hỏng IC nguồn",
                 RecordDiagnosisCommand.TypeEnum.REPAIR, new BigDecimal("1500000"));
 
         // No technician has taken the record yet: the diagnosis is rejected (403) and its key rolled back
@@ -73,7 +73,7 @@ class IdempotencyIT extends IntegrationTest {
         assertThat(count("repair_service_idempotency_keys")).isEqualTo(1); // only the key of the create
 
         send(patch(BASE + "/repair-records/" + repairId + "/status"),
-                new UpdateRepairStatusCommand(repairId, TECHNICIAN, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING));
+                new UpdateRepairStatusCommand(repairId, UpdateRepairStatusCommand.StatusEnum.DIAGNOSING));
         assertThat(send(put(BASE + "/repair-records/" + repairId + "/diagnosis"), key, diagnosis).getResponse().getStatus())
                 .isEqualTo(200);
     }

@@ -1,0 +1,371 @@
+{
+  "tools": [
+    {
+      "name": "create_service_request",
+      "kind": "write",
+      "roles": [
+        "TECHNICIAN"
+      ],
+      "description": "Tạo yêu cầu sửa chữa khi tiếp nhận máy của khách (UC-01). Cần mã khách hàng và mã biến thể của từng thiết bị; nếu người dùng chỉ nói tên/số điện thoại khách hoặc tên máy, gọi search_customers và search_product_variants trước để lấy mã.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "customer_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Mã khách hàng mang máy đến"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Mô tả vấn đề khách hàng báo"
+          },
+          "items": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "variant_id": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Mã biến thể sản phẩm của thiết bị"
+                },
+                "condition": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Tình trạng thiết bị khi tiếp nhận"
+                }
+              },
+              "required": [
+                "variant_id",
+                "condition"
+              ]
+            },
+            "description": "Danh sách thiết bị cần sửa, ít nhất một"
+          }
+        },
+        "required": [
+          "customer_id",
+          "description",
+          "items"
+        ]
+      }
+    },
+    {
+      "name": "list_service_requests",
+      "kind": "read",
+      "roles": [
+        "TECHNICIAN",
+        "CUSTOMER"
+      ],
+      "description": "Liệt kê yêu cầu sửa chữa (khách hàng: chỉ của mình), kèm mã phiếu, tên máy và trạng thái từng thiết bị; với kỹ thuật viên có cả tên khách hàng (UC-02, UC-07).",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "get_service_request",
+      "kind": "read",
+      "roles": [
+        "TECHNICIAN",
+        "CUSTOMER"
+      ],
+      "description": "CHỈ dùng khi người dùng nói \"yêu cầu <số>\" (request_id) để xem chi tiết yêu cầu sửa chữa và các thiết bị trong đó, kèm tên máy; với kỹ thuật viên có cả tên khách hàng (UC-02, UC-07). KHÔNG dùng cho \"phiếu <số>\" (hãy dùng get_repair_record).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Mã yêu cầu sửa chữa"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      }
+    },
+    {
+      "name": "get_repair_record",
+      "kind": "read",
+      "roles": [
+        "TECHNICIAN",
+        "CUSTOMER"
+      ],
+      "description": "Dùng tool này khi người dùng hỏi về \"phiếu <số>\" (repair_id): xem trạng thái, chẩn đoán, chi phí/báo giá, kết quả sửa chữa, ai đang giữ phiếu (UC-02, UC-07, UC-08).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repair_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Mã phiếu sửa chữa"
+          }
+        },
+        "required": [
+          "repair_id"
+        ]
+      }
+    },
+    {
+      "name": "get_repair_history",
+      "kind": "read",
+      "roles": [
+        "TECHNICIAN",
+        "CUSTOMER"
+      ],
+      "description": "Xem lịch sử đổi trạng thái của một phiếu sửa chữa theo repair_id (UC-06). Trang tự hiện lịch sử thành dòng thời gian cho người dùng; chỉ cần tóm tắt một câu (trạng thái hiện tại, mốc gần nhất), không liệt kê lại từng mốc.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repair_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Mã phiếu sửa chữa"
+          }
+        },
+        "required": [
+          "repair_id"
+        ]
+      }
+    },
+    {
+      "name": "search_customers",
+      "kind": "read",
+      "roles": [
+        "TECHNICIAN"
+      ],
+      "description": "Tìm khách hàng theo tên, số điện thoại hoặc email để lấy customer_id khi tạo yêu cầu sửa chữa. Nhiều kết quả thì hỏi người dùng chọn, không tự đoán.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Tên, số điện thoại hoặc email của khách hàng"
+          }
+        },
+        "required": [
+          "keyword"
+        ]
+      }
+    },
+    {
+      "name": "search_product_variants",
+      "kind": "read",
+      "roles": [
+        "TECHNICIAN"
+      ],
+      "description": "Tìm thiết bị theo tên sản phẩm, hãng, phiên bản hoặc SKU để lấy variant_id khi tạo yêu cầu sửa chữa. Nhiều kết quả thì hỏi người dùng chọn, không tự đoán.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Tên sản phẩm, hãng, phiên bản hoặc SKU, ví dụ \"iPhone 15 128GB\""
+          }
+        },
+        "required": [
+          "keyword"
+        ]
+      }
+    },
+    {
+      "name": "record_diagnosis",
+      "kind": "write",
+      "roles": [
+        "TECHNICIAN"
+      ],
+      "description": "Ghi chẩn đoán, loại sửa chữa và chi phí cho phiếu (repair_id) đang Đang chẩn đoán; phiếu chuyển sang Chờ khách hàng xác nhận (UC-03). Gọi NGAY khi kỹ thuật viên đưa chẩn đoán hoặc báo giá (vd. \"Báo giá phiếu 9001: ...\", \"Phiếu 9001 bị ...\"), không cần đọc phiếu trước; người dùng sẽ xác nhận trên thẻ. \"không bảo hành\" / \"khách trả tiền\" là REPAIR, \"bảo hành\" / \"miễn phí\" là WARRANTY, \"1,5 triệu\" là 1500000.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repair_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Mã phiếu sửa chữa"
+          },
+          "diagnosis": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Kết quả chẩn đoán lỗi"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "WARRANTY",
+              "REPAIR"
+            ],
+            "description": "WARRANTY: bảo hành; REPAIR: sửa chữa không bảo hành"
+          },
+          "cost": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Chi phí báo cho khách, đơn vị VND"
+          }
+        },
+        "required": [
+          "repair_id",
+          "diagnosis",
+          "type",
+          "cost"
+        ]
+      }
+    },
+    {
+      "name": "update_repair_status",
+      "kind": "write",
+      "roles": [
+        "TECHNICIAN"
+      ],
+      "description": "Đổi trạng thái phiếu (repair_id): nhận việc / bắt đầu chẩn đoán (DIAGNOSING), không sửa được (UNREPAIRABLE, bắt buộc note), hoặc xác nhận bàn giao máy cho khách (RETURNED) (UC-04). Gọi NGAY khi kỹ thuật viên nói \"nhận phiếu\", \"nhận việc\", \"bắt đầu chẩn đoán\", \"không sửa được\" hoặc \"trả máy\" kèm mã phiếu — không cần đọc phiếu trước và không hỏi lại trong chat. Lưu ý: khi kỹ thuật viên chọn RETURNED, hệ thống ghi nhận bàn giao và gửi thông báo cho khách, cần thêm bên khách hàng xác nhận thì mới hoàn tất chuyển sang Đã trả máy (hoặc tự chốt sau 24 giờ). Sửa xong thì dùng complete_repair.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repair_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Mã phiếu sửa chữa"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DIAGNOSING",
+              "UNREPAIRABLE",
+              "RETURNED"
+            ],
+            "description": "DIAGNOSING: nhận việc; UNREPAIRABLE: không sửa được (bắt buộc note); RETURNED: xác nhận đã bàn giao máy (chờ khách hàng xác nhận)"
+          },
+          "note": {
+            "description": "Ghi chú; bắt buộc khi status là UNREPAIRABLE",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repair_id",
+          "status"
+        ],
+        "if": {
+          "properties": {
+            "status": {
+              "const": "UNREPAIRABLE"
+            }
+          },
+          "required": [
+            "status"
+          ]
+        },
+        "then": {
+          "required": [
+            "note"
+          ],
+          "properties": {
+            "note": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "confirm_device_returned",
+      "kind": "write",
+      "roles": [
+        "CUSTOMER"
+      ],
+      "description": "Khách hàng xác nhận đã nhận lại máy để hoàn tất chuyển sang Đã trả máy. Chỉ thực hiện được sau khi kỹ thuật viên đã xác nhận bàn giao máy trước đó.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repair_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Mã phiếu sửa chữa khách xác nhận đã nhận máy"
+          },
+          "note": {
+            "type": "string",
+            "description": "Ghi chú thêm của khách hàng (không bắt buộc)"
+          }
+        },
+        "required": [
+          "repair_id"
+        ]
+      }
+    },
+    {
+      "name": "complete_repair",
+      "kind": "write",
+      "roles": [
+        "TECHNICIAN"
+      ],
+      "description": "Hoàn tất sửa chữa và ghi kết quả cho phiếu (repair_id) đang Đang sửa chữa (UC-05). Gọi NGAY khi kỹ thuật viên báo \"sửa xong\" hoặc \"đã hoàn thành\" kèm kết quả (vd. \"Phiếu 9003 sửa xong rồi, đã thay pin mới\", \"Phiếu 9003 đã hoàn thành: thay bàn phím\"), không cần đọc phiếu trước và không bảo kỹ thuật viên tự gọi công cụ.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repair_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Mã phiếu sửa chữa"
+          },
+          "repair_result": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Kết quả sửa chữa"
+          }
+        },
+        "required": [
+          "repair_id",
+          "repair_result"
+        ]
+      }
+    },
+    {
+      "name": "submit_customer_decision",
+      "kind": "write",
+      "roles": [
+        "CUSTOMER"
+      ],
+      "description": "Khách hàng đồng ý (APPROVE) hoặc từ chối (REJECT) sửa chữa cho phiếu (repair_id) đang Chờ khách hàng xác nhận (UC-09). Gọi NGAY khi khách nói \"ok sửa\", \"đồng ý\", \"chấp nhận\", \"không sửa nữa\", \"không đồng ý\" hoặc \"huỷ sửa\" kèm mã phiếu (vd. \"Không sửa phiếu 9002 nữa\" -> REJECT, \"Huỷ sửa chữa phiếu 9002\" -> REJECT) — không đọc phiếu trước và KHÔNG hỏi xác nhận bằng chữ vì hệ thống sẽ hiện thẻ xác nhận. Không hoàn tác được.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repair_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Mã phiếu sửa chữa"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "APPROVE",
+              "REJECT"
+            ],
+            "description": "APPROVE: đồng ý sửa; REJECT: từ chối"
+          },
+          "note": {
+            "description": "Ghi chú của khách, ví dụ lý do từ chối",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repair_id",
+          "decision"
+        ]
+      }
+    }
+  ]
+}

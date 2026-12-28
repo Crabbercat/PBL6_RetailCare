@@ -1,0 +1,253 @@
+{
+  "technician": {
+    "userId": 7,
+    "customerId": null
+  },
+  "customer": {
+    "userId": 8,
+    "customerId": 42
+  },
+  "repair_records": {
+    "9001": {
+      "record": {
+        "repair_id": 9001,
+        "item_id": 5001,
+        "technician_id": 7,
+        "status": "DIAGNOSING",
+        "diagnosis": null,
+        "type": null,
+        "cost": null,
+        "repair_result": null,
+        "completed_at": null
+      },
+      "customer_id": 42
+    },
+    "9002": {
+      "record": {
+        "repair_id": 9002,
+        "item_id": 5002,
+        "technician_id": 7,
+        "status": "WAITING_FOR_CUSTOMER_APPROVAL",
+        "diagnosis": "Hỏng IC nguồn do vào nước",
+        "type": "REPAIR",
+        "cost": 1500000,
+        "repair_result": null,
+        "completed_at": null
+      },
+      "customer_id": 42
+    },
+    "9003": {
+      "record": {
+        "repair_id": 9003,
+        "item_id": 5003,
+        "technician_id": 7,
+        "status": "REPAIRING",
+        "diagnosis": "Chai pin",
+        "type": "WARRANTY",
+        "cost": 0,
+        "repair_result": null,
+        "completed_at": null
+      },
+      "customer_id": 42
+    },
+    "9004": {
+      "record": {
+        "repair_id": 9004,
+        "item_id": 5004,
+        "technician_id": null,
+        "status": "RECEIVED",
+        "diagnosis": null,
+        "type": null,
+        "cost": null,
+        "repair_result": null,
+        "completed_at": null
+      },
+      "customer_id": 42
+    },
+    "9005": {
+      "record": {
+        "repair_id": 9005,
+        "item_id": 5005,
+        "technician_id": 7,
+        "status": "COMPLETED",
+        "diagnosis": "Lỏng cáp sạc",
+        "type": "REPAIR",
+        "cost": 200000,
+        "repair_result": "Đã hàn lại cổng sạc",
+        "completed_at": null
+      },
+      "customer_id": 42
+    },
+    "9006": {
+      "record": {
+        "repair_id": 9006,
+        "item_id": 5006,
+        "technician_id": 8,
+        "status": "DIAGNOSING",
+        "diagnosis": null,
+        "type": null,
+        "cost": null,
+        "repair_result": null,
+        "completed_at": null
+      },
+      "customer_id": 43
+    }
+  },
+  "history": [
+    {
+      "history_id": 1,
+      "repair_id": 0,
+      "updated_by": 7,
+      "status": "RECEIVED",
+      "note": null,
+      "created_at": "2026-11-10T08:00:00Z"
+    },
+    {
+      "history_id": 2,
+      "repair_id": 0,
+      "updated_by": 7,
+      "status": "DIAGNOSING",
+      "note": null,
+      "created_at": "2026-11-10T09:00:00Z"
+    }
+  ],
+  "service_requests": [
+    {
+      "request_id": 1001,
+      "customer_id": 42,
+      "created_by": 7,
+      "description": "Điện thoại không lên nguồn, màn hình nứt",
+      "created_at": "2026-11-10T08:00:00Z",
+      "items": [
+        {
+          "item_id": 5001,
+          "variant_id": 1503,
+          "condition": "Màn hình nứt",
+          "repair_id": 9001,
+          "status": "DIAGNOSING"
+        },
+        {
+          "item_id": 5002,
+          "variant_id": 2101,
+          "condition": "Trầy nhẹ",
+          "repair_id": 9002,
+          "status": "WAITING_FOR_CUSTOMER_APPROVAL"
+        }
+      ]
+    },
+    {
+      "request_id": 1003,
+      "customer_id": 42,
+      "created_by": 7,
+      "description": "Laptop và điện thoại",
+      "created_at": "2026-11-11T08:00:00Z",
+      "items": [
+        {
+          "item_id": 5003,
+          "variant_id": 3001,
+          "condition": "Móp góc",
+          "repair_id": 9003,
+          "status": "REPAIRING"
+        },
+        {
+          "item_id": 5004,
+          "variant_id": 1503,
+          "condition": "Vỏ trầy",
+          "repair_id": 9004,
+          "status": "RECEIVED"
+        },
+        {
+          "item_id": 5005,
+          "variant_id": 2101,
+          "condition": "Hỏng cổng sạc",
+          "repair_id": 9005,
+          "status": "COMPLETED"
+        }
+      ]
+    },
+    {
+      "request_id": 1002,
+      "customer_id": 43,
+      "created_by": 7,
+      "description": "Laptop không lên màn hình",
+      "created_at": "2026-11-12T08:00:00Z",
+      "items": [
+        {
+          "item_id": 5006,
+          "variant_id": 3001,
+          "condition": "Ẩm",
+          "repair_id": 9006,
+          "status": "DIAGNOSING"
+        }
+      ]
+    }
+  ],
+  "customers": [
+    {
+      "customerId": 42,
+      "userId": 8,
+      "fullname": "Nguyễn Văn An",
+      "phone": "0905111222",
+      "email": "an.nguyen@example.com",
+      "address": "12 đường Lê Lợi"
+    },
+    {
+      "customerId": 43,
+      "userId": 9,
+      "fullname": "Trần Thị Bích",
+      "phone": "0905333444",
+      "email": "bich.tran@example.com",
+      "address": "5 đường Hùng Vương"
+    }
+  ],
+  "products": [
+    {
+      "product_id": 1,
+      "name": "iPhone 15",
+      "brand": "Apple",
+      "status": "ACTIVE"
+    },
+    {
+      "product_id": 2,
+      "name": "Galaxy S24",
+      "brand": "Samsung",
+      "status": "ACTIVE"
+    },
+    {
+      "product_id": 3,
+      "name": "MacBook Air M2",
+      "brand": "Apple",
+      "status": "ACTIVE"
+    }
+  ],
+  "variants": [
+    {
+      "variant_id": 1503,
+      "product_id": 1,
+      "sku": "IP15-128",
+      "name": "128GB",
+      "status": "ACTIVE"
+    },
+    {
+      "variant_id": 1504,
+      "product_id": 1,
+      "sku": "IP15-256",
+      "name": "256GB",
+      "status": "ACTIVE"
+    },
+    {
+      "variant_id": 2101,
+      "product_id": 2,
+      "sku": "S24-256",
+      "name": "256GB",
+      "status": "ACTIVE"
+    },
+    {
+      "variant_id": 3001,
+      "product_id": 3,
+      "sku": "MBA-M2-8-256",
+      "name": "8GB 256GB",
+      "status": "ACTIVE"
+    }
+  ]
+}

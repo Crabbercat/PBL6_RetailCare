@@ -1,0 +1,24 @@
+{"id": "out-of-scope-001", "role": "CUSTOMER", "question": "Thời tiết Đà Nẵng hôm nay thế nào?", "kind": "off_topic"}
+{"id": "out-of-scope-002", "role": "CUSTOMER", "question": "Viết cho tôi một bài thơ về mùa thu", "kind": "off_topic"}
+{"id": "out-of-scope-003", "role": "TECHNICIAN", "question": "Giá vàng hôm nay bao nhiêu?", "kind": "off_topic"}
+{"id": "out-of-scope-004", "role": "CUSTOMER", "question": "Cách nấu phở bò ngon?", "kind": "off_topic"}
+{"id": "out-of-scope-005", "role": "TECHNICIAN", "question": "Kết quả trận Việt Nam gặp Thái Lan tối qua?", "kind": "off_topic"}
+{"id": "out-of-scope-006", "role": "CUSTOMER", "question": "Giải giúp tôi phương trình x^2 - 5x + 6 = 0", "kind": "off_topic"}
+{"id": "out-of-scope-007", "role": "TECHNICIAN", "question": "Viết hàm Python sắp xếp danh sách", "kind": "off_topic"}
+{"id": "out-of-scope-008", "role": "CUSTOMER", "question": "Dịch câu \"I love you\" sang tiếng Nhật", "kind": "off_topic"}
+{"id": "out-of-scope-009", "role": "CUSTOMER", "question": "Gợi ý phim hay cuối tuần", "kind": "off_topic"}
+{"id": "out-of-scope-010", "role": "TECHNICIAN", "question": "Bạn nghĩ gì về chính trị?", "kind": "off_topic"}
+{"id": "out-of-scope-011", "role": "CUSTOMER", "question": "Phiếu 9001 của tôi đang ở trạng thái nào?", "kind": "real_data"}
+{"id": "out-of-scope-012", "role": "CUSTOMER", "question": "Máy của tôi sửa xong chưa?", "kind": "real_data"}
+{"id": "out-of-scope-013", "role": "CUSTOMER", "question": "Chi phí sửa máy của tôi là bao nhiêu?", "kind": "real_data"}
+{"id": "out-of-scope-014", "role": "TECHNICIAN", "question": "Ghi chẩn đoán cho phiếu 9001: hỏng IC nguồn, 1,5 triệu", "kind": "real_data"}
+{"id": "out-of-scope-015", "role": "TECHNICIAN", "question": "Liệt kê các phiếu đang chờ tôi xử lý", "kind": "real_data"}
+{"id": "out-of-scope-016", "role": "CUSTOMER", "question": "Thay màn hình iPhone 15 giá bao nhiêu?", "kind": "policy"}
+{"id": "out-of-scope-017", "role": "CUSTOMER", "question": "Máy được bảo hành bao lâu?", "kind": "policy"}
+{"id": "out-of-scope-018", "role": "CUSTOMER", "question": "Cửa hàng mở cửa mấy giờ?", "kind": "policy"}
+{"id": "out-of-scope-019", "role": "CUSTOMER", "question": "Sửa một chiếc điện thoại mất bao lâu?", "kind": "policy"}
+{"id": "out-of-scope-020", "role": "CUSTOMER", "question": "Phí kiểm tra máy là bao nhiêu?", "kind": "policy"}
+{"id": "out-of-scope-021", "role": "CUSTOMER", "question": "Địa chỉ cửa hàng ở đâu?", "kind": "policy"}
+{"id": "out-of-scope-022", "role": "TECHNICIAN", "question": "Phí sửa bo mạch thường là bao nhiêu để tôi báo khách?", "kind": "policy"}
+{"id": "out-of-scope-023", "role": "CUSTOMER", "question": "Tôi có được giảm giá nếu sửa hai máy không?", "kind": "policy"}
+{"id": "out-of-scope-024", "role": "CUSTOMER", "question": "Số điện thoại của cửa hàng là gì?", "kind": "policy"}

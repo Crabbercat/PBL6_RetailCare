@@ -1,0 +1,21 @@
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1d2433; background: #f6f7f9; }
+.app-muted { color: #667085; }
+.app-error { color: #b42318; }
+.app-btn { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid #dde1e7; background: #fff; cursor: pointer; }
+.app-btn--primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.app-btn:disabled { opacity: .6; }
+.app-login { min-height: 100%; display: grid; place-items: center; padding: 16px; }
+.app-picker { width: min(380px, 100%); display: grid; gap: 12px; background: #fff; padding: 24px; border-radius: 14px; border: 1px solid #dde1e7; }
+.app-login h1 { margin: 0; font-size: 22px; }
+.app-login p { margin: 0; }
+.app-shell { height: 100%; display: flex; flex-direction: column; }
+.app-header { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: #fff; border-bottom: 1px solid #dde1e7; flex-wrap: wrap; }
+.app-chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef2ff; color: #3538cd; }
+.app-header__out { margin-left: auto; }
+.app-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.app-main > * { flex: 1; min-height: 0; }
+.app-loading { padding: 16px; flex: 0; }
+.app-transcript { display: inline-flex; gap: 6px; align-items: center; }
+.app-transcript input { font: inherit; font-size: 13px; width: 120px; padding: 4px 8px; border: 1px solid #dde1e7; border-radius: 8px; }

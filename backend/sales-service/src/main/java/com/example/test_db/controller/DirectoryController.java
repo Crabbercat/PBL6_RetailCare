@@ -53,7 +53,7 @@ public class DirectoryController {
     @GetMapping("/{kind:brands|stores|offers}")
     public List<Map<String,Object>> list(@PathVariable String kind) {
         String filter = kind.equals("offers") ? Promotions.AVAILABLE : "active=true";
-        return db.queryForList("SELECT id,name,description,hours,code,mode,amount,minimum,starts,ends FROM directory WHERE kind=? AND "+filter+" ORDER BY name",kind);
+        return db.queryForList("SELECT id,name,description,hours,code,mode,amount,minimum,starts,ends,quota, (SELECT count(*) FROM coupon_uses u WHERE u.code=directory.code) AS used FROM directory WHERE kind=? AND "+filter+" ORDER BY name",kind);
     }
 
     @GetMapping("/manage/{kind:brands|stores|offers}")
@@ -67,6 +67,15 @@ public class DirectoryController {
         String code, String mode, @Positive @Digits(integer=13,fraction=2) BigDecimal amount,
         @PositiveOrZero @Digits(integer=13,fraction=2) BigDecimal minimum,
         @Positive Integer quota, LocalDate starts, LocalDate ends) {}
+
+    public record Visibility(@NotNull Boolean active) {}
+
+    @PatchMapping("/manage/{kind:brands|stores|offers}/{id}/visibility")
+    public void visibility(@PathVariable String kind, @PathVariable int id, @Valid @RequestBody Visibility change) {
+        guard.requireAdmin();
+        if (db.update("UPDATE directory SET active=? WHERE kind=? AND id=?", change.active(), kind, id) != 1)
+            throw new InvalidRequestException("Listing not found");
+    }
 
     @PostMapping("/manage/{kind:brands|stores|offers}")
     @Transactional

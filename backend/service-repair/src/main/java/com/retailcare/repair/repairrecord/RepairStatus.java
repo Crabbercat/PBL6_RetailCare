@@ -6,7 +6,7 @@ public enum RepairStatus {
 
     public boolean canMoveTo(RepairStatus next) {
         return switch (this) {
-            case RECEIVED -> next == DIAGNOSING;
+            case RECEIVED -> next == DIAGNOSING || next == CANCELLED;
             case DIAGNOSING -> next == WAITING_FOR_CUSTOMER_APPROVAL || next == UNREPAIRABLE;
             case WAITING_FOR_CUSTOMER_APPROVAL -> next == REPAIRING || next == CANCELLED;
             case REPAIRING -> next == COMPLETED || next == UNREPAIRABLE;

@@ -1,3 +1,34 @@
+import { AccountProduct, useCatalogIndex } from '../account/Purchases';
+import { listStaffCustomers, getOrderStatusHistory, type Customer } from '../../api/sales';
+import { listRepairPayments, type RepairPayment } from '../../api/repair';
+import type { CaseActivity } from '../../api/workflows';
+type Catalog = ReturnType<typeof useCatalogIndex>;
+
+function Contact({customer,id,shipping=false}:{customer?:Customer;id:number;shipping?:boolean}) {
+  return <><strong>{customer?.fullname || 'Customer'} #{id}</strong>
+    <small>{customer?.phone || 'Phone unavailable'}</small>
+    {shipping && <small>{customer?.address || 'Address unavailable'}</small>}</>;
+}
+
+function CaseLines({entry,catalog}:{entry:PaymentCase;catalog:Catalog}) {
+  const [lines,setLines]=useState<CaseActivity['lines']>();
+  const [items,setItems]=useState<OrderItem[]>([]);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    let current=true;
+    Promise.all([getOrderItems(entry.orderId),call<CaseActivity>('sales','/payment-cases/'+entry.caseId+'/activity')])
+      .then(([orderItems,data])=>{if(current){setItems(orderItems);setLines(data.lines)}})
+      .catch(e=>{if(current)setError(e.message)});
+    return ()=>{current=false};
+  },[entry.orderId,entry.caseId]);
+  if(!lines)return <p>{error || 'Loading return items?'}</p>;
+  return <>{!lines.length && <p>No individual return items recorded.</p>}{lines.map(line=>{
+    const item=items.find(i=>i.orderItemId===line.order_item_id);
+    return <div key={line.order_item_id}><AccountProduct product={item && catalog.get(item.variantId)} fallback={'Item #'+line.order_item_id}/>
+      Quantity: {line.quantity}{item && ' ? Unit price: '+money(item.unitPrice)}</div>
+  })}</>;
+}
+
 import { StatusBadge, StaffTable, StaffRow } from './StaffTable';
 import { DirectoryAdmin } from '../catalog/Directory';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -30,6 +61,9 @@ function RepairDetails({item,actor,busy,submit}:{
   item:RepairItem; actor:number; busy:boolean; submit:(e:FormEvent<HTMLFormElement>,id:number)=>void;
 }) {
   const [record,setRecord]=useState<RepairRecord>();
+  const [transactions,setTransactions]=useState<RepairPayment[]>([]);
+  const [paymentError,setPaymentError]=useState('');
+  useEffect(()=>{listRepairPayments(item.repairId).then(setTransactions).catch(e=>setPaymentError(e.message))},[item.repairId]);
   const [history,setHistory]=useState<RepairHistory[]>([]);
   const [error,setError]=useState('');
   const [action,setAction]=useState(actions[item.status][0]);
@@ -48,8 +82,14 @@ function RepairDetails({item,actor,busy,submit}:{
         <p>{record.technicianId?'Technician #'+record.technicianId:'Unassigned'}
           {record.diagnosis && ' · '+record.diagnosis+' · '+money(record.cost??0)}</p>
         {record.repairResult && <p>Result: {record.repairResult}</p>}
+        <h3>Payment history</h3>
+        {paymentError || (transactions.length ? <StaffTable columns={['Payment','Provider','Transaction','Amount','Status','Created']}>
+          {transactions.map(p=><tr key={p.paymentId}><td>#{p.paymentId}</td><td>{p.provider}</td><td>{p.providerTransactionId}</td><td>{money(p.amount)}</td><td><StatusBadge value={p.status}/></td><td>{accountTime(p.createdAt)}</td></tr>)}
+        </StaffTable> : 'No payments recorded.')}
+        <h3>Repair history</h3>
         {history.map(h=><p key={h.historyId}><small>{accountTime(h.createdAt)} · #{h.updatedBy}</small> · <StatusBadge value={h.status}/> — {h.note}</p>)}
         {record.status!==item.status ? <p>Repair changed. Refresh the queue.</p> :
+          item.status==='CANCELLED' && !record.technicianId ? <p>Cancelled before assignment.</p> :
           item.status==='RETURNED' ? <p>Device returned.</p> :
           record.handedOverAt || item.handedOverAt ? <p>Awaiting customer confirmation of pickup.</p> :
           !action ? <p>Awaiting customer approval.</p> :
@@ -73,25 +113,34 @@ function RepairDetails({item,actor,busy,submit}:{
 type Row = Record<string,string|number>;
 const sections = ['Repairs','Orders','Cases','Receiving','Access','Directory'];
 
-function SalesReview({order, payments, busy, save}:{
-  order:Order; payments:Payment[]; busy:boolean; save:(task:()=>Promise<unknown>)=>void;
+function SalesReview({order, customer, catalog, payments, busy, save}:{
+  order:Order; customer?:Customer; catalog:Catalog; payments:Payment[]; busy:boolean; save:(task:()=>Promise<unknown>)=>void;
 }) {
   const [items,setItems]=useState<OrderItem[]>();
   const [error,setError]=useState('');
   const id=order.orderId;
+  const [reason,setReason]=useState('');
+  const [rejection,setRejection]=useState('');
+  useEffect(()=>{
+    if(['CANCELLED','CANCELLING'].includes(order.status) || payments.some(p=>['FAILED','CANCELLED'].includes(p.status)))
+      getOrderStatusHistory(id).then(rows=>setRejection(rows.find(h=>h.reason?.startsWith('Rejected: '))?.reason || '')).catch(e=>setRejection(e.message));
+  },[id,order.status,payments.map(p=>p.status).join()]);
   const paid=payments.some(p=>['SUCCESS','PAID'].includes(p.status));
   const pending=payments.find(p=>p.status==='PENDING');
   const cod=pending?.method==='COD';
   const processing=order.status==='PROCESSING';
+  const rejectable=(order.status==='PENDING' && !payments.length) ||
+    (pending && !paid && (order.status==='CONFIRMED'||(processing&&cod)));
+
   function action(tone:"positive"|"danger"|"progress",title:string,task:()=>Promise<unknown>,warning='') {
-    return <button disabled={busy} className="btn" data-tone={tone} onClick={()=>{
+    return <button disabled={busy || (tone==='danger' && !reason.trim())} className="btn" data-tone={tone} onClick={()=>{
       if(window.confirm(title+' — Order #'+id+' · '+money(order.totalAmount)+'? '+warning)) save(task);
     }}>{title}</button>;
   }
   return <StaffRow title="Order items" cells={[
-    <strong>#{id}</strong>,accountTime(order.createdAt),'#'+order.customerId,money(order.totalAmount),
+    <strong>#{id}</strong>,accountTime(order.createdAt),<Contact customer={customer} id={order.customerId} shipping/>,money(order.totalAmount),
     payments.length ? payments.map(p=><div key={p.paymentId}>#{p.paymentId} · {p.method}<small>{money(p.amount)} · <StatusBadge value={p.status}/></small>{p.paidAt && <small>{accountTime(p.paidAt)}</small>}</div>) : 'Not recorded',
-    <><StatusBadge value={order.status}/>
+    <><StatusBadge value={order.status}/>{rejection && <small>{rejection}</small>}
       {pending && !cod && <small>Awaiting provider confirmation. Do not dispatch.</small>}
       {order.status==='CANCELLING' && <small>Waiting for inventory sync.</small>}</>
   ]} onOpen={()=>{
@@ -100,22 +149,29 @@ function SalesReview({order, payments, busy, save}:{
       void getOrderItems(id).then(setItems).catch(e=>setError(e.message));
     }
   }} actions={<>
+      {rejectable && <input aria-label="Rejection reason" placeholder="Rejection reason" maxLength={200} value={reason} onChange={e=>setReason(e.target.value)}/>}
       {order.status==='PENDING' && action('progress','Confirm order',()=>updateOrderStatus(id,'CONFIRMED'))}
-      {order.status==='PENDING' && !payments.length && action('danger','Reject order',()=>updateOrderStatus(id,'CANCELLED'),'Release stock.')}
+      {order.status==='PENDING' && !payments.length && action('danger','Reject order',()=>updateOrderStatus(id,'CANCELLED',reason.trim()),'Release stock.')}
       {order.status==='CONFIRMED' && (paid || cod) && action('progress','Approve for delivery',()=>updateOrderStatus(id,'PROCESSING'))}
       {processing && cod && !paid && pending.amount===order.totalAmount &&
         action('positive','Confirm cash received',()=>updatePaymentStatus(pending.paymentId,'SUCCESS'),'Only confirm after collecting the full amount.')}
       {pending && !paid && (order.status==='CONFIRMED' || (processing && cod)) &&
-        action('danger',processing?'Delivery failed':'Reject checkout',()=>updatePaymentStatus(pending.paymentId,processing?'FAILED':'CANCELLED'),
+        action('danger',processing?'Delivery failed':'Reject checkout',()=>updatePaymentStatus(pending.paymentId,processing?'FAILED':'CANCELLED',reason.trim()),
           'Cancel unpaid checkout and return stock. Confirm only if no funds were received and goods are back in stock.')}
       {processing && paid && action('positive','Complete order',()=>updateOrderStatus(id,'COMPLETED'),'Confirm the customer received the goods.')}
     </>}>
-    {items ? <StaffTable columns={['Variant','Quantity','Unit price','Subtotal']}>
-      {items.map(i=><tr key={i.orderItemId}><td>#{i.variantId}</td><td>{i.quantity}</td><td>{money(i.unitPrice)}</td><td>{money(i.subtotal)}</td></tr>)}
+    {items ? <StaffTable columns={['Product','Quantity','Unit price','Subtotal']}>
+      {items.map(i=><tr key={i.orderItemId}><td><AccountProduct product={catalog.get(i.variantId)} fallback={'Variant #'+i.variantId}/></td><td>{i.quantity}</td><td>{money(i.unitPrice)}</td><td>{money(i.subtotal)}</td></tr>)}
     </StaffTable> : error || 'Loading…'}
   </StaffRow>;
 }
 export default function Operations() {
+  const {user}=useAuth();
+  if(!user || ![1,2,3].includes(user.roleId)) return <p>Staff access required.</p>;
+  return <StaffWorkspace key={user.userId+':'+user.roleId}/>;
+}
+
+function StaffWorkspace() {
   const {user} = useAuth();
   const [section,setSection] = useState('Repairs');
   const [query,setQuery]=useState('');
@@ -134,13 +190,31 @@ export default function Operations() {
   const [role,setRole] = useState('');
   const [operations,setOperations] = useState<Record<number,Row[]>>({});
   const admin=user?.roleId===1;
+  const manager=admin || user?.roleId===2;
+  const catalog=useCatalogIndex();
+  const [customers,setCustomers]=useState(new Map<number,Customer>());
+  const [tech,setTech]=useState('');
+  const [userRole,setUserRole]=useState('');
+  const [techIds,setTechIds]=useState(new Map<number,number|null>());
+  const [linkedOrder,setLinkedOrder]=useState<number>();
   async function reload(tab:string) {
+    if(tab==='Orders'||tab==='Repairs') {
+      const people=await listStaffCustomers();
+      setCustomers(new Map(people.map(c=>[c.customerId,c])));
+    }
     if(tab==='Orders') {
       const [sales,receipts]=await Promise.all([listStaffOrders(),listStaffPayments()]);
       setOrders(sales); setPayments(receipts);
     }
-    if(tab==='Repairs') setRepairs(await listServiceRequests());
-    if(tab==='Cases') setCases(await call<PaymentCase[]>('sales','/payment-cases'));
+    if(tab==='Repairs') {
+      const requests=await listServiceRequests();
+      setRepairs(requests);
+      setTechIds(new Map(requests.flatMap(r=>r.items.map(i=>[i.repairId,i.technicianId??null] as const))));
+    }
+    if(tab==='Cases') {
+      const [entries,receipts]=await Promise.all([call<PaymentCase[]>('sales','/payment-cases'),listStaffPayments()]);
+      setCases(entries);setPayments(receipts);
+    }
     if(tab==='Access') {
       setUsers(await call<Row[]>('identity','/users'));
       setRoles(await call<Row[]>('identity','/roles'));
@@ -164,14 +238,14 @@ export default function Operations() {
   const allJobs=repairs.flatMap(r=>r.items.map(item=>({r,item})));
   const rows=section==='Repairs'?allJobs.map(job=>job.item):section==='Orders'?orders:cases;
   const matches=(state:string,fields:unknown[])=>(!status||status===state)&&fields.join(' ').toLowerCase().includes(query.trim().toLowerCase());
-  const jobs=allJobs.filter(({r,item})=>matches(item.status,[item.repairId,r.requestId,r.customerId,item.variantId,item.unitId,r.description,item.condition]));
+  const jobs=allJobs.filter(({r,item})=> (!tech || String(techIds.get(item.repairId))===tech) && matches(item.status,[customers.get(r.customerId)?.fullname,customers.get(r.customerId)?.phone,item.repairId,r.requestId,r.customerId,item.variantId,item.unitId,r.description,item.condition]));
   const filteredCases=cases.filter(c=>matches(c.status,[c.caseId,c.orderId,c.type,c.reason]));
   const byOrder=new Map<number,Payment[]>();
   for(const p of payments) {
     if(!byOrder.has(p.orderId)) byOrder.set(p.orderId,[]);
     byOrder.get(p.orderId)!.push(p);
   }
-  const salesRows=orders.filter(o=>matches(o.status,['#'+o.orderId,o.customerId,
+  const salesRows=orders.filter(o=>(!linkedOrder || o.orderId===linkedOrder) && matches(o.status,[customers.get(o.customerId)?.fullname,customers.get(o.customerId)?.phone,customers.get(o.customerId)?.address,'#'+o.orderId,o.customerId,
     ...(byOrder.get(o.orderId)??[]).flatMap(p=>[p.method,p.status,p.paymentId])]));
   const count=section==='Orders'?salesRows.length:section==='Repairs'?jobs.length:filteredCases.length;
   function repair(e:FormEvent<HTMLFormElement>,id:number) {
@@ -201,9 +275,14 @@ export default function Operations() {
     <nav className="ops-tabs" aria-label="Workspace">
       {sections.slice(0,admin?6:4).map(tab=>
         <button key={tab} disabled={busy} aria-current={tab===section?'page':undefined}
-          onClick={()=>{setSection(tab);setQuery('');setStatus('');setNotice('');}}>{tab}</button>)}
+          onClick={()=>{setLinkedOrder(undefined);setTech('');setUserRole('');setSection(tab);setQuery('');setStatus('');setNotice('');}}>{tab}</button>)}
     </nav>
     {queue && <div className="ops-tools">
+      {linkedOrder && <button className="btn btn--ghost" onClick={()=>setLinkedOrder(undefined)}>All orders</button>}
+      {section==='Repairs' && <select aria-label="Technician" value={tech} onChange={e=>setTech(e.target.value)}>
+        <option value="">All technicians</option><option value="null">Unassigned</option>
+        {[...new Set(techIds.values())].map(id=>id!=null && <option key={id} value={id}>Technician #{id}</option>)}
+      </select>}
       <strong>{section} · {count} of {rows.length}</strong>
       <input type="search" aria-label="Search queue" placeholder={section==='Orders'?'Order, customer, payment or method':section==='Repairs'?'Repair, customer, device or issue':'Case, order, type or reason'} value={query} onChange={e=>setQuery(e.target.value)}/>
       <select aria-label="Filter by status" value={status} onChange={e=>setStatus(e.target.value)}>
@@ -213,26 +292,29 @@ export default function Operations() {
       <button className="btn btn--ghost" disabled={busy} onClick={()=>void run(()=>reload(section))}>Refresh</button>
     </div>}
     {busy && <p role="status">Working…</p>}{notice && <p role="alert">{notice}</p>}
-    {section==='Orders' && <StaffTable key={JSON.stringify([section,query,status])} columns={['Order','Created','Customer','Total','Payment','Status','Actions']}>{salesRows.map(order=><SalesReview key={order.orderId} order={order}
+    {section==='Orders' && <StaffTable key={JSON.stringify([section,query,status])} columns={['Order','Created','Customer','Total','Payment','Status','Actions']}>{salesRows.map(order=><SalesReview key={order.orderId} order={order} catalog={catalog} customer={customers.get(order.customerId)}
       payments={byOrder.get(order.orderId)??[]} busy={busy} save={task=>void run(task,true)}/>)}</StaffTable>}
     {queue && !busy && !failed && !count &&
-      <section className="account-section">{rows.length ? <>No matches.<button className="btn btn--ghost" onClick={()=>{setQuery('');setStatus('');}}>Clear filters</button></> : 'No '+section.toLowerCase()+' in this queue.'}</section>}
-    {section==='Repairs' && <StaffTable key={JSON.stringify([section,query,status])} columns={['Repair','Request','Customer','Device','Issue','Status','Actions']}>
+      <section className="account-section">{rows.length ? <>No matches.<button className="btn btn--ghost" onClick={()=>{setQuery('');setStatus('');setTech('');setLinkedOrder(undefined);}}>Clear filters</button></> : 'No '+section.toLowerCase()+' in this queue.'}</section>}
+    {section==='Repairs' && <StaffTable key={JSON.stringify([section,query,status,tech])} columns={['Repair','Request','Customer','Device','Issue','Status','Actions']}>
       {jobs.map(({r,item})=><StaffRow key={item.repairId} title="Details & actions" cells={[
-        <strong>#{item.repairId}</strong>,<>#{r.requestId}<small>{accountTime(r.createdAt)}</small></>,'#'+r.customerId,
-        <>Variant #{item.variantId}{item.unitId && <small>Unit #{item.unitId}</small>}</>,
-        <>{r.description}<small>{item.condition}</small></>,<StatusBadge value={item.status}/>
+        <strong>#{item.repairId}</strong>,<>#{r.requestId}<small>{accountTime(r.createdAt)}</small></>,<Contact customer={customers.get(r.customerId)} id={r.customerId}/>,
+        <><AccountProduct product={catalog.get(item.variantId)} fallback={'Variant #'+item.variantId}/>{item.unitId && <small>Unit #{item.unitId}</small>}</>,
+        <>{r.description}<small>{item.condition}</small></>,<><StatusBadge value={item.status}/><small>{!techIds.has(item.repairId)?'Assignment unknown':techIds.get(item.repairId)?'Technician #'+techIds.get(item.repairId):'Unassigned'}</small></>
       ]}>
         <RepairDetails key={item.status+String(item.handedOverAt)} item={item} actor={actor} busy={busy} submit={repair}/>
       </StaffRow>)}
     </StaffTable>}
     {section==='Cases' && <StaffTable key={JSON.stringify([section,query,status])} columns={['Case','Order','Type','Amount','Reason','Status','Actions']}>
       {filteredCases.map(c=><StaffRow key={c.caseId} title="Review case" cells={[
-        <><strong>#{c.caseId}</strong><small>{accountTime(c.createdAt)}</small></>,'#'+c.orderId,label(c.type),money(c.amount),
+        <><strong>#{c.caseId}</strong><small>{accountTime(c.createdAt)}</small></>,<button className="btn btn--ghost" disabled={busy} onClick={()=>{setLinkedOrder(c.orderId);setQuery('');setStatus('');setSection('Orders')}}>#{c.orderId}</button>,label(c.type),money(c.amount),
         <>{c.reason}{c.decisionReason && <small>Decision: {c.decisionReason}</small>}</>,<StatusBadge value={c.status}/>
       ]}>
+      <h3>Original payment</h3>
+      {payments.filter(p=>p.orderId===c.orderId && (!c.paymentId||p.paymentId===c.paymentId)).map(p=><p key={p.paymentId}>#{p.paymentId} ? {p.method} ? {money(p.amount)} ? <StatusBadge value={p.status}/> {p.paidAt && accountTime(p.paidAt)}</p>)}
+      {c.type==='RETURN' && <CaseLines entry={c} catalog={catalog}/>}
       <CaseActivityPanel id={c.caseId} staff open={['REQUESTED','PENDING'].includes(c.status)}/>
-      {['REQUESTED','PENDING'].includes(c.status) && <form className="inline-form" onSubmit={e=>{
+      {manager && ['REQUESTED','PENDING'].includes(c.status) && <form className="inline-form" onSubmit={e=>{
         e.preventDefault();const f=new FormData(e.currentTarget);
         void run(()=>call('sales','/payment-cases/'+c.caseId+'/approval','PATCH',{approved:f.get('decision')==='Approve',decisionReason:f.get('reason')}),true);
       }}><input name="reason" aria-label="Decision reason" placeholder="Decision reason" required/>
@@ -240,7 +322,7 @@ export default function Operations() {
       <button disabled={busy} className="btn btn--ghost" onClick={()=>sync(c.caseId)}>Check inventory sync</button>
       {operations[c.caseId]?.map(o=><p key={o.operationId}>#{o.operationId} · <StatusBadge value={String(o.status)}/> · {o.lastError}</p>)}
       {operations[c.caseId]?.length===0 && <p>No inventory operations.</p>}
-      {c.status==='APPROVED' && !!operations[c.caseId]?.length && <button disabled={busy} className="btn" data-tone="warning" onClick={()=>sync(c.caseId,true)}>Retry inventory sync</button>}
+      {manager && c.status==='APPROVED' && !!operations[c.caseId]?.length && <button disabled={busy} className="btn" data-tone="warning" onClick={()=>sync(c.caseId,true)}>Retry inventory sync</button>}
     </StaffRow>)}</StaffTable>}
     {section==='Receiving' && <PurchaseOrders canApprove={user.roleId!==3}/>}
     {section==='Directory' && admin && <DirectoryAdmin/>}
@@ -259,8 +341,14 @@ export default function Operations() {
           <label>Notification<textarea required name="message"/></label>
           <button className="btn btn--primary" disabled={busy}>Send notification</button>
         </form>
-        <StaffTable columns={['User ID','Username','Email','Role']}>
-          {users.map(u=><tr key={u.userId}><td>#{u.userId}</td><td>{u.username}</td><td>{u.email}</td><td>{roles.find(r=>r.roleId===u.roleId)?.roleName??'#'+u.roleId}</td></tr>)}
+        <div className="ops-tools"><input type="search" placeholder="Search accounts" aria-label="Search accounts" value={query} onChange={e=>setQuery(e.target.value)}/>
+          <select aria-label="Filter by role" value={userRole} onChange={e=>setUserRole(e.target.value)}><option value="">All roles</option>{roles.map(r=><option value={r.roleId} key={r.roleId}>{r.roleName}</option>)}</select></div>
+        <StaffTable key={JSON.stringify([query,userRole])} columns={['User ID','Username','Email','Role','Status','Actions']}>
+          {users.filter(u=>(!userRole||String(u.roleId)===userRole)&&matches(String(u.status),[u.userId,u.username,u.email,u.status])).map(u=><tr key={u.userId}><td>#{u.userId}</td><td>{u.username}</td><td>{u.email}</td><td>{roles.find(r=>r.roleId===u.roleId)?.roleName??'#'+u.roleId}</td><td><StatusBadge value={String(u.status)}/></td>
+          <td>{u.userId!==actor && ['ACTIVE','INACTIVE'].includes(String(u.status)) && <button className="btn" data-tone={u.status==='ACTIVE'?'danger':'positive'} disabled={busy} onClick={()=>{
+            const active=u.status!=='ACTIVE';
+            if(window.confirm((active?'Activate ':'Deactivate ')+u.username+'?'))access('/users/'+u.userId+'/status','PATCH',{active});
+          }}>{u.status==='ACTIVE'?'Deactivate':'Activate'}</button>}</td></tr>)}
         </StaffTable>
         <form className="profile-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);access('/users','POST',{username:f.get('username'),email:f.get('email'),password:f.get('password'),roleId:Number(f.get('role'))});e.currentTarget.reset();}}>
           <label>Username<input name="username" required/></label><label>Email<input name="email" type="email" required/></label>

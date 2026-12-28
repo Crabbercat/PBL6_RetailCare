@@ -35,3 +35,10 @@ export async function markNotificationRead(id: number) {
   return displayNotification(item);
 }
 export function deleteNotification(id: number) { return request<void>(`/notifications/${id}`, { method: 'DELETE' }); }
+
+export function notificationTarget(message:string) {
+  const order=/^(?:Order|Đơn hàng)\s*#(\d+)\b/i.exec(message.trim());
+  if(order) return '/orders/'+order[1];
+  const repair=/^(?:Repair|Phiếu sửa chữa)\s*#(\d+)\b/i.exec(message.trim());
+  return repair ? '/repair?repair='+repair[1] : null;
+}

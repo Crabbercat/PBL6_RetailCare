@@ -37,6 +37,11 @@ properties:
     type: string
     enum: [RECEIVED, DIAGNOSING, WAITING_FOR_CUSTOMER_APPROVAL, CANCELLED, REPAIRING, COMPLETED, UNREPAIRABLE, RETURNED]
     description: Trạng thái hiện tại của phiếu sửa chữa (luôn là RECEIVED khi vừa tạo)
+  technician_id:
+    type: integer
+    format: int64
+    nullable: true
+    description: Assigned technician user ID, null until accepted.
   handed_over_at:
     type: string
     format: date-time

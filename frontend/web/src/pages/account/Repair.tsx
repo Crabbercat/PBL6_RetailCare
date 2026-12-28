@@ -2,7 +2,7 @@ import { StaffTable as AccountTable, StatusBadge } from '../admin/StaffTable';
 import { AccountProduct, useCatalogIndex } from './Purchases';
 import { accountTime } from './accountTime';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { listCustomers, listProductUnits, type ProductUnit } from '../../api/sales';
 import { createServiceRequest, getRepairHistory, getRepairRecord, listRepairPayments, listServiceRequests, payRepair, submitCustomerDecision, updateRepairStatus, type RepairHistory, type RepairPayment, type RepairRecord, type ServiceRequest } from '../../api/repair';
 import { useAuth } from '../../auth/AuthContext';
@@ -17,7 +17,10 @@ export default function Repair() {
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [units, setUnits] = useState<ProductUnit[]>([]);
   const [items, setItems] = useState<ServiceRequest[]>([]);
-  const [selectedRepairId, setSelectedRepairId] = useState<number | null>(null);
+  const [params,setParams]=useSearchParams();
+  const requested=params.get('repair');
+  const selectedRepairId=requested ? Number(requested) : items[0]?.items[0]?.repairId;
+  const version=useRef(0);
   const [record, setRecord] = useState<RepairRecord | null>(null);
   const [history, setHistory] = useState<RepairHistory[]>([]);
   const [payments, setPayments] = useState<RepairPayment[]>([]);
@@ -32,7 +35,7 @@ export default function Repair() {
 
   const loadRequests = useCallback((id?: number) => listServiceRequests(id).then((next) => {
     setItems(next);
-    setSelectedRepairId((current) => current ?? next[0]?.items[0]?.repairId ?? null);
+
   }), []);
 
   useEffect(() => {
@@ -56,11 +59,13 @@ export default function Repair() {
     if (!selectedRepairId) return;
     if (isCustomer && !customerId) return;
     const scope = isCustomer ? (customerId ?? undefined) : undefined;
+    const request=++version.current;
     const [nextRecord, nextHistory, nextPayments] = await Promise.all([
       getRepairRecord(selectedRepairId, scope),
       getRepairHistory(selectedRepairId),
       listRepairPayments(selectedRepairId, scope),
     ]);
+    if(request!==version.current) return;
     setRecord(nextRecord); setHistory(nextHistory); setPayments(nextPayments);
   }, [selectedRepairId, isCustomer, customerId]);
 
@@ -68,8 +73,15 @@ export default function Repair() {
     if (!selectedRepairId) return;
     if (isCustomer && !customerId) return;
     setDetailError('');
-    refreshDetail().catch((reason) => setDetailError(reason instanceof Error ? reason.message : 'Unable to load repair details'));
+    let active=true;
+    setRecord(null);setHistory([]);setPayments([]);
+    refreshDetail().catch(reason=>{if(active)setDetailError(reason instanceof Error?reason.message:'Unable to load repair details')});
+    return ()=>{active=false;version.current++;};
   }, [selectedRepairId, isCustomer, customerId, refreshDetail]);
+
+  useEffect(()=>{
+    if(requested && record?.repairId===selectedRepairId) document.getElementById('repair-detail')?.scrollIntoView({block:'center'});
+  },[requested,record?.repairId,selectedRepairId]);
 
   const refreshAll = useCallback(() => {
     const scope = isCustomer ? (customerId ?? undefined) : undefined;
@@ -94,7 +106,8 @@ export default function Repair() {
       if (pendingRequest.current?.payload !== payload) {
         pendingRequest.current = { payload, key: crypto.randomUUID() };
       }
-      await createServiceRequest(command, pendingRequest.current.key);
+      const created=await createServiceRequest(command, pendingRequest.current.key);
+      if(created.items[0]) setParams({repair:String(created.items[0].repairId)});
       pendingRequest.current = null;
       setVariantId('');
       setDescription('');
@@ -105,10 +118,10 @@ export default function Repair() {
     finally { setSaving(false); }
   };
 
-  const decide = async (decision: 'APPROVE' | 'REJECT') => {
+  const decide = async (decision: 'APPROVE' | 'REJECT' | 'CANCEL') => {
     if (!record || !customerId) return;
     setSaving(true); setDetailError('');
-    try { await submitCustomerDecision(record.repairId, customerId, decision); await refreshDetail(); await loadRequests(customerId); }
+    try { await submitCustomerDecision(record.repairId, customerId, decision,decision==='CANCEL'?'Cancelled before technician assignment':undefined); await refreshDetail(); await loadRequests(customerId); }
     catch (reason) { setDetailError(reason instanceof Error ? reason.message : 'Unable to update repair decision'); }
     finally { setSaving(false); }
   };
@@ -146,7 +159,7 @@ export default function Repair() {
   const pendingReturnRepairIds = isCustomer
     ? items.flatMap((req) => req.items.filter((i) => returnableStatuses.has(i.status) && Boolean(i.handedOverAt)).map((i) => i.repairId))
     : [];
-  const isReturnableRecord = record !== null && returnableStatuses.has(record.status);
+  const isReturnableRecord = record !== null && !(record.status==='CANCELLED' && !record.technicianId) && returnableStatuses.has(record.status);
   const canTechnicianHandover = !isCustomer && isReturnableRecord && !record.handedOverAt
     && (record.status !== 'COMPLETED' || remaining <= 0);
   const canCustomerConfirmReturn = isCustomer && isReturnableRecord && Boolean(record.handedOverAt)
@@ -176,15 +189,19 @@ export default function Repair() {
                 <td><AccountProduct product={catalog.get(repair.variantId)} fallback={'Device #'+repair.variantId}/><small>{units.find(u=>u.unitId===repair.unitId)?.serialNumber}</small></td>
                 <td>{item.description}<small>{repair.condition}</small></td>
                 <td><StatusBadge value={repair.status}/></td>
-                <td><button type="button" className="btn btn--ghost" onClick={()=>setSelectedRepairId(repair.repairId)}>View repair</button></td>
+                <td><button type="button" className="btn btn--ghost" onClick={()=>setParams({repair:String(repair.repairId)})}>View repair</button></td>
               </tr>))}
             </AccountTable>
           ) : <p>No repair requests yet.</p>}
         </section>
         {detailError && <p className="form-error" role="alert">{detailError}</p>}
-        {record && (
+        {record && record.repairId===selectedRepairId && (
           <section className="account-section">
-            <h2>Repair #{record.repairId}</h2>
+            <h2 id="repair-detail">Repair #{record.repairId}</h2>
+            {isCustomer && record.status==='RECEIVED' && !record.technicianId &&
+              <button className="btn btn--ghost" disabled={saving} onClick={()=>{
+                if(window.confirm('Cancel repair #'+record.repairId+' before technician assignment?')) void decide('CANCEL');
+              }}>Cancel request</button>}
             {items.flatMap(r=>r.items).filter(i=>i.repairId===record.repairId).map(i=><AccountProduct key={i.repairId} product={catalog.get(i.variantId)} fallback={'Device #'+i.variantId}/>)}
             <p>Status: <StatusBadge value={record.status}/></p>
             <p>Classification: {record.type ?? 'Pending diagnosis'}</p>
@@ -222,6 +239,13 @@ export default function Repair() {
                 <p><small>The technician confirmed the handover. If you do not confirm receipt within 24 hours, the system will confirm it automatically.</small></p>
               </div>
             )}
+            <h3>Payment history</h3>
+            <p>Paid: {money(paid)} · Remaining: {record.cost==null?'Not quoted':money(Math.max(0,remaining))}</p>
+            {payments.length ? <AccountTable columns={['Payment','Provider','Transaction','Amount','Date','Status']}>
+              {payments.map(p=><tr key={p.paymentId}><td>#{p.paymentId}<small>Repair #{p.repairId} · Customer #{p.customerId}</small></td>
+                <td>{p.provider}</td><td>{p.providerTransactionId || '—'}</td><td>{money(Number(p.amount))}</td>
+                <td>{accountTime(p.createdAt)}</td><td><StatusBadge value={p.status}/></td></tr>)}
+            </AccountTable>:<p>No payment transactions yet.</p>}
             <h3>Status history</h3>
             {history.length ? (
               <ol className="timeline">

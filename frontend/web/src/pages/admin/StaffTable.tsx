@@ -55,7 +55,7 @@ export function StaffRow({cells, actions, title, children, onOpen}: {
 const tones:Record<string,string> = {
   VERIFIED:'positive', UNVERIFIED:'warning', NEW:'progress', VALID:'positive', SOLD:'positive', SUCCESS:'positive', SUCCEEDED:'positive', PAID:'positive', COMPLETED:'positive',
   APPROVED:'positive', RETURNED:'positive', PUBLISHED:'positive', ACTIVE:'positive', YES:'positive',
-  FAILED:'danger', REJECTED:'danger', CANCELLED:'danger', UNREPAIRABLE:'danger', EXPIRED:'danger',
+  HIDDEN:'warning', INACTIVE:'danger', FAILED:'danger', REJECTED:'danger', CANCELLED:'danger', UNREPAIRABLE:'danger', EXPIRED:'danger',
   PENDING:'warning', REQUESTED:'warning', WAITING_FOR_CUSTOMER_APPROVAL:'warning',
   CANCELLING:'warning', SCHEDULED:'warning', PENDING_APPROVAL:'warning',
   CONFIRMED:'progress', PROCESSING:'progress', RESERVING:'progress', COMMITTING:'progress',

@@ -3,7 +3,7 @@ import { repairApiUrl } from './baseUrls';
 import { authFetch } from './authFetch';
 
 export type RepairStatus = 'RECEIVED' | 'DIAGNOSING' | 'WAITING_FOR_CUSTOMER_APPROVAL' | 'CANCELLED' | 'REPAIRING' | 'COMPLETED' | 'UNREPAIRABLE' | 'RETURNED';
-export type RepairItem = { itemId: number; unitId?: number | null; variantId: number; condition: string; repairId: number; status: RepairStatus; handedOverAt?: string | null };
+export type RepairItem = { technicianId?: number | null; itemId: number; unitId?: number | null; variantId: number; condition: string; repairId: number; status: RepairStatus; handedOverAt?: string | null };
 export type ServiceRequest = { requestId: number; customerId: number; createdBy: number; description: string; createdAt: string; items: RepairItem[] };
 export type RepairRecord = { repairId: number; itemId: number; technicianId: number | null; status: RepairStatus; diagnosis: string | null; type: 'WARRANTY' | 'REPAIR' | null; cost: number | null; repairResult: string | null; completedAt: string | null; handedOverAt?: string | null };
 export type RepairHistory = { historyId: number; repairId: number; updatedBy: number; status: RepairStatus; note: string | null; createdAt: string };
@@ -38,7 +38,7 @@ export function getRepairRecord(repairId: number, customerId?: number) { return 
 export function getRepairHistory(repairId: number) { return request<RepairHistory[]>(`/repair-records/${repairId}/history`); }
 export function updateRepairStatus(repairId: number, updatedBy: number, status: RepairStatus, note?: string) { return request<RepairRecord>(`/repair-records/${repairId}/status`, { method: 'PATCH', headers: { 'Idempotency-Key': key() }, body: JSON.stringify({ repairId, updatedBy, status, note }) }); }
 export function recordDiagnosis(repairId: number, updatedBy: number, diagnosis: string, type: 'WARRANTY' | 'REPAIR', cost: number) { return request<RepairRecord>(`/repair-records/${repairId}/diagnosis`, { method: 'PUT', headers: { 'Idempotency-Key': key() }, body: JSON.stringify({ repairId, updatedBy, diagnosis, type, cost }) }); }
-export function submitCustomerDecision(repairId: number, customerId: number, decision: 'APPROVE' | 'REJECT', note?: string) { return request<RepairRecord>(`/repair-records/${repairId}/decision`, { method: 'POST', headers: { 'Idempotency-Key': key() }, body: JSON.stringify({ repairId, customerId, decision, note }) }); }
+export function submitCustomerDecision(repairId: number, customerId: number, decision: 'APPROVE' | 'REJECT' | 'CANCEL', note?: string) { return request<RepairRecord>(`/repair-records/${repairId}/decision`, { method: 'POST', headers: { 'Idempotency-Key': key() }, body: JSON.stringify({ repairId, customerId, decision, note }) }); }
 export function completeRepair(repairId: number, updatedBy: number, repairResult: string) { return request<RepairRecord>(`/repair-records/${repairId}/completion`, { method: 'PUT', headers: { 'Idempotency-Key': key() }, body: JSON.stringify({ repairId, updatedBy, repairResult }) }); }
 export function listRepairPayments(repairId: number, customerId?: number) { return request<RepairPayment[]>(`/repair-records/${repairId}/payments${customerId ? `?customerId=${customerId}` : ''}`); }
 export function payRepair(repairId: number, customerId: number, amount: number) { return request<RepairPayment>(`/repair-records/${repairId}/payments`, { method: 'POST', headers: { 'Idempotency-Key': key() }, body: JSON.stringify({ customerId, amount }) }); }

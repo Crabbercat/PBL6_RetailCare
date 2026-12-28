@@ -339,6 +339,22 @@ class RepairRecordServiceTest {
         assertError(() -> service.history(Caller.customer(OTHER_CUSTOMER_USER), REPAIR_ID), CodeEnum.FORBIDDEN);
     }
 
+    @Test
+    void customerCanCancelBeforePickup() {
+        RepairRecord record = givenRecord(RepairStatus.RECEIVED, null);
+        service.submitDecision(Caller.customer(CUSTOMER_USER), REPAIR_ID, KEY,
+                decision(CustomerDecisionCommand.DecisionEnum.CANCEL));
+        assertThat(record.getStatus()).isEqualTo(RepairStatus.CANCELLED);
+        assertThat(savedHistory().getUpdatedBy()).isEqualTo(CUSTOMER);
+    }
+
+    @Test
+    void cannotCancelAfterPickup() {
+        givenRecord(RepairStatus.DIAGNOSING, TECHNICIAN);
+        assertError(() -> service.submitDecision(Caller.customer(CUSTOMER_USER), REPAIR_ID, KEY,
+                decision(CustomerDecisionCommand.DecisionEnum.CANCEL)), CodeEnum.INVALID_TRANSITION);
+    }
+
     private RepairRecord givenRecord(RepairStatus status, Long technicianId) {
         RepairRecord record = newRecord(status, technicianId);
         when(records.findLockedByRepairId(REPAIR_ID)).thenReturn(Optional.of(record));

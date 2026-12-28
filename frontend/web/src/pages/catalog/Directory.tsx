@@ -16,6 +16,22 @@ const titles = {offers:'Deals', brands:'Brands', stores:'Retail locations'};
 const money = (n:number) => Number(n).toLocaleString('vi-VN')+' ₫';
 
 export default function Directory({kind,manage=false,account=false,children}:{kind:Kind;account?:boolean;manage?:boolean;children?:React.ReactNode}) {
+  const {user}=useAuth();
+  const [feedback,setFeedback]=useState('');
+  async function copy(code:string){
+    try { await navigator.clipboard.writeText(code); setFeedback('Copied '+code); }
+    catch { setFeedback('Copy this code manually: '+code); }
+  }
+  const [search,setSearch]=useState('');
+  const [visibility,setVisibility]=useState('');
+  async function toggle(row:Entry){
+    setBusy(true);setError('');
+    try {
+      await call('sales',path+'/'+row.id+'/visibility','PATCH',{active:!row.active});
+      if(edit?.id===row.id)setEdit(undefined);
+      refresh(v=>v+1);
+    } catch(e){setError((e as Error).message);setBusy(false)}
+  }
   const [rows,setRows]=useState<Entry[]>([]);
   const [edit,setEdit]=useState<Entry>();
   const [error,setError]=useState('');
@@ -64,16 +80,22 @@ export default function Directory({kind,manage=false,account=false,children}:{ki
       {edit && <button type="button" className="btn btn--ghost" onClick={()=>setEdit(undefined)}>Cancel</button>}
     </form>}
     {busy ? <p role="status">Loading…</p> : !children && !rows.length && !error && <p>No listings available.</p>}
-    {account ? <StaffTable columns={['Offer','Code','Discount','Minimum','Valid dates']}>
+    {manage && <div className="ops-tools"><input type="search" aria-label="Search directory" placeholder="Name, description or code" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <select aria-label="Visibility" value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="">All listings</option><option value="true">Published</option><option value="false">Hidden</option></select></div>}
+    {feedback && <p role="status">{feedback}</p>}
+    {account ? <StaffTable columns={['Offer','Code','Discount','Minimum','Valid dates','Usage','Actions']}>
       {rows.map(r=><tr key={r.id}><td>{r.name}<small>{r.description}</small></td><td>{r.code}</td>
-        <td>{r.mode==='PERCENT'?r.amount+'%':money(r.amount)}</td><td>{money(r.minimum)}</td><td>{r.starts} – {r.ends}</td></tr>)}
-    </StaffTable> : manage ? <StaffTable columns={['Name','Description',...(kind==='offers'?['Discount','Minimum','Period','Usage']:kind==='stores'?['Opening hours']:[]),'Status','Actions']}>
-      {rows.map(r=><tr key={r.id}><td>{r.name}</td><td>{r.description}</td>
+        <td>{r.mode==='PERCENT'?r.amount+'%':money(r.amount)}</td><td>{money(r.minimum)}</td><td>{r.starts} – {r.ends}</td>
+        <td>{r.used!=null && r.quota!=null ? <>{r.used} / {r.quota}<small>{Math.max(0,r.quota-r.used)} left</small></>:'Unavailable'}</td>
+        <td><div className="staff-actions"><button className="btn btn--ghost" onClick={()=>copy(r.code)}>Copy</button>
+          <Link className="btn btn--primary" to="/checkout" onClick={()=>sessionStorage.setItem('retailcare.coupon.'+user?.userId,r.code)}>Use now</Link></div></td></tr>)}
+    </StaffTable> : manage ? <StaffTable key={JSON.stringify([search,visibility])} columns={['Name','Description',...(kind==='offers'?['Discount','Minimum','Period','Usage']:kind==='stores'?['Opening hours']:[]),'Status','Actions']}>
+      {rows.filter(r=>(!visibility || String(r.active)===visibility) && [r.name,r.description,r.code,r.hours].join(' ').toLowerCase().includes(search.trim().toLowerCase())).map(r=><tr key={r.id}><td>{r.name}</td><td>{r.description}</td>
         {kind==='stores' && <td>{r.hours}</td>}
         {kind==='offers' && <><td>{r.mode==='PERCENT'?r.amount+'%':money(r.amount)}<small>{r.code}</small></td>
           <td>{money(r.minimum)}</td><td>{r.starts} – {r.ends}</td><td>{r.used} / {r.quota}</td></>}
         <td><StatusBadge value={r.active?'Published':'Hidden'}/></td>
-        <td><button className="btn btn--ghost" disabled={busy} onClick={()=>{setEdit(r);window.scrollTo(0,0)}}>Edit</button></td>
+        <td><button className="btn btn--ghost" disabled={busy} onClick={()=>{setEdit(r);window.scrollTo(0,0)}}>Edit</button> <button className="btn" data-tone={r.active?'warning':'positive'} disabled={busy} onClick={()=>toggle(r)}>{r.active?'Hide':'Publish'}</button></td>
       </tr>)}
     </StaffTable> : <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,290px),1fr))',gap:20,marginTop:24}}>
       {rows.map(r=><article key={r.id} style={{background:'var(--surface, #f5f5f7)',borderRadius:20,padding:24,overflowWrap:'anywhere'}}>

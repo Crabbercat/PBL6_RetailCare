@@ -82,6 +82,11 @@ public class OwnershipGuard {
                 serialNumber, "Không có quyền truy cập bảo hành này");
     }
 
+    public void requireManager() {
+        authenticatedUser();
+        if (actor().roleId() > 2) throw forbidden("Manager required");
+    }
+
     public void requireAdmin() {
         authenticatedUser();
         if (actor().roleId() != 1) throw forbidden("Admin required");

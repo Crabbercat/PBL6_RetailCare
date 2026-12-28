@@ -208,6 +208,11 @@ public class RepairRecordService {
                     ? RepairStatus.REPAIRING : RepairStatus.CANCELLED;
             RepairRecord record = lock(repairId);
             caller.requireOwnerOf(record.getCustomerId(), customers, NOT_OWNER);
+            boolean cancel = command.getDecision() == CustomerDecisionCommand.DecisionEnum.CANCEL;
+            if (cancel ? record.getStatus() != RepairStatus.RECEIVED || record.getTechnicianId() != null
+                       : record.getStatus() != RepairStatus.WAITING_FOR_CUSTOMER_APPROVAL) {
+                throw ApiException.invalidTransition(record.getStatus(), to);
+            }
             // [RS] 5.10: the history row of a decision carries the customer_id
             return transition(record, to, record.getCustomerId(), command.getNote(), r -> { });
         });

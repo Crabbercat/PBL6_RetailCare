@@ -19,3 +19,7 @@
 
 .ops .account-content, .ops .account-section, .ops .account-content > * { min-width:0; }
 .ops .account-content { grid-template-columns:minmax(0,1fr); }
+
+.ops .staff-actions input { width: 165px; padding: 9px; border: 1px solid var(--color-border); border-radius: var(--radius-control); font: inherit; }
+.ops-tools input[type=date] { width: auto; }
+.ops-tools { margin-block: 12px; }

@@ -28,6 +28,7 @@ info:
     | RECEIVED | DIAGNOSING | PATCH /repair-records/{repair_id}/status |
     | DIAGNOSING | WAITING_FOR_CUSTOMER_APPROVAL | PUT /repair-records/{repair_id}/diagnosis |
     | DIAGNOSING | UNREPAIRABLE | PATCH /repair-records/{repair_id}/status |
+    | RECEIVED (unassigned) | CANCELLED | POST /repair-records/{repair_id}/decision (CANCEL) |
     | WAITING_FOR_CUSTOMER_APPROVAL | REPAIRING / CANCELLED | POST /repair-records/{repair_id}/decision |
     | REPAIRING | COMPLETED | PUT /repair-records/{repair_id}/completion |
     | REPAIRING | UNREPAIRABLE | PATCH /repair-records/{repair_id}/status |
@@ -756,13 +757,13 @@ paths:
       summary: Khách hàng xác nhận / hủy yêu cầu sửa chữa (Customer)
       description: |
         Khách hàng quyết định theo từng phiếu sửa chữa. Đổi status sang REPAIRING nếu decision = APPROVE,
-        hoặc CANCELLED nếu decision = REJECT; repair_history ghi updated_by = customer_id của yêu cầu.
+        hoặc CANCELLED nếu REJECT báo giá hay CANCEL khi còn RECEIVED và chưa có kỹ thuật viên; repair_history ghi updated_by = customer_id của yêu cầu.
 
         Thứ tự kiểm tra, gặp điều kiện đầu tiên không đạt thì dừng và trả lỗi:
-        1. decision không thuộc {APPROVE, REJECT} -> 422
+        1. decision không thuộc {APPROVE, REJECT, CANCEL} -> 422
         2. Không tìm thấy phiếu sửa chữa theo repair_id -> 404
         3. service_requests.customer_id của yêu cầu không gắn với tài khoản của người gọi -> 403
-        4. Trạng thái hiện tại khác WAITING_FOR_CUSTOMER_APPROVAL -> 409
+        4. CANCEL cần RECEIVED chưa phân công; APPROVE/REJECT cần WAITING_FOR_CUSTOMER_APPROVAL, nếu không -> 409
       operationId: submitCustomerDecision
       parameters:
         - $ref: './components/parameters/UserId.yaml'
@@ -844,7 +845,7 @@ paths:
                     code: NOT_FOUND
                     message: Không tìm thấy phiếu sửa chữa
         '409':
-          description: INVALID_TRANSITION (trạng thái hiện tại khác WAITING_FOR_CUSTOMER_APPROVAL)
+          description: INVALID_TRANSITION (CANCEL sau khi tiếp nhận hoặc APPROVE/REJECT ngoài bước báo giá)
           content:
             application/json:
               schema:

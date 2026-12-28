@@ -266,3 +266,7 @@
 .account-line small { margin-left:68px; }
 .account-layout .staff-table td:has(.account-line) { min-width:255px; }
 .account-layout .staff-table tr > td:last-child { white-space:normal; }
+
+.account-layout .inbox-filter { flex-wrap:wrap; gap:6px 18px; }
+.account-layout .inbox-filter button:last-child { margin-left:auto; color:var(--color-primary); }
+.account-layout .inbox-filter button:disabled { opacity:.5; cursor:default; }

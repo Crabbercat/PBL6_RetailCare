@@ -14,7 +14,7 @@ public class ProcurementRepository {
     public ProcurementRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     public List<Map<String, Object>> suppliers() { return jdbc.queryForList("SELECT supplier_id, name, phone, email, address, status FROM suppliers ORDER BY name, supplier_id"); }
-    public List<Map<String, Object>> purchaseOrders() { return jdbc.queryForList("SELECT purchase_order_id, supplier_id, created_by, status, total_amount FROM purchase_orders ORDER BY purchase_order_id DESC"); }
+    public List<Map<String, Object>> purchaseOrders() { return jdbc.queryForList("SELECT purchase_order_id, supplier_id, created_by, status, total_amount, (SELECT MIN(h.created_at) FROM receiving_history h WHERE h.po_id=p.purchase_order_id AND h.action='CREATE') AS created_at FROM purchase_orders p ORDER BY purchase_order_id DESC"); }
     public boolean supplierExists(int id) { return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM suppliers WHERE supplier_id = ?)", Boolean.class, id)); }
     public boolean variantExists(int id) { return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM product_variants WHERE variant_id = ?)", Boolean.class, id)); }
     public int createSupplier(String name, String phone, String email, String address) { return jdbc.queryForObject("INSERT INTO suppliers(name, phone, email, address, status) VALUES (?, ?, ?, ?, 'ACTIVE') RETURNING supplier_id", Integer.class, name, phone, email, address); }

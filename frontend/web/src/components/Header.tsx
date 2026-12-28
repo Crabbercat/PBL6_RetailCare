@@ -1,3 +1,4 @@
+import { listNotifications } from '../api/notifications';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Menu, Moon, Search, Settings, ShoppingCart, Sun, UserRound, X } from 'lucide-react';
@@ -11,6 +12,24 @@ const TABS = [{ label: 'Home', to: '/' }, { label: 'Products', to: '/shop' }, { 
 
 export default function Header() {
   const { user, signOut } = useAuth();
+  const [badge,setBadge]=useState({userId:0,count:0});
+  const unread=badge.userId===user?.userId?badge.count:0;
+  useEffect(()=>{
+    if(!user) { setBadge({userId:0,count:0}); return; }
+    let version=0;
+    const refresh=async()=>{
+      const request=++version;
+      try {
+        const rows=await listNotifications(user.userId);
+        if(request===version) setBadge({userId:user.userId,count:rows.filter(n=>!n.isRead).length});
+      } catch { /* Keep the last known count offline. */ }
+    };
+    void refresh();
+    const timer=setInterval(refresh,30000);
+    window.addEventListener('focus',refresh);
+    window.addEventListener('notifications-changed',refresh);
+    return ()=>{version++;clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('notifications-changed',refresh);};
+  },[user?.userId]);
   const { count } = useCart();
   const navigate = useNavigate();
   const [theme, setTheme] = useState<ThemeMode>(getStoredTheme);
@@ -71,7 +90,7 @@ export default function Header() {
         <button type="button" className="icon-btn" aria-label="Search products" title="Search products" onClick={openSearch}><Search size={20} /></button>
         <Link to="/cart" className="icon-btn" aria-label={`Cart, ${count} items`} title="Cart"><ShoppingCart size={20} />{count > 0 && <span className="icon-btn__badge">{count}</span>}</Link>
         <div className="popover-anchor" ref={profileRef}>
-          <button type="button" className="icon-btn" aria-label="Profile" aria-expanded={profileOpen} aria-haspopup="dialog" title="Profile" onClick={handleProfile}><UserRound size={20} /></button>
+          <button type="button" className="icon-btn" aria-label="Profile" aria-expanded={profileOpen} aria-haspopup="dialog" title="Profile" onClick={handleProfile}><UserRound size={20} />{unread>0 && <span className="icon-btn__badge unread-badge" title={unread+" unread notifications"}>{unread>99?"99+":unread}</span>}</button>
           {profileOpen && <div className="popover profile-popover" role="dialog" aria-label="Profile options"><strong>{user ? user.username : 'You are not signed in'}</strong>{user ? <><Link to="/profile" onClick={() => setProfileOpen(false)}>Profile</Link><Link to="/profile?tab=orders" onClick={() => setProfileOpen(false)}>Orders</Link><Link to="/notifications" onClick={() => setProfileOpen(false)}>Notifications</Link><button type="button" onClick={() => { signOut(); setProfileOpen(false); }}>Logout</button></> : <><p>Sign in to view your orders, devices and warranty.</p><Link className="btn btn--primary btn--sm" to="/auth/login" onClick={() => setProfileOpen(false)}>Sign in</Link><Link className="btn btn--ghost btn--sm" to="/auth/register" onClick={() => setProfileOpen(false)}>Create account</Link></>}</div>}
         </div>
         <div className="popover-anchor settings-anchor" ref={settingsRef}>

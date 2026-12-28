@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deleteNotification, displayNotification, listNotifications, markNotificationRead } from './notifications';
+import { notificationTarget, deleteNotification, displayNotification, listNotifications, markNotificationRead } from './notifications';
 
 describe('Notifications API', () => {
 	it.each([
@@ -47,4 +47,11 @@ describe('Notifications API', () => {
 			.toBe('/api/v1/identity/notifications/12');
 		expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'DELETE' });
 	});
+});
+
+it('links only identified order and repair notifications',()=>{
+  expect(notificationTarget('Order #67 - Payment: SUCCESS')).toBe('/orders/67');
+  expect(notificationTarget('Repair #52 status COMPLETED')).toBe('/repair?repair=52');
+  expect(notificationTarget('Phiếu sửa chữa #12 đã sửa xong')).toBe('/repair?repair=12');
+  expect(notificationTarget('Demo: Invoice dispute received.')).toBeNull();
 });

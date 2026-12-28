@@ -125,6 +125,7 @@ type SessionTurnInput struct {
 	Summary            ChatSummary
 	LeakGuardTriggered bool
 	Degraded           bool
+	CacheHit           bool
 	LatencyMs          int64
 }
 
@@ -475,6 +476,11 @@ func (s *InteractionStore) RecordSessionTurn(in SessionTurnInput) {
 		}
 	}
 
+	llmCalls := 1
+	if in.CacheHit {
+		llmCalls = 0
+	}
+
 	turn := SessionTurn{
 		TurnIndex:         len(sf.Turns) + 1,
 		Timestamp:         nowISO,
@@ -498,7 +504,7 @@ func (s *InteractionStore) RecordSessionTurn(in SessionTurnInput) {
 			LatencyMs:     in.LatencyMs,
 			PromptTokens:  promptTokens,
 			OutputTokens:  outputTokens,
-			LLMCalls:      1,
+			LLMCalls:      llmCalls,
 			QuestionChars: utf8.RuneCountInString(maskedUserMsg),
 			AnswerChars:   utf8.RuneCountInString(finalAnswer),
 		},

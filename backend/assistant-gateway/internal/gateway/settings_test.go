@@ -101,6 +101,12 @@ func TestConfigRejectsWrongMovedSettings(t *testing.T) {
 		`"temperature" phải là số thực trong [0, 2]`: func(f map[string]any) {
 			f["temperature"] = 2.5
 		},
+		`"cache.enabled" phải là boolean (true | false)`: func(f map[string]any) {
+			f["cache"].(map[string]any)["enabled"] = "yes"
+		},
+		`"cache.ttlSeconds" phải là số nguyên > 0`: func(f map[string]any) {
+			f["cache"].(map[string]any)["ttlSeconds"] = float64(0)
+		},
 		`"data.masking.email.pattern" không phải biểu thức chính quy hợp lệ`: func(f map[string]any) {
 			f["data"].(map[string]any)["masking"].(map[string]any)["email"] = map[string]any{"pattern": "(", "replacement": "<EMAIL>"}
 		},

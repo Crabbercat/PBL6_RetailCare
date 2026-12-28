@@ -92,6 +92,7 @@ async function gateway(level: Level): Promise<Gateway> {
   const port = await freePort();
   const env: Record<string, string | undefined> = {
     ...process.env, PORT: String(port), JWT_SECRET: SECRET, LOG_HASH_SECRET: SECRET, RATE_LIMIT_REQUESTS: '0',
+    CACHE_ENABLED: 'false',
     FEATURE_LEVEL_TECHNICIAN: level, FEATURE_LEVEL_CUSTOMER: level, DATA_DIR: mkdtempSync(join(tmpdir(), 'assistant-eval-')),
     ...(opt('--model') ? { LLM_MODEL: opt('--model') } : {}),
   };

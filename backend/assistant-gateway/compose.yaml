@@ -8,11 +8,36 @@
 name: retailcare-assistant
 
 services:
+  redis:
+    image: redis:7-alpine
+    command:
+      - redis-server
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [assistant]
+
   assistant-gateway:
     build: .
     env_file: .env   # JWT_SECRET must equal the one of the retailcare stack
     environment:
       EMBED_BASE_URL: http://host.docker.internal:11434
+      CACHE_REDIS_ADDR: redis:6379
+    depends_on:
+      - redis
     ports:
       - "8090:8090"   # host port = port of config.json
     volumes:

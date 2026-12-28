@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../api/errorMessages';
 import type { AssistantError, AssistantHost, FeatureLevel, UserRole } from '../contract';
 import type { ContractTool } from './tools';
 
@@ -26,13 +27,13 @@ function url(host: AssistantHost, path: string): string {
 
 async function authHeaders(host: AssistantHost): Promise<Record<string, string>> {
   const token = await host.getAccessToken();
-  if (!token) throw new GatewayError(401, 'INVALID_TOKEN', 'Chưa đăng nhập');
+  if (!token) throw new GatewayError(401, 'INVALID_TOKEN', 'Please sign in to continue.');
   return { Authorization: `Bearer ${token}` };
 }
 
 async function toGatewayError(response: Response): Promise<GatewayError> {
   const body = await response.json().catch(() => ({})) as { code?: string; message?: string };
-  return new GatewayError(response.status, body.code ?? 'INTERNAL', body.message ?? `Gateway ${response.status}`);
+  return new GatewayError(response.status, body.code ?? 'INTERNAL', errorMessage(response.status));
 }
 
 export interface QueueStatusResult {
@@ -129,18 +130,19 @@ export class EmptyReplyError extends Error {
 export function toAssistantError(error: unknown): AssistantError {
   if (error instanceof EmptyReplyError) {
     return error.doneReason === 'length'
-      ? { code: 'EMPTY_REPLY', message: 'Steve không trả lời được vì hội thoại quá dài. Hãy bắt đầu hội thoại mới.', retryable: false }
-      : { code: 'EMPTY_REPLY', message: 'Steve chưa đưa ra câu trả lời. Bạn thử hỏi lại nhé.', retryable: true };
+      ? { code: 'EMPTY_REPLY', message: 'This conversation is too long for Steve to reply. Start a new conversation.', retryable: false }
+      : { code: 'EMPTY_REPLY', message: 'Steve did not respond. Please ask again.', retryable: true };
   }
   if (error instanceof GatewayError) {
-    if (error.status === 401) return { code: 'AUTH_EXPIRED', message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', retryable: false };
-    if (error.status === 429) return { code: 'RATE_LIMITED', message: 'Bạn gửi hơi nhanh, vui lòng thử lại sau ít phút.', retryable: true };
+    if (error.status === 401) return { code: 'AUTH_EXPIRED', message: 'Your session has expired. Please sign in again.', retryable: false };
+    if (error.status === 429) return { code: 'RATE_LIMITED', message: 'Please wait a few minutes before sending another message.', retryable: true };
     if (error.status === 503 || error.status === 504 || error.status === 502) {
-      return { code: 'UNAVAILABLE', message: 'Steve tạm thời không khả dụng. Bạn vẫn thao tác được trên giao diện thường.', retryable: true };
+      return { code: 'UNAVAILABLE', message: 'Steve is temporarily unavailable. You can still use the rest of the site.', retryable: true };
     }
+    return { code: 'INTERNAL', message: errorMessage(error.status), retryable: error.status >= 500 };
   }
   if (error instanceof TypeError) {
-    return { code: 'UNAVAILABLE', message: 'Không kết nối được tới Steve. Bạn vẫn thao tác được trên giao diện thường.', retryable: true };
+    return { code: 'UNAVAILABLE', message: 'We could not connect to Steve. You can still use the rest of the site.', retryable: true };
   }
-  return { code: 'INTERNAL', message: 'Steve gặp lỗi, vui lòng thử lại.', retryable: true };
+  return { code: 'INTERNAL', message: 'Steve encountered an error. Please try again.', retryable: true };
 }

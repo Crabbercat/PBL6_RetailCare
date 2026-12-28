@@ -183,7 +183,7 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     const outcome = await executeTool(host, def, args, ctx, { idempotencyKey, signal: turnAbort?.signal });
     addMessage({
       id: uuid(), kind: 'action_result', actionId, outcome: outcome.ok ? 'succeeded' : 'failed',
-      summary: outcome.ok ? `${def.activity(args)}: thành công` : `${def.activity(args)}: thất bại (mã ${outcome.status || 'mạng'})`,
+      summary: outcome.ok ? `${def.activity(args)}: successful` : `${def.activity(args)}: failed. Check the record before trying again.`,
     });
     postEvent(host, {
       type: 'api_result', conversation_id: conversationId, correlation_id: correlationId, tool: def.name,
@@ -259,7 +259,7 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
       }
       if (state.values.halted === 'loop_limit') {
         reseed(withoutDanglingCalls(messages));
-        set({ status: 'idle', error: { code: 'LOOP_LIMIT', message: 'Yêu cầu cần quá nhiều bước, vui lòng chia nhỏ câu hỏi.', retryable: false } });
+        set({ status: 'idle', error: { code: 'LOOP_LIMIT', message: 'This request requires too many steps. Please split it into smaller questions.', retryable: false } });
         return;
       }
       set({ status: 'idle' });
@@ -291,7 +291,7 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
         return;
       }
       const mapped: AssistantError = error instanceof AuthExpiredError
-        ? { code: 'AUTH_EXPIRED', message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', retryable: false }
+        ? { code: 'AUTH_EXPIRED', message: 'Your session has expired. Please sign in again.', retryable: false }
         : toAssistantError(error);
       if (mapped.code === 'AUTH_EXPIRED') host.onAuthExpired?.();
       set({ status: 'idle', error: mapped, retryText: mapped.retryable ? lastSentText : null });
@@ -328,11 +328,11 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     clearPending();
     const messages = await graph.getState(graphConfig()).then((state) => state.values.messages ?? []);
     const answers = pendingToolCalls(messages).map((call) => new ToolMessage({
-      content: 'Thẻ xác nhận đã hết hạn. Thao tác KHÔNG được thực hiện; nếu người dùng vẫn muốn, hãy đề xuất lại.',
+      content: 'The confirmation expired. The action was NOT performed. Offer it again if the user still wants it.',
       tool_call_id: call.id ?? call.name, name: call.name,
     }));
     reseed([...messages, ...answers]);
-    addMessage({ id: uuid(), kind: 'action_result', actionId: action.id, outcome: 'expired', summary: `${action.title}: thẻ xác nhận đã hết hạn` });
+    addMessage({ id: uuid(), kind: 'action_result', actionId: action.id, outcome: 'expired', summary: `${action.title}: confirmation expired` });
     postEvent(host, { type: 'action', conversation_id: conversationId, correlation_id: correlationId, tool: action.tool, outcome: 'expired' });
     set({ pendingAction: null, status: 'idle' });
   }
@@ -349,7 +349,7 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
       const config = await fetchConfig(host);
       configured = config.feature_level;
       if (configured === 'OFF') {
-        set({ status: 'unavailable', featureLevel: 'OFF', consent: config.consent, error: { code: 'UNAVAILABLE', message: 'Steve đang tắt.', retryable: false } });
+        set({ status: 'unavailable', featureLevel: 'OFF', consent: config.consent, error: { code: 'UNAVAILABLE', message: 'Steve is currently disabled.', retryable: false } });
         return false;
       }
       configureTools(config.tools);
@@ -428,10 +428,10 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
 
     async confirmAction(actionId, editedArgs) {
       const action = snapshot.pendingAction;
-      if (!action || action.id !== actionId || actionId !== pendingCallId || !pendingArgs) throw new Error('Thẻ xác nhận không còn hiệu lực');
+      if (!action || action.id !== actionId || actionId !== pendingCallId || !pendingArgs) throw new Error('This confirmation is no longer valid.');
       if (Date.parse(action.expiresAt) <= now()) {
         await expirePending();
-        throw new Error('Thẻ xác nhận đã hết hạn');
+        throw new Error('This confirmation has expired.');
       }
       const def = offered.get(action.tool)!;
       const merged = { ...pendingArgs, ...(editedArgs ?? {}) };
@@ -451,7 +451,7 @@ export function createAssistantController(host: AssistantHost, options: CreateAs
     cancelAction(actionId) {
       const action = snapshot.pendingAction;
       if (!action || action.id !== actionId) return;
-      addMessage({ id: uuid(), kind: 'action_result', actionId, outcome: 'cancelled', summary: `${action.title}: đã huỷ` });
+      addMessage({ id: uuid(), kind: 'action_result', actionId, outcome: 'cancelled', summary: `${action.title}: cancelled` });
       postEvent(host, { type: 'action', conversation_id: conversationId, correlation_id: correlationId, tool: action.tool, outcome: 'cancelled', args_before: pendingArgs });
       void resume({ kind: 'cancel' });
     },

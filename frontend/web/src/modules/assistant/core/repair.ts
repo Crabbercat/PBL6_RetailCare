@@ -20,14 +20,14 @@ export type RepairStatus =
   | 'REPAIRING' | 'COMPLETED' | 'UNREPAIRABLE' | 'RETURNED';
 
 export const STATUS_LABELS: Readonly<Record<RepairStatus, string>> = {
-  RECEIVED: 'Đã tiếp nhận',
-  DIAGNOSING: 'Đang chẩn đoán',
-  WAITING_FOR_CUSTOMER_APPROVAL: 'Chờ khách hàng xác nhận',
-  CANCELLED: 'Đã huỷ',
-  REPAIRING: 'Đang sửa chữa',
-  COMPLETED: 'Đã sửa xong',
-  UNREPAIRABLE: 'Không sửa được',
-  RETURNED: 'Đã trả máy',
+  RECEIVED: 'Received',
+  DIAGNOSING: 'Diagnosing',
+  WAITING_FOR_CUSTOMER_APPROVAL: 'Awaiting customer approval',
+  CANCELLED: 'Cancelled',
+  REPAIRING: 'Repairing',
+  COMPLETED: 'Repair completed',
+  UNREPAIRABLE: 'Cannot be repaired',
+  RETURNED: 'Returned',
 };
 
 /** Valid transitions ([RS] 4.2, openapi-v1.yaml). */

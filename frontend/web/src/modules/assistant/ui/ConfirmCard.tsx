@@ -8,7 +8,7 @@ export interface ConfirmCardProps {
   onCancel(): void;
 }
 
-const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 });
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 });
 
 type Row = Record<string, unknown>;
 
@@ -61,7 +61,7 @@ export function ConfirmCard({ action, onConfirm, onCancel }: ConfirmCardProps) {
   async function confirm() {
     for (const field of action.fields) {
       if (field.required && field.editable && draft[field.key] !== undefined && draft[field.key].trim() === '') {
-        setError(`${field.label} là bắt buộc`);
+        setError(`${field.label} is required`);
         return;
       }
     }
@@ -76,10 +76,10 @@ export function ConfirmCard({ action, onConfirm, onCancel }: ConfirmCardProps) {
     }
   }
 
-  const expires = new Date(action.expiresAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const expires = new Date(action.expiresAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <section className="ra-card" aria-label={`Xác nhận: ${action.title}`}>
+    <section className="ra-card" aria-label={`Confirm: ${action.title}`}>
       <header className="ra-card__head">
         <strong>{action.title}</strong>
         <span className="ra-card__target">{action.target}</span>
@@ -120,19 +120,19 @@ export function ConfirmCard({ action, onConfirm, onCancel }: ConfirmCardProps) {
       </dl>
 
       {action.irreversible && (
-        <p className="ra-card__warning"><AlertTriangle size={16} /> Thao tác này không thể hoàn tác.</p>
+        <p className="ra-card__warning"><AlertTriangle size={16} /> This action cannot be undone.</p>
       )}
       {error && <p className="ra-card__error" role="alert">{error}</p>}
 
       <footer className="ra-card__actions">
         <button type="button" className="ra-btn ra-btn--primary" disabled={busy} onClick={() => void confirm()}>
-          <Check size={16} /> Xác nhận
+          <Check size={16} /> Confirm
         </button>
         {!editing && action.fields.some((field) => field.editable) && (
-          <button type="button" className="ra-btn" disabled={busy} onClick={() => setEditing(true)}><Pencil size={16} /> Sửa</button>
+          <button type="button" className="ra-btn" disabled={busy} onClick={() => setEditing(true)}><Pencil size={16} /> Edit</button>
         )}
-        <button type="button" className="ra-btn" disabled={busy} onClick={onCancel}><X size={16} /> Huỷ</button>
-        <span className="ra-card__expires">Hết hạn lúc {expires}</span>
+        <button type="button" className="ra-btn" disabled={busy} onClick={onCancel}><X size={16} /> Cancel</button>
+        <span className="ra-card__expires">Expires at {expires}</span>
       </footer>
     </section>
   );

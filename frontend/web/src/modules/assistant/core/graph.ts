@@ -55,8 +55,8 @@ function toolMessage(call: ToolCall, content: string): ToolMessage {
 }
 
 function validationMessage(error: { issues: { path: PropertyKey[]; message: string }[] }): string {
-  const issues = error.issues.map((issue) => `${issue.path.map(String).join('.') || '(gốc)'}: ${issue.message}`).join('; ');
-  return `Tham số không hợp lệ, chưa gọi API: ${issues}. Hãy sửa tham số hoặc hỏi lại người dùng.`;
+  const issues = error.issues.map((issue) => `${issue.path.map(String).join('.') || '(root)'}: ${issue.message}`).join('; ');
+  return `Invalid arguments. No request was sent: ${issues}. Correct the arguments or ask the user for clarification.`;
 }
 
 export function buildAgentGraph(deps: GraphDeps) {
@@ -87,7 +87,7 @@ export function buildAgentGraph(deps: GraphDeps) {
     const confirmable = new Set(pending.filter((call) => confirmableCall([call], tools)));
     const messages = await Promise.all(pending.filter((call) => !confirmable.has(call)).map(async (call) => {
       const def = tools.get(call.name);
-      if (!def) return toolMessage(call, `Công cụ ${call.name} không tồn tại hoặc người dùng không được phép dùng.`);
+    if (!def) return toolMessage(call, `Tool ${call.name} is unavailable or not allowed for this user.`);
       const parsed = def.schema.safeParse(call.args);
       if (!parsed.success) return toolMessage(call, validationMessage(parsed.error));
       const outcome = await deps.runRead(def, parsed.data as Record<string, unknown>, call);
@@ -103,7 +103,7 @@ export function buildAgentGraph(deps: GraphDeps) {
     const decision = state.decision;
     if (!call || !decision) return { decision: null };
     if (decision.kind === 'cancel') {
-      return { decision: null, messages: [toolMessage(call, 'Người dùng đã bấm Huỷ. Thao tác KHÔNG được thực hiện.')] };
+    return { decision: null, messages: [toolMessage(call, 'The user cancelled. The action was NOT performed.')] };
     }
     const def = tools.get(call.name)!;
     const parsed = def.schema.safeParse(decision.args);

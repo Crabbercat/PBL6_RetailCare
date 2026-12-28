@@ -188,10 +188,10 @@ describe('what the model gets back (ADR-018, ADR-021, ADR-034)', () => {
 
   it('a repair record: label only, who holds it in words, local time', () => {
     const summary = toolDef('get_repair_record').summarize(record, ctx, { repair_id: 7006 });
-    expect(summary).toMatchObject({ status_label: 'Chờ khách hàng xác nhận', technician: 'bạn', cost_label: expect.stringMatching(/^1\.500\.000\s₫$/), completed_at: '24/11/2026 23:14' });
+    expect(summary).toMatchObject({ status_label: 'Awaiting customer approval', technician: 'You', cost_label: expect.stringMatching(/^1\.500\.000\s₫$/), completed_at: '24/11/2026 23:14' });
     expect(JSON.stringify(summary)).not.toMatch(/WAITING_FOR|technician_id/);
-    expect(toolDef('get_repair_record').summarize({ ...record, technician_id: 10 }, ctx, { repair_id: 7006 })).toMatchObject({ technician: 'kỹ thuật viên khác' });
-    expect(toolDef('get_repair_record').summarize({ ...record, technician_id: null }, ctx, { repair_id: 7006 })).toMatchObject({ technician: 'chưa có kỹ thuật viên nhận' });
+    expect(toolDef('get_repair_record').summarize({ ...record, technician_id: 10 }, ctx, { repair_id: 7006 })).toMatchObject({ technician: 'Another technician' });
+    expect(toolDef('get_repair_record').summarize({ ...record, technician_id: null }, ctx, { repair_id: 7006 })).toMatchObject({ technician: 'Unassigned' });
   });
 
   it('history: who changed each status in words, never a user id', () => {
@@ -202,9 +202,9 @@ describe('what the model gets back (ADR-018, ADR-021, ADR-034)', () => {
     ];
     const summary = toolDef('get_repair_history').summarize(rows, ctx, { repair_id: 7007 }) as Record<string, unknown>[];
     expect(summary).toEqual([
-      { status_label: 'Đã tiếp nhận', changed_by: 'bạn', note: null, at: '24/11/2026 23:14' },
-      { status_label: 'Đang chẩn đoán', changed_by: 'kỹ thuật viên khác', note: null, at: '24/11/2026 23:15' },
-      { status_label: 'Đang sửa chữa', changed_by: 'khách hàng', note: 'Đồng ý', at: '25/11/2026 00:00' },
+      { status_label: 'Received', changed_by: 'You', note: null, at: '24/11/2026 23:14' },
+      { status_label: 'Diagnosing', changed_by: 'Another technician', note: null, at: '24/11/2026 23:15' },
+      { status_label: 'Repairing', changed_by: 'Customer', note: 'Đồng ý', at: '25/11/2026 00:00' },
     ]);
     const customerCtx = { role: 'CUSTOMER' as const, userId: 2, customerId: 1, timeZone: 'Asia/Ho_Chi_Minh' };
     const returnedSummary = toolDef('get_repair_history').summarize([
@@ -212,8 +212,8 @@ describe('what the model gets back (ADR-018, ADR-021, ADR-034)', () => {
       { status: 'RETURNED', updated_by: 0, note: 'Tự động', created_at: '2026-11-25T18:00:00Z' },
     ], customerCtx, { repair_id: 7007 }) as Record<string, unknown>[];
     expect(returnedSummary).toEqual([
-      { status_label: 'Đã trả máy', changed_by: 'bạn', note: null, at: '25/11/2026 01:00' },
-      { status_label: 'Đã trả máy', changed_by: 'hệ thống', note: 'Tự động', at: '26/11/2026 01:00' },
+      { status_label: 'Returned', changed_by: 'You', note: null, at: '25/11/2026 01:00' },
+      { status_label: 'Returned', changed_by: 'System', note: 'Tự động', at: '26/11/2026 01:00' },
     ]);
   });
 
@@ -221,7 +221,7 @@ describe('what the model gets back (ADR-018, ADR-021, ADR-034)', () => {
     const request = { request_id: 9006, customer_id: 2, description: 'Màn hình sọc', created_at: '2026-11-24T16:14:20Z',
       items: [{ item_id: 1, variant_id: 900011, condition: 'Sọc dọc', repair_id: 7006, status: 'WAITING_FOR_CUSTOMER_APPROVAL' }] };
     const summary = toolDef('get_service_request').summarize(request, ctx, { request_id: 9006 });
-    expect(summary).toMatchObject({ created_at: '24/11/2026 23:14', items: [{ status_label: 'Chờ khách hàng xác nhận' }] });
+    expect(summary).toMatchObject({ created_at: '24/11/2026 23:14', items: [{ status_label: 'Awaiting customer approval' }] });
     expect(JSON.stringify(summary)).not.toContain('WAITING_FOR');
   });
 
@@ -235,11 +235,11 @@ describe('what the model gets back (ADR-018, ADR-021, ADR-034)', () => {
     });
     expect(withNames.target).toBe('Nguyễn Văn Thử (#1)');
     expect(withNames.fields).toEqual(expect.arrayContaining([
-      expect.objectContaining({ key: 'customer_name', label: 'Tên khách hàng', value: 'Nguyễn Văn Thử', editable: false }),
-      expect.objectContaining({ key: 'device_names', label: 'Tên thiết bị', value: 'TestPhone 5 256GB (#900011) — Đổ nước', editable: false }),
+      expect.objectContaining({ key: 'customer_name', label: 'Customer name', value: 'Nguyễn Văn Thử', editable: false }),
+      expect.objectContaining({ key: 'device_names', label: 'Device name', value: 'TestPhone 5 256GB (#900011) — Đổ nước', editable: false }),
     ]));
     const withoutNames = def.card!(args, ctx, null);
-    expect(withoutNames.target).toBe('Khách hàng #1');
+    expect(withoutNames.target).toBe('Customer #1');
     expect(withoutNames.fields.map((f) => f.key)).not.toContain('customer_name');
     expect(withoutNames.fields.map((f) => f.key)).not.toContain('device_names');
   });

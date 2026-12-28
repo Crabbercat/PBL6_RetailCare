@@ -73,11 +73,9 @@ html.ra-full-active body {
   display: flex;
   flex-direction: column;
   background: var(--color-surface);
-  border: 1.5px solid color-mix(in srgb, var(--color-primary) 30%, var(--color-border));
-  border-radius: 20px;
-  box-shadow:
-    0 18px 42px rgb(15 23 42 / 16%),
-    0 4px 12px rgb(15 23 42 / 9%);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-floating);
   overflow: hidden;
 }
 
@@ -133,7 +131,7 @@ html.ra-full-active body {
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--color-primary);
   color: var(--color-on-primary);
   flex: none;
@@ -151,7 +149,7 @@ html.ra-full-active body {
   gap: 5px;
   padding: 6px 11px;
   min-height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);

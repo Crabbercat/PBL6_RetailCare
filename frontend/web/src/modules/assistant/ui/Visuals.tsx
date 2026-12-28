@@ -7,7 +7,7 @@ const WIDTH = 360;
 const HEIGHT = 200;
 const PAD = { left: 44, right: 8, top: 8, bottom: 40 };
 
-const short = (value: number) => value.toLocaleString('vi-VN', { notation: 'compact', maximumFractionDigits: 1 });
+const short = (value: number) => value.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 /** Bar or line chart in plain SVG, no chart library (ADR-032). */
 export function ChartView({ spec }: { spec: ChartSpec }) {
@@ -20,7 +20,7 @@ export function ChartView({ spec }: { spec: ChartSpec }) {
   return (
     <figure className="ra-chart">
       {spec.title && <figcaption>{spec.title}</figcaption>}
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={spec.title ?? 'Biểu đồ'}>
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={spec.title ?? 'Chart'}>
         {[0, 0.5, 1].map((t) => (
           <g key={t}>
             <line x1={PAD.left} x2={WIDTH - PAD.right} y1={y(max * t)} y2={y(max * t)} className="ra-chart__grid" />
@@ -35,7 +35,7 @@ export function ChartView({ spec }: { spec: ChartSpec }) {
         {spec.series.map((item, s) => (spec.type === 'bar'
           ? item.values.map((value, i) => (
             <rect key={`${s}-${i}`} x={PAD.left + band * i + band * 0.15 + barW * s} y={y(value)} width={barW} height={PAD.top + plotH - y(value)} fill={COLORS[s]}>
-              <title>{`${item.name} – ${spec.labels[i]}: ${value.toLocaleString('vi-VN')}`}</title>
+              <title>{`${item.name} – ${spec.labels[i]}: ${value.toLocaleString('en-US')}`}</title>
             </rect>
           ))
           : (
@@ -44,7 +44,7 @@ export function ChartView({ spec }: { spec: ChartSpec }) {
                 points={item.values.map((value, i) => `${PAD.left + band * (i + 0.5)},${y(value)}`).join(' ')} />
               {item.values.map((value, i) => (
                 <circle key={i} cx={PAD.left + band * (i + 0.5)} cy={y(value)} r={3} fill={COLORS[s]}>
-                  <title>{`${item.name} – ${spec.labels[i]}: ${value.toLocaleString('vi-VN')}`}</title>
+                  <title>{`${item.name} – ${spec.labels[i]}: ${value.toLocaleString('en-US')}`}</title>
                 </circle>
               ))}
             </g>

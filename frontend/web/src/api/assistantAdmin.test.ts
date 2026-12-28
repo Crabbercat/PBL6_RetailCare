@@ -1,3 +1,4 @@
+import { errorMessage } from './errorMessages';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkSteveLlmTarget, getSteveLlmTarget, updateSteveLlmTarget } from './assistantAdmin';
 
@@ -43,7 +44,7 @@ describe('assistantAdmin API', () => {
 		);
 	});
 
-	it('posts check payload and surfaces gateway error message on failure', async () => {
+	it('posts check payload and hides raw gateway diagnostics on failure', async () => {
 		mockAuthFetch.mockResolvedValueOnce(new Response(JSON.stringify({
 			code: 'LLM_CHECK_FAILED',
 			message: 'API key sai (401)',
@@ -53,7 +54,7 @@ describe('assistantAdmin API', () => {
 			base_url: 'http://localhost:11434',
 			model: 'qwen3:8b',
 			api_key: 'bad',
-		})).rejects.toThrow('API key sai (401)');
+		})).rejects.toThrow(errorMessage(502));
 	});
 
 	it('puts updated LLM target', async () => {

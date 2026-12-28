@@ -1,3 +1,4 @@
+import { readApi } from './errorMessages';
 import { repairApiUrl } from './baseUrls';
 import { authFetch } from './authFetch';
 
@@ -16,9 +17,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ? JSON.stringify(mapKeys(JSON.parse(init.body), key => key.replace(/[A-Z]/g, c => `_${c.toLowerCase()}`)))
       : init?.body,
   });
-  if (!response.ok) throw new Error((await response.text()) || `Repair API failed with status ${response.status}`);
-  if (response.status === 204) return undefined as T;
-  return mapKeys(await response.json(), key => key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())) as T;
+  return mapKeys(await readApi(response, path), key => key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())) as T;
 }
 
 function mapKeys(value: unknown, rename: (key: string) => string): unknown {

@@ -32,16 +32,16 @@ export function turnMetrics(metadata: unknown, startedAt: number, firstTextAt: n
 
 const seconds = (value: number) => `${(value / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} s`;
 
-/** One line for the test page and transcripts, e.g. "qwen3.5:9b · chữ đầu 1,2 s · tổng 3,4 s · …". */
+/** One line for the test page and transcripts, e.g. "qwen3.5:9b · first text 1,2 s · total 3,4 s · …". */
 export function metricsLine(metrics: TurnMetrics): string {
   const parts = [
     metrics.model,
-    `chữ đầu ${seconds(metrics.firstTextMs)}`,
-    `tổng ${seconds(metrics.totalMs)}`,
-    metrics.loadMs !== undefined ? `nạp model ${seconds(metrics.loadMs)}` : undefined,
+    `first text ${seconds(metrics.firstTextMs)}`,
+    `total ${seconds(metrics.totalMs)}`,
+    metrics.loadMs !== undefined ? `model load ${seconds(metrics.loadMs)}` : undefined,
     metrics.promptTokens !== undefined ? `prompt ${metrics.promptTokens.toLocaleString('vi-VN')} token${metrics.promptEvalMs !== undefined ? ` / ${seconds(metrics.promptEvalMs)}` : ''}` : undefined,
-    metrics.outputTokens !== undefined ? `trả lời ${metrics.outputTokens.toLocaleString('vi-VN')} token${metrics.evalMs !== undefined ? ` / ${seconds(metrics.evalMs)}` : ''}` : undefined,
-    metrics.doneReason ? `kết thúc: ${metrics.doneReason}` : undefined,
+    metrics.outputTokens !== undefined ? `output ${metrics.outputTokens.toLocaleString('vi-VN')} token${metrics.evalMs !== undefined ? ` / ${seconds(metrics.evalMs)}` : ''}` : undefined,
+    metrics.doneReason ? `finish: ${metrics.doneReason}` : undefined,
     metrics.correlationId ? `id ${metrics.correlationId}` : undefined,
   ];
   return parts.filter(Boolean).join(' · ');

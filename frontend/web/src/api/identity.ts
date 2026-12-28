@@ -1,3 +1,4 @@
+import { readApi } from './errorMessages';
 import { identityApiUrl } from './baseUrls';
 import { apiRequest } from './apiTransport';
 
@@ -17,8 +18,7 @@ export async function login(username: string, password: string): Promise<AuthSes
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
   });
-  if (!response.ok) throw new Error(response.status === 401 ? 'Invalid username or password' : `Login failed (${response.status})`);
-  return response.json() as Promise<AuthSession>;
+  return readApi<AuthSession>(response, 'login');
 }
 
 export async function register(username: string, email: string, password: string): Promise<AuthSession> {
@@ -26,17 +26,12 @@ export async function register(username: string, email: string, password: string
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, email, password }),
   });
-  if (!response.ok) {
-    const message = await response.text();
-    throw new Error(response.status === 409 ? 'Username or email already exists' : message || `Registration failed (${response.status})`);
-  }
-  return response.json() as Promise<AuthSession>;
+  return readApi<AuthSession>(response, 'register');
 }
 
 export async function refresh(refreshToken: string): Promise<AuthSession> {
   const response = await apiRequest(identityApiUrl('/auth/refresh'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }) });
-  if (!response.ok) throw new Error('Session expired');
-  return response.json() as Promise<AuthSession>;
+  return readApi<AuthSession>(response, 'refresh');
 }
 
 export async function logout(refreshToken?: string) {

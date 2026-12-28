@@ -1,3 +1,4 @@
+import { readApi, invalidData } from './errorMessages';
 import type { AdminCollection, AdminRecord } from '../pages/admin/adminSchema';
 import { salesApiUrl } from './baseUrls';
 import { authFetch } from './authFetch';
@@ -11,8 +12,33 @@ export type OutboxMonitoring = {
 	staleFailed: Array<{ operationId: number; orderId: number; caseId: number | null; attempts: number; lastError: string | null; updatedAt: string }>;
 };
 
-export function getOutboxMonitoring() {
-	return request<OutboxMonitoring>('/outbox/monitoring');
+function isRecord(value: unknown): value is ApiRecord {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isCount(value: unknown): value is number {
+	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isOutboxSnapshot(value: unknown): value is OutboxMonitoring {
+	return isRecord(value)
+		&& isCount(value.retryAttempts)
+		&& isCount(value.staleFailedSeconds) && value.staleFailedSeconds > 0
+		&& Array.isArray(value.statuses)
+		&& value.statuses.every(row => isRecord(row)
+			&& typeof row.status === 'string' && row.status.trim() !== '' && isCount(row.count))
+		&& Array.isArray(value.staleFailed)
+		&& value.staleFailed.every(row => isRecord(row)
+			&& isCount(row.operationId) && isCount(row.orderId) && isCount(row.attempts)
+			&& (row.caseId === null || isCount(row.caseId))
+			&& (row.lastError === null || typeof row.lastError === 'string')
+			&& typeof row.updatedAt === 'string' && Number.isFinite(Date.parse(row.updatedAt)));
+}
+
+export async function getOutboxMonitoring(): Promise<OutboxMonitoring> {
+	const snapshot = await request<unknown>('/outbox/monitoring');
+	if (!isOutboxSnapshot(snapshot)) throw new Error(invalidData);
+	return snapshot;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -24,13 +50,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 		},
 	});
 
-	if (!response.ok) {
-		const body = await response.json().catch(() => null) as { message?: string; detail?: string } | null;
-		throw new Error(body?.message ?? body?.detail ?? `Backend API ${path} failed with status ${response.status}`);
-	}
-
-	if (response.status === 204) return undefined as T;
-	return response.json() as Promise<T>;
+	return readApi<T>(response, path);
 }
 
 function customerRecord(record: ApiRecord): AdminRecord {

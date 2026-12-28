@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deleteNotification, listNotifications, markNotificationRead } from './notifications';
+import { deleteNotification, displayNotification, listNotifications, markNotificationRead } from './notifications';
 
 describe('Notifications API', () => {
+	it.each([
+		['đã sửa xong. Vui lòng đến cửa hàng để nhận lại máy.', 'is complete. Please pick up your device at the store.'],
+		['đã được kỹ thuật viên xác nhận bàn giao máy. Vui lòng xác nhận đã nhận máy trong vòng 24 giờ (quá 24 giờ hệ thống sẽ tự động xác nhận).', 'was marked as handed over by the technician. Please confirm receipt within 24 hours. Otherwise, receipt will be confirmed automatically.'],
+		['đã được hệ thống tự động xác nhận đã nhận máy sau 24 giờ kể từ khi kỹ thuật viên bàn giao.', 'was automatically marked as received 24 hours after the technician handed over the device.'],
+	])('shows historical repair notifications in English: %s', (source, translated) => {
+		const item = { notificationId: 1, userId: 2, isRead: false, createdAt: '', message: 'Phiếu sửa chữa #42 ' + source };
+		expect(displayNotification(item)).toEqual({ ...item, message: 'Repair #42 ' + translated });
+		expect(displayNotification({ ...item, message: 'Ghi chú riêng' }).message).toBe('Ghi chú riêng');
+	});
+
 	afterEach(() => {
 		vi.unstubAllGlobals();
 	});

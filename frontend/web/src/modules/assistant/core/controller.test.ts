@@ -34,12 +34,12 @@ function setup(steps: ScriptStep[], options: { handler?: ApiHandler; role?: 'TEC
 
 describe('MVP answers', () => {
   it('streams an answer and goes back to idle', async () => {
-    const { controller } = setup([{ text: 'Bảo hành là sửa miễn phí khi lỗi thuộc diện bảo hành.' }]);
-    await controller.send('Bảo hành là gì?');
+    const { controller } = setup([{ text: 'Warranty là sửa miễn phí khi lỗi thuộc diện bảo hành.' }]);
+    await controller.send('Warranty là gì?');
     const { status, messages } = controller.getSnapshot();
     expect(status).toBe('idle');
     expect(messages.map((m) => m.kind)).toEqual(['user', 'assistant']);
-    expect(messages[1]).toMatchObject({ text: 'Bảo hành là sửa miễn phí khi lỗi thuộc diện bảo hành.', streaming: false });
+    expect(messages[1]).toMatchObject({ text: 'Warranty là sửa miễn phí khi lỗi thuộc diện bảo hành.', streaming: false });
   });
 
   it('reads the feature level and consent from the Gateway', async () => {
@@ -58,7 +58,7 @@ describe('empty replies (ADR-035)', () => {
     const { status, error, messages } = controller.getSnapshot();
     expect(status).toBe('idle');
     expect(error).toMatchObject({ code: 'EMPTY_REPLY', retryable: false });
-    expect(error?.message).toContain('hội thoại quá dài');
+    expect(error?.message).toContain('conversation is too long');
     expect(messages.map((m) => m.kind)).toEqual(['user']);
   });
 
@@ -71,7 +71,7 @@ describe('empty replies (ADR-035)', () => {
   it('does not treat a turn that only calls a tool as empty', async () => {
     const { controller } = setup([
       { toolCalls: [{ name: 'get_repair_record', args: { repair_id: 9001 } }] },
-      { text: 'Phiếu 9001 đang Đang chẩn đoán.' },
+      { text: 'Phiếu 9001 đang Diagnosing.' },
     ]);
     await controller.send('Phiếu 9001 sao rồi?');
     expect(controller.getSnapshot().error).toBeNull();
@@ -85,14 +85,14 @@ describe('what the page shows (ADR-025, ADR-033)', () => {
     const handler: ApiHandler = (call) => (call.url.includes('/history') ? json(history) : json([]));
     const { controller } = setup([
       { toolCalls: [{ name: 'get_repair_history', args: { repair_id: 9001 } }] },
-      { text: 'Phiếu đang Đang chẩn đoán.', doneReason: 'stop' },
+      { text: 'Phiếu đang Diagnosing.', doneReason: 'stop' },
     ], { handler });
     await controller.send('Lịch sử phiếu 9001');
     const { messages } = controller.getSnapshot();
     const activity = messages.find((m) => m.kind === 'tool_activity');
     expect(activity).toMatchObject({ state: 'done', display: { kind: 'timeline', steps: [
-      { label: 'Đã tiếp nhận', by: 'bạn', at: '24/11/2026 23:14', note: null },
-      { label: 'Đang chẩn đoán', by: 'bạn', at: '24/11/2026 23:15', note: null },
+      { label: 'Received', by: 'You', at: '24/11/2026 23:14', note: null },
+      { label: 'Diagnosing', by: 'You', at: '24/11/2026 23:15', note: null },
     ] } });
     const answer = messages.find((m) => m.kind === 'assistant');
     expect(answer).toMatchObject({ metrics: { doneReason: 'stop' } });
@@ -110,7 +110,7 @@ describe('what the page shows (ADR-025, ADR-033)', () => {
     ], { handler });
     await controller.send('Yêu cầu 9006');
     const activity = controller.getSnapshot().messages.find((m) => m.kind === 'tool_activity');
-    expect(activity).toMatchObject({ state: 'done', substeps: [{ label: 'Tra tên khách hàng', ok: true }, { label: 'Tra tên máy', ok: true }] });
+    expect(activity).toMatchObject({ state: 'done', substeps: [{ label: 'Look up customer name', ok: true }, { label: 'Look up device name', ok: true }] });
   });
 });
 
@@ -135,7 +135,7 @@ describe('read tools', () => {
   it('run without confirmation and feed the result back to the model', async () => {
     const { controller, model, calls } = setup([
       { toolCalls: [{ name: 'get_repair_record', args: { repair_id: 9001 } }] },
-      { text: 'Phiếu 9001 đang Đang chẩn đoán.' },
+      { text: 'Phiếu 9001 đang Diagnosing.' },
     ]);
     await controller.send('Phiếu 9001 sao rồi?');
     expect(calls).toHaveLength(1);
@@ -153,7 +153,7 @@ describe('read tools', () => {
     ]);
     await controller.send('Xem phiếu abc');
     expect(calls).toHaveLength(0);
-    expect(String(model.seen[1].at(-1)!.content)).toContain('Tham số không hợp lệ');
+    expect(String(model.seen[1].at(-1)!.content)).toContain('Invalid arguments');
   });
 
   it('refuses tools that are not offered to the role', async () => {
@@ -164,7 +164,7 @@ describe('read tools', () => {
     await controller.send('Ghi chẩn đoán giúp tôi');
     expect(writes()).toHaveLength(0);
     expect(controller.getSnapshot().pendingAction).toBeNull();
-    expect(String(model.seen[1].at(-1)!.content)).toContain('không tồn tại');
+    expect(String(model.seen[1].at(-1)!.content)).toContain('is unavailable');
   });
 });
 
@@ -177,8 +177,8 @@ describe('write tools (HITL)', () => {
     expect(writes()).toHaveLength(0);
     expect(snapshot.pendingAction).toMatchObject({
       tool: 'record_diagnosis',
-      target: 'Phiếu sửa chữa #9001',
-      statusChange: { from: 'Đang chẩn đoán', to: 'Chờ khách hàng xác nhận' },
+      target: 'Repair #9001',
+      statusChange: { from: 'Diagnosing', to: 'Awaiting customer approval' },
       irreversible: false,
     });
     expect(snapshot.pendingAction!.fields.find((f) => f.key === 'cost')).toMatchObject({ value: 1500000, type: 'money', editable: true });
@@ -213,7 +213,7 @@ describe('write tools (HITL)', () => {
     controller.cancelAction(controller.getSnapshot().pendingAction!.id);
     await waitFor(() => controller.getSnapshot().status === 'idle');
     expect(writes()).toHaveLength(0);
-    expect(String(model.seen[1].at(-1)!.content)).toContain('Huỷ');
+    expect(String(model.seen[1].at(-1)!.content)).toContain('cancelled');
   });
 
   it('show one card per write when the model proposes several', async () => {
@@ -305,7 +305,7 @@ describe('limits and errors', () => {
     });
     await controller.send('Máy tôi sao rồi?');
     expect(api.calls).toHaveLength(0);
-    expect(String(model.seen[1].at(-1)!.content)).toContain('không tồn tại');
+    expect(String(model.seen[1].at(-1)!.content)).toContain('is unavailable');
     // Every model request tells the Gateway to send no tools.
     await chatFetch!('http://assistant/api/assistant/v1/api/chat', { method: 'POST', body: '{}' });
     expect(gateway.requests.at(-1)).toMatchObject({ url: 'http://assistant/api/assistant/v1/chat' });
@@ -374,14 +374,14 @@ describe('request queue handling and retry', () => {
 
   it('shows Steve message and blocks sending on QUEUE_USER_LIMIT and QUEUE_FULL', async () => {
     const { controller } = setup([
-      { error: new GatewayError(429, 'QUEUE_USER_LIMIT', 'Steve vẫn đang xử lý các yêu cầu trước của bạn, vui lòng chờ Steve trả lời xong rồi hỏi tiếp nhé.') },
+      { error: new GatewayError(429, 'QUEUE_USER_LIMIT', 'Steve vẫn đang xử lý các yêu cầu trước của bạn, vui lòng chờ Steve output xong rồi hỏi tiếp nhé.') },
     ]);
     await controller.send('Câu thứ 4');
     expect(controller.getSnapshot().queueBlocked).toBe('user_limit');
     expect(controller.getSnapshot().error).toBeNull();
     expect(controller.getSnapshot().messages.at(-1)).toMatchObject({
       kind: 'assistant',
-      text: 'Steve vẫn đang xử lý các yêu cầu trước của bạn, vui lòng chờ Steve trả lời xong rồi hỏi tiếp nhé.',
+      text: 'Steve vẫn đang xử lý các yêu cầu trước của bạn, vui lòng chờ Steve output xong rồi hỏi tiếp nhé.',
     });
     // Sending while blocked is ignored
     const countBefore = controller.getSnapshot().messages.length;

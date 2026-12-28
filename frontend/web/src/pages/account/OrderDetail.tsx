@@ -1,3 +1,6 @@
+import { StaffTable as AccountTable, StatusBadge } from '../admin/StaffTable';
+import { AccountProduct, useCatalogIndex, OrderLines } from './Purchases';
+import { accountTime } from './accountTime';
 import CaseActivityPanel from './CaseActivityPanel';
 import { getOrderItems, type OrderItem } from '../../api/sales';
 import { FormEvent, useEffect, useState } from 'react';
@@ -9,6 +12,8 @@ const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'curren
 
 export default function OrderDetail() {
   const { orderId } = useParams();
+  const catalog = useCatalogIndex();
+  const [returnItem,setReturnItem]=useState('');
   const { user } = useAuth();
   const isCustomer = user?.roleId === 4;
   const [checkout, setCheckout] = useState<CheckoutResult | null>(null);
@@ -17,6 +22,7 @@ export default function OrderDetail() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [history, setHistory] = useState<OrderStatusHistory[]>([]);
   const [lines,setLines] = useState<OrderItem[]>([]);
+  const selectedLine=lines.find(l=>String(l.orderItemId)===returnItem)??lines[0];
   const [cases, setCases] = useState<PaymentCase[]>([]);
   const [error, setError] = useState('');
   const [caseError, setCaseError] = useState('');
@@ -74,10 +80,13 @@ export default function OrderDetail() {
   if (!order) return <div className="container page"><p role="status">Loading order...</p></div>;
   return <div className="container page">
     <Link to="/profile?tab=orders" className="text-link">← Back to orders</Link><h1 className="page__title">Order #{order.orderId}</h1>
+    <section className="account-section"><h2>Order items</h2><OrderLines order={order} lines={lines} catalog={catalog} /></section>
     <div className="account-panels">
-      <section className="account-panel"><h2>Order information</h2><p>Created: {new Date(order.createdAt).toLocaleString('en-US')}</p><p>Status: <span className="status-pill">{order.status}</span></p><p className="order-total">Total: <strong>{money(Number(order.totalAmount))}</strong></p></section>
-      <section className="account-panel"><h2>Payment</h2>{payments.length ? payments.map((payment) => <div className="data-row" key={payment.paymentId}><div><strong>{payment.method}</strong><small>{payment.paidAt ? new Date(payment.paidAt).toLocaleString('en-US') : 'Not completed'}</small></div><span className="status-pill">{payment.status}</span></div>) : <p>No payment transactions yet.</p>}</section>
-      <section className="account-panel"><h2>Status history</h2>{history.length ? <ol className="timeline">{history.map((item) => <li key={item.historyId}><strong>{item.toStatus}</strong><span>{new Date(item.createdAt).toLocaleString('en-US')}{item.reason ? ` · ${item.reason}` : ''}</span></li>)}</ol> : <p>No status history yet.</p>}</section>
+      <section className="account-panel"><h2>Order information</h2><p>Created: {accountTime(order.createdAt)}</p><p>Status: <StatusBadge value={order.status}/></p><p className="order-total">Total: <strong>{money(Number(order.totalAmount))}</strong></p></section>
+      <section className="account-panel"><h2>Payment</h2>{payments.length ? <AccountTable columns={['Method','Amount','Paid at','Status']}>
+        {payments.map(p=><tr key={p.paymentId}><td>{p.method}</td><td>{money(Number(p.amount))}</td><td>{p.paidAt?accountTime(p.paidAt):'Not completed'}</td><td><StatusBadge value={p.status}/></td></tr>)}
+      </AccountTable> : <p>No payment transactions yet.</p>}</section>
+      <section className="account-panel"><h2>Status history</h2>{history.length ? <ol className="timeline">{history.map((item) => <li key={item.historyId}><strong>{item.toStatus}</strong><span>{accountTime(item.createdAt)}{item.reason ? ` · ${item.reason}` : ''}</span></li>)}</ol> : <p>No status history yet.</p>}</section>
     </div>
     {checkout && <section className="account-section">
       <p role="status">Checkout: {checkout.checkoutStatus} · Payment: {checkout.paymentStatus ?? 'Not initialized'}</p>
@@ -88,8 +97,12 @@ export default function OrderDetail() {
     </section>}
     {<section className="account-section"><h2>Returns, refunds &amp; disputes</h2><p>Requests are recorded for review. Approval, policy eligibility and any refund remain controlled by the backend.</p>
       {caseError && <p className="form-error" role="alert">{caseError}</p>}
-      {cases.length ? <div className="data-list">{cases.map((item) => <article className="data-row" key={item.caseId}><div><strong>{item.type} · {money(Number(item.amount))}</strong><small>{item.reason} · {new Date(item.createdAt).toLocaleString('en-US')}</small>{item.decisionReason && <small>Decision: {item.decisionReason}</small>}<CaseActivityPanel id={item.caseId} open={item.status==="REQUESTED"} staff={!isCustomer}/></div><span className="status-pill">{item.status}</span></article>)}</div> : <p>No requests yet.</p>}
-      <form className="profile-form" onSubmit={(event) => void submitCase(event)}><label>Request type<select value={caseType} onChange={(event) => setCaseType(event.target.value as PaymentCase['type'])}><option value="RETURN">Return</option><option value="REFUND">Refund</option><option value="DISPUTE">Dispute</option></select></label>{caseType==='RETURN' && <><label>Order item<select required name="item">{lines.map(l=><option key={l.orderItemId} value={l.orderItemId}>Variant #{l.variantId} ? {l.quantity}</option>)}</select></label><label>Quantity<input type="number" required name="quantity" min="1" defaultValue="1"/></label></>}<label>Amount<input type="number" min="0.01" step="0.01" value={caseAmount} onChange={(event) => setCaseAmount(event.target.value)} required /></label><label>Reason<textarea value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} required rows={3} /></label><button className="btn btn--primary" disabled={submitting || !payments.length}>{submitting ? 'Submitting...' : 'Submit request'}</button></form>
+      {cases.length ? <AccountTable columns={['Request','Amount','Activity','Status']}>
+        {cases.map(item=><tr key={item.caseId}><td>{item.type}<small>{accountTime(item.createdAt)}</small></td><td>{money(Number(item.amount))}</td>
+          <td>{item.reason}{item.decisionReason && <small>Decision: {item.decisionReason}</small>}<CaseActivityPanel id={item.caseId} open={item.status==="REQUESTED"} staff={!isCustomer}/></td>
+          <td><StatusBadge value={item.status}/></td></tr>)}
+      </AccountTable> : <p>No requests yet.</p>}
+      <form className="profile-form" onSubmit={(event) => void submitCase(event)}><label>Request type<select value={caseType} onChange={(event) => setCaseType(event.target.value as PaymentCase['type'])}><option value="RETURN">Return</option><option value="REFUND">Refund</option><option value="DISPUTE">Dispute</option></select></label>{caseType==='RETURN' && <><label>Order item<select required name="item" value={selectedLine?.orderItemId??''} onChange={e=>setReturnItem(e.target.value)}>{lines.map(l=><option key={l.orderItemId} value={l.orderItemId}>{catalog.get(l.variantId)?.variant_name || "Item #" + l.variantId} × {l.quantity}</option>)}</select></label>{selectedLine && <AccountProduct product={catalog.get(selectedLine.variantId)} fallback={'Item #'+selectedLine.variantId}/>}<label>Quantity<input type="number" required name="quantity" min="1" defaultValue="1"/></label></>}<label>Amount<input type="number" min="0.01" step="0.01" value={caseAmount} onChange={(event) => setCaseAmount(event.target.value)} required /></label><label>Reason<textarea value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} required rows={3} /></label><button className="btn btn--primary" disabled={submitting || !payments.length}>{submitting ? 'Submitting...' : 'Submit request'}</button></form>
     </section>}
   </div>;
 }

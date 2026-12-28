@@ -7,10 +7,10 @@ import {
 } from '../../api/assistantAdmin';
 
 const STATUS_LABELS: Record<SteveLlmTarget['llm_status'], string> = {
-	ok: 'Hoạt động bình thường',
-	degraded: 'Đang dùng model dự phòng',
-	unavailable: 'Không kết nối được',
-	unknown: 'Chưa kiểm tra',
+	ok: 'Operational',
+	degraded: 'Using the backup model',
+	unavailable: 'Unable to connect',
+	unknown: 'Not checked yet',
 };
 
 export default function SteveLlmPanel() {
@@ -38,7 +38,7 @@ export default function SteveLlmPanel() {
 			setApiKey('');
 			setClearApiKey(false);
 		} catch (error) {
-			setLoadError(error instanceof Error ? error.message : 'Không tải được cấu hình LLM của Steve.');
+			setLoadError(error instanceof Error ? error.message : 'Could not load the model settings for Steve.');
 		} finally {
 			setLoading(false);
 		}
@@ -62,12 +62,12 @@ export default function SteveLlmPanel() {
 			const result = await checkSteveLlmTarget(buildPayload());
 			setFeedback({
 				kind: 'success',
-				text: `Kết nối thành công tới ${result.base_url}, tìm thấy model "${result.model}".`,
+				text: `Connected to ${result.base_url}, found model "${result.model}".`,
 			});
 		} catch (error) {
 			setFeedback({
 				kind: 'error',
-				text: error instanceof Error ? error.message : 'Kiểm tra kết nối thất bại.',
+				text: error instanceof Error ? error.message : 'Connection test failed.',
 			});
 		} finally {
 			setChecking(false);
@@ -87,12 +87,12 @@ export default function SteveLlmPanel() {
 			setClearApiKey(false);
 			setFeedback({
 				kind: 'success',
-				text: `Đã lưu cấu hình LLM (${updated.model}). Steve sẽ dùng cấu hình mới từ request kế tiếp, không cần khởi động lại.`,
+				text: `Model settings saved (${updated.model}). Steve will use the new settings on the next request. No restart is needed.`,
 			});
 		} catch (error) {
 			setFeedback({
 				kind: 'error',
-				text: error instanceof Error ? error.message : 'Không lưu được cấu hình LLM.',
+				text: error instanceof Error ? error.message : 'Could not save the model settings.',
 			});
 		} finally {
 			setSaving(false);
@@ -103,19 +103,19 @@ export default function SteveLlmPanel() {
 		<>
 			<section className="admin-summary" aria-label="Steve LLM summary">
 				<div className="admin-summary__card">
-					<span>Model hiện tại</span>
+					<span>Current model</span>
 					<strong>{current?.model ?? '—'}</strong>
-					<small>{current ? current.base_url : 'Chưa tải cấu hình'}</small>
+					<small>{current ? current.base_url : 'Settings not loaded'}</small>
 				</div>
 				<div className="admin-summary__card">
-					<span>Trạng thái LLM</span>
+					<span>Model status</span>
 					<strong>{current ? STATUS_LABELS[current.llm_status] : '—'}</strong>
 					<small>Assistant Gateway</small>
 				</div>
 				<div className="admin-summary__card">
 					<span>API Key</span>
-					<strong>{current ? (current.has_api_key ? 'Đã cấu hình' : 'Không dùng') : '—'}</strong>
-					<small>Chỉ lưu ở phía server (0600)</small>
+					<strong>{current ? (current.has_api_key ? 'Configured' : 'Not in use') : '—'}</strong>
+					<small>Stored only on the server (0600)</small>
 				</div>
 			</section>
 
@@ -125,19 +125,19 @@ export default function SteveLlmPanel() {
 				<div className="admin-workspace__header">
 					<div>
 						<p className="admin-eyebrow">AI Assistant / Steve</p>
-						<h2>Cấu hình kết nối LLM</h2>
+						<h2>Model connection settings</h2>
 						<p className="admin-muted">
-							Trỏ Assistant Gateway sang API vLLM / OpenAI-compatible đang chạy (/v1/models, /v1/chat/completions). Kiểm tra thành công trước khi ghi.
+							Connect the Assistant Gateway to a running vLLM or OpenAI-compatible API (/v1/models, /v1/chat/completions). Test the connection before saving.
 						</p>
 					</div>
 					<button type="button" className="admin-button" onClick={() => void load()} disabled={loading || checking || saving}>
-						Tải lại
+						Reload
 					</button>
 				</div>
 
 				<div className="admin-panel-body">
 					{loading ? (
-						<p className="admin-empty" role="status">Đang tải cấu hình Steve...</p>
+						<p className="admin-empty" role="status">Loading Steve settings...</p>
 					) : (
 						<form onSubmit={(event) => void handleSave(event)}>
 							<div className="admin-form-grid">
@@ -154,7 +154,7 @@ export default function SteveLlmPanel() {
 								</label>
 
 								<label className="admin-field">
-									<span>Tên model <b aria-hidden="true">*</b></span>
+									<span>Model name <b aria-hidden="true">*</b></span>
 									<input
 										name="model"
 										type="text"
@@ -166,12 +166,12 @@ export default function SteveLlmPanel() {
 								</label>
 
 								<label className="admin-field">
-									<span>API Key (tùy chọn)</span>
+									<span>API Key (optional)</span>
 									<input
 										name="api_key"
 										type="password"
 										autoComplete="off"
-										placeholder={current?.has_api_key ? 'Để trống để giữ key hiện tại' : 'Bỏ trống nếu API không cần khóa'}
+										placeholder={current?.has_api_key ? 'Leave blank to keep the current key' : 'Leave blank if no key is required'}
 										value={apiKey}
 										disabled={clearApiKey}
 										onChange={(event) => setApiKey(event.target.value)}
@@ -188,7 +188,7 @@ export default function SteveLlmPanel() {
 												if (event.target.checked) setApiKey('');
 											}}
 										/>
-										<span>Xóa API Key hiện tại (chuyển sang kết nối không cần khóa)</span>
+										<span>Remove the current API key and connect without a key</span>
 									</label>
 								)}
 							</div>
@@ -204,7 +204,7 @@ export default function SteveLlmPanel() {
 							)}
 
 							<p className="admin-form-note">
-								Nếu model chạy trên máy host và Assistant Gateway chạy trong Docker, dùng <code>http://host.docker.internal:&lt;cổng&gt;</code>.
+								If the model runs on the host and the Assistant Gateway runs in Docker, use <code>http://host.docker.internal:&lt;port&gt;</code>.
 							</p>
 
 							<footer className="admin-modal__actions">
@@ -214,14 +214,14 @@ export default function SteveLlmPanel() {
 									onClick={() => void handleCheck()}
 									disabled={checking || saving || !baseUrl.trim() || !model.trim()}
 								>
-									{checking ? 'Đang kiểm tra...' : 'Kiểm tra kết nối'}
+									{checking ? 'Testing...' : 'Test connection'}
 								</button>
 								<button
 									type="submit"
 									className="admin-button admin-button--primary"
 									disabled={checking || saving || !baseUrl.trim() || !model.trim()}
 								>
-									{saving ? 'Đang lưu...' : 'Lưu cấu hình'}
+									{saving ? 'Saving...' : 'Save settings'}
 								</button>
 							</footer>
 						</form>

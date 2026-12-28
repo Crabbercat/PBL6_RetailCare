@@ -36,11 +36,28 @@
     "windowMs": 60000
   },
   "queue": {
-    "concurrency": 6,
+    "concurrency": 5,
     "maxCapacity": 100,
     "maxPerUser": 3,
     "resumeBelowPerUser": 2,
     "maxWaitMs": 7200000
+  },
+  "cache": {
+    "enabled": true,
+    "redisAddr": "127.0.0.1:6379",
+    "redisDb": 0,
+    "keyPrefix": "steve:cache:v1:",
+    "ttlSeconds": 259200,
+    "corrTtlSeconds": 3600,
+    "dialTimeoutMs": 100,
+    "ioTimeoutMs": 50,
+    "responseHeader": "X-Assistant-Cache",
+    "stream": {
+      "initialDelayMs": 80,
+      "chunkDelayMs": 22,
+      "chunkWords": 2,
+      "maxChunkRunes": 24
+    }
   },
   "corsOrigins": ["http://localhost:*", "http://127.0.0.1:*"],
   "consentNoticeVersion": "1",
@@ -79,8 +96,19 @@
     "cors": {
       "maxAgeSeconds": 600,
       "allowMethods": ["GET", "POST", "PUT", "OPTIONS"],
-      "allowHeaders": ["Authorization", "Content-Type", "X-Conversation-Id", "X-Request-ID", "X-Assistant-Tools"],
-      "exposeHeaders": ["X-Correlation-Id", "X-Assistant-Feature-Level", "Retry-After"]
+      "allowHeaders": [
+        "Authorization",
+        "Content-Type",
+        "X-Conversation-Id",
+        "X-Request-ID",
+        "X-Assistant-Tools"
+      ],
+      "exposeHeaders": [
+        "X-Correlation-Id",
+        "X-Assistant-Feature-Level",
+        "X-Assistant-Cache",
+        "Retry-After"
+      ]
     },
     "guardDoneReason": "guard"
   },
@@ -109,9 +137,17 @@
     "purgeIntervalMs": 86400000,
     "maxLogLineBytes": 67108864,
     "toolDataTag": "tool_data",
+    "sessions": {
+      "dir": "conversations",
+      "schemaVersion": 1,
+      "maxTurns": 10,
+      "gapMinutes": 15,
+      "userRefPrefixChars": 12
+    },
     "masking": {
       "fields": {
         "fullname": "<NAME>",
+        "customer_name": "<NAME>",
         "phone": "<PHONE>",
         "email": "<EMAIL>",
         "address": "<ADDRESS>"

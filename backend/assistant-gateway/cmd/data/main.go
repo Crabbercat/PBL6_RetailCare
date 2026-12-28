@@ -21,7 +21,7 @@ import (
 
 const (
 	usage = `usage:
-  data export [--out FILE] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--all]
+  data export [--out FILE] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--all] [--split all|labeled|unlabeled|upvoted|downvoted|leak|tools|no-tools]
   data delete-user (--user-id N | --user-ref HEX)
   data usage [--from YYYY-MM-DD] [--to YYYY-MM-DD]`
 	title = "LỆNH DỮ LIỆU KHÔNG CHẠY ĐƯỢC"
@@ -65,6 +65,23 @@ func main() {
 
 	switch command {
 	case "export":
+		if split := option(args, "--split"); split != "" {
+			files := gateway.ReadSessionFiles(*data, from, to)
+			records := gateway.ExportSessionTurns(files, split)
+			var lines strings.Builder
+			for _, rec := range records {
+				lines.WriteString(gateway.MarshalLine(rec))
+			}
+			if out := option(args, "--out"); out != "" {
+				if err := os.WriteFile(out, []byte(lines.String()), 0o644); err != nil {
+					fail(err.Error())
+				}
+				fmt.Fprintf(os.Stderr, "%d session turns (split=%s) -> %s\n", len(records), split, out)
+			} else {
+				fmt.Print(lines.String())
+			}
+			return
+		}
 		samples := gateway.BuildDataset(*data, gateway.ReadStream(*data, data.Streams.LlmCalls, from, to),
 			gateway.ReadStream(*data, data.Streams.Events, from, to), slices.Contains(args, "--all"))
 		var lines strings.Builder

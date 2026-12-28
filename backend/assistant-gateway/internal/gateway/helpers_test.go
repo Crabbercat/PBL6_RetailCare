@@ -232,6 +232,9 @@ func buildApp(t *testing.T, overrides map[string]any, llm *fakeLLM, retriever Re
 	t.Helper()
 	dataDir := t.TempDir()
 	file := fileConfig(t)
+	if cacheSection, ok := file["cache"].(map[string]any); ok {
+		cacheSection["enabled"] = false
+	}
 	file["dataDir"] = dataDir
 	file["kbDir"] = filepath.Join(dataRoot, "kb")
 	file["promptsDir"] = filepath.Join(dataRoot, "prompts")
@@ -280,7 +283,9 @@ func buildApp(t *testing.T, overrides map[string]any, llm *fakeLLM, retriever Re
 	logger := NewStdoutLogger(stdout, time.Now, config.Data.TimestampLayout)
 	health := NewLlmHealth(source.Current, config.Health, config.FallbackLLM != nil, client, now)
 	source.OnChange = func(LlmTarget) { health.Reset() }
-	handler := NewHandler(Deps{Config: config, LLM: source, Prompts: prompts, Store: store, Tools: tools, Retriever: retriever, Health: health, Client: client, Logger: logger, Now: now})
+	respCache := NewResponseCache(config.Cache)
+	t.Cleanup(func() { _ = respCache.Close() })
+	handler := NewHandler(Deps{Config: config, LLM: source, Prompts: prompts, Store: store, Tools: tools, Retriever: retriever, Cache: respCache, Health: health, Client: client, Logger: logger, Now: now})
 	return &testApp{handler: handler, store: store, config: config, dataDir: dataDir, prompts: prompts, llm: source, llmFile: llmFile, stdout: stdout}
 }
 

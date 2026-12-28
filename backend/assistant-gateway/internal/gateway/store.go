@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -34,6 +35,7 @@ type InteractionStore struct {
 	consentFile       string
 	consent           map[string]consentRecord
 	seenConversations map[string]bool
+	activeSessions    map[string]string
 }
 
 // NewInteractionStore opens the data dir (data.Dir) and the stored consent.
@@ -42,7 +44,8 @@ func NewInteractionStore(data DataConfig, hashSecret string, retentionDays int, 
 		return nil, err
 	}
 	store := &InteractionStore{dir: data.Dir, data: data, hashSecret: hashSecret, retentionDays: retentionDays, now: now,
-		consentFile: filepath.Join(data.Dir, data.ConsentFile), consent: map[string]consentRecord{}, seenConversations: map[string]bool{}}
+		consentFile: filepath.Join(data.Dir, data.ConsentFile), consent: map[string]consentRecord{},
+		seenConversations: map[string]bool{}, activeSessions: map[string]string{}}
 	if text, err := os.ReadFile(store.consentFile); err == nil {
 		if err := json.Unmarshal(text, &store.consent); err != nil {
 			return nil, fmt.Errorf("%s: %w", store.consentFile, err)
@@ -78,6 +81,17 @@ func (s *InteractionStore) GetConsent(userRef string) *bool {
 	}
 	granted := record.Granted
 	return &granted
+}
+
+// GetConsentVersion returns the notice version the user consented to, or "" if unknown.
+func (s *InteractionStore) GetConsentVersion(userRef string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record, ok := s.consent[userRef]
+	if !ok {
+		return ""
+	}
+	return record.NoticeVersion
 }
 
 // SetConsent stores a user's decision.
@@ -137,6 +151,24 @@ func (s *InteractionStore) PurgeExpired() (int, error) {
 				return removed, err
 			}
 			removed++
+		}
+	}
+	if sessEntries, err := os.ReadDir(sessionsDir(s.data)); err == nil {
+		for _, entry := range sessEntries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+				continue
+			}
+			full := filepath.Join(sessionsDir(s.data), entry.Name())
+			sf, err := readSessionFile(full)
+			if err != nil {
+				continue
+			}
+			if lastAt, err := time.Parse(time.RFC3339Nano, sf.LastTurnAt); err == nil && lastAt.Before(cutoff) {
+				if err := os.Remove(full); err != nil {
+					return removed, err
+				}
+				removed++
+			}
 		}
 	}
 	return removed, nil

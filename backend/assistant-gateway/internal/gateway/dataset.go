@@ -164,7 +164,7 @@ func maskValue(value any, names map[string]bool, m Masking) any {
 		for key, inner := range v {
 			if tag, sensitive := m.Fields[key]; sensitive {
 				if text, ok := inner.(string); ok && text != "" {
-					if key == m.NameField {
+					if key == m.NameField || tag == m.Fields[m.NameField] {
 						names[text] = true
 					}
 					out[key] = tag
@@ -272,7 +272,7 @@ func maskOrdered(value any, names map[string]bool, m Masking) any {
 			inner := v.values[key]
 			if tag, sensitive := m.Fields[key]; sensitive {
 				if text, ok := inner.(string); ok && text != "" {
-					if key == m.NameField {
+					if key == m.NameField || tag == m.Fields[m.NameField] {
 						names[text] = true
 					}
 					out.values[key] = tag
@@ -544,6 +544,16 @@ func DeleteUser(data DataConfig, userRef string) (int, error) {
 				return removed, err
 			}
 		}
+	}
+	for _, path := range findUserSessionFiles(data, userRef) {
+		sf, err := readSessionFile(path)
+		if err != nil || sf.UserRef != userRef {
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			return removed, err
+		}
+		removed += max(1, sf.TurnCount)
 	}
 	consentFile := filepath.Join(dir, data.ConsentFile)
 	if text, err := os.ReadFile(consentFile); err == nil {

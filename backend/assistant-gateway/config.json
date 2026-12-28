@@ -119,6 +119,7 @@
     "masking": {
       "fields": {
         "fullname": "<NAME>",
+        "customer_name": "<NAME>",
         "phone": "<PHONE>",
         "email": "<EMAIL>",
         "address": "<ADDRESS>"

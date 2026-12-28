@@ -164,7 +164,7 @@ func maskValue(value any, names map[string]bool, m Masking) any {
 		for key, inner := range v {
 			if tag, sensitive := m.Fields[key]; sensitive {
 				if text, ok := inner.(string); ok && text != "" {
-					if key == m.NameField {
+					if key == m.NameField || tag == m.Fields[m.NameField] {
 						names[text] = true
 					}
 					out[key] = tag
@@ -272,7 +272,7 @@ func maskOrdered(value any, names map[string]bool, m Masking) any {
 			inner := v.values[key]
 			if tag, sensitive := m.Fields[key]; sensitive {
 				if text, ok := inner.(string); ok && text != "" {
-					if key == m.NameField {
+					if key == m.NameField || tag == m.Fields[m.NameField] {
 						names[text] = true
 					}
 					out.values[key] = tag

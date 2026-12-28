@@ -162,6 +162,32 @@ func TestSessionMultiStepToolMergePIIMaskingAndEvents(t *testing.T) {
 	if turn.Curation.RegeneratedSteps != nil || turn.Curation.IsBenchmark {
 		t.Errorf("unexpected default curation: %+v", turn.Curation)
 	}
+
+	// Regression: customer_name from list_service_requests must also be masked in tool_data and assistant text.
+	listCall := map[string]any{"function": map[string]any{"name": "list_service_requests", "arguments": map[string]any{}}}
+	rawListCalls, _ := json.Marshal([]any{listCall})
+	listResult := "<tool_data>\n[{\"request_id\":9006,\"customer_name\":\"Trần Thị Khác\"}]\n</tool_data>"
+	now = now.Add(time.Minute)
+	store.RecordSessionTurn(SessionTurnInput{
+		UserRef: userRef, ConsentVersion: "1", Role: Customer, FeatureLevel: LevelGoal,
+		Model: "qwen", PromptVersion: "v2", KBVersion: "kb1", SystemPrompt: "sys",
+		ToolsEnabled: true, ConversationID: "c-1", CorrelationID: "corr-custname",
+		SentMessages: []clientMessage{
+			{Role: "user", Content: "Kiểm tra phiếu #7009"},
+			{Role: "assistant", Content: "", ToolCalls: rawListCalls},
+			{Role: "tool", ToolName: "list_service_requests", Content: listResult},
+		},
+		Summary:   ChatSummary{Content: "Khách hàng của phiếu là Trần Thị Khác.", DoneReason: "stop"},
+		LatencyMs: 500,
+	})
+	files = ReadSessionFiles(data, "", "")
+	lastTurn := files[0].Turns[len(files[0].Turns)-1]
+	if toolText, _ := lastTurn.Steps[1]["content"].(string); strings.Contains(toolText, "Trần Thị Khác") {
+		t.Errorf("customer_name leaked in tool_data: %s", toolText)
+	}
+	if ansText, _ := lastTurn.Steps[2]["content"].(string); strings.Contains(ansText, "Trần Thị Khác") {
+		t.Errorf("customer_name leaked in assistant text: %s", ansText)
+	}
 }
 
 func TestSessionSplitsLeakFlagConsentGateAndDeleteUser(t *testing.T) {

@@ -6,6 +6,12 @@ info:
 servers:
   - url: http://localhost:8081
 paths:
+  /api/v1/sales/directory/quote:
+    $ref: './sales-service.yaml#/paths/~1api~1directory~1quote'
+  /api/v1/sales/directory/{kind}:
+    $ref: './sales-service.yaml#/paths/~1api~1directory~1{kind}'
+  /api/v1/sales/directory/manage/{kind}:
+    $ref: './sales-service.yaml#/paths/~1api~1directory~1manage~1{kind}'
   /api/v1/sales/checkout:
     $ref: './sales-service.yaml#/paths/~1api~1checkout'
   /api/v1/sales/checkout/{orderId}:

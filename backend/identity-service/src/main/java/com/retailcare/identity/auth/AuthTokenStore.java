@@ -105,5 +105,13 @@ public class AuthTokenStore {
                 """, rs -> rs.next() ? Optional.of(rs.getInt("user_id")) : Optional.empty(), purpose, tokenHash);
     }
 
+    public java.util.List<java.util.Map<String,Object>> sessions(int userId) {
+        return jdbc.queryForList("SELECT jti, expires_at FROM auth_refresh_tokens WHERE user_id=? AND revoked_at IS NULL AND expires_at>CURRENT_TIMESTAMP ORDER BY expires_at DESC",userId);
+    }
+
+    public void revokeSession(int userId, String jti) {
+        jdbc.update("UPDATE auth_refresh_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND jti=? AND revoked_at IS NULL",userId,jti);
+    }
+
     public record RefreshToken(String jti, int userId, LocalDateTime expiresAt, LocalDateTime revokedAt) { }
 }

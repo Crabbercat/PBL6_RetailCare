@@ -18,6 +18,7 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 
 class _CheckoutState extends ConsumerState<CheckoutScreen> {
   Customer? customer;
+  String coupon = '';
   String method = 'COD';
   String? error;
   bool saving = false;
@@ -55,11 +56,35 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
                 'quantity': item.quantity,
               })
           .toList();
-      final payload = {'items': orderItems, 'paymentMethod': method};
+      final payload = {
+        'items': orderItems,
+        'paymentMethod': method,
+        if (coupon.isNotEmpty) 'coupon': coupon
+      };
       final fingerprint = jsonEncode([customer!.id, payload]);
       if (checkoutFingerprint != fingerprint) {
         checkoutFingerprint = fingerprint;
         checkoutKey = _newCheckoutKey();
+      }
+      if (coupon.isNotEmpty) {
+        final quote =
+            await api.dio.post('/api/v1/sales/directory/quote', data: payload);
+        if (!mounted) return;
+        final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (c) => AlertDialog(
+                    title: const Text('Confirm discount'),
+                    content: Text('Total after discount: ${quote.data} VND'),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(c, false),
+                          child: const Text('Cancel')),
+                      FilledButton(
+                          onPressed: () => Navigator.pop(c, true),
+                          child: const Text('Place order'))
+                    ]));
+        if (confirmed != true || !mounted) return;
+        payload['expectedTotal'] = quote.data;
       }
       const path = '/api/v1/sales/checkout';
       final response = await api.dio.post(path,
@@ -130,6 +155,10 @@ class _CheckoutState extends ConsumerState<CheckoutScreen> {
             Text(customer!.email)
           ],
           const SizedBox(height: 20),
+          TextFormField(
+              maxLength: 40,
+              decoration: const InputDecoration(labelText: 'Coupon or voucher'),
+              onChanged: (v) => coupon = v.trim().toUpperCase()),
           DropdownButtonFormField<String>(
               initialValue: method,
               decoration: const InputDecoration(labelText: 'Payment method'),

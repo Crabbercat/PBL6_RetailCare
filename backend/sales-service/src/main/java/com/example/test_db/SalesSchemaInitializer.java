@@ -57,6 +57,19 @@ public class SalesSchemaInitializer {
                 """);
         jdbcTemplate.execute("ALTER TABLE payment_cases ADD COLUMN IF NOT EXISTS decision_reason VARCHAR(500)");
         jdbcTemplate.execute("ALTER TABLE payment_cases ADD COLUMN IF NOT EXISTS restocked_at TIMESTAMP");
+        jdbcTemplate.execute("""
+            CREATE TABLE IF NOT EXISTS case_notes (
+                id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                case_id INT NOT NULL REFERENCES payment_cases(case_id),
+                author_id INT NOT NULL, action VARCHAR(32) NOT NULL, body VARCHAR(1500) NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
+            """);
+        jdbcTemplate.execute("""
+            CREATE TABLE IF NOT EXISTS return_lines (
+                case_id INT PRIMARY KEY REFERENCES payment_cases(case_id),
+                order_item_id INT NOT NULL REFERENCES order_items(order_item_id),
+                quantity INT NOT NULL CHECK(quantity>0), disposition VARCHAR(32) NOT NULL)
+            """);
         jdbcTemplate.execute("ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider VARCHAR(50) DEFAULT 'MOCK'");
         jdbcTemplate.execute("ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider_transaction_id VARCHAR(100)");
         jdbcTemplate.execute("ALTER TABLE payments ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(100)");

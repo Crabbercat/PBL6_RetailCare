@@ -1,3 +1,4 @@
+import '../../../admin/workflows.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +15,7 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 }
 
 class _NotificationsState extends ConsumerState<NotificationsScreen> {
+  bool unreadOnly = false, busy = false;
   List<AppNotification>? items;
   String? error;
   @override
@@ -28,42 +30,101 @@ class _NotificationsState extends ConsumerState<NotificationsScreen> {
     try {
       final value =
           await ref.read(accountRepositoryProvider).notifications(u.userId);
-      if (mounted) setState(() => items = value);
+      if (mounted) {
+        setState(() {
+          items = value;
+          error = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
     }
   }
 
-  Widget _card(AppNotification n) {
-    return Card(
-        child: ListTile(
-            title: Text(n.read ? 'Read' : 'New'),
-            subtitle: Text(n.message),
-            trailing: IconButton(
-                onPressed: () async {
-                  if (n.read) {
-                    await ref
-                        .read(accountRepositoryProvider)
-                        .deleteNotification(n.id);
-                  } else {
-                    await ref.read(accountRepositoryProvider).markRead(n.id);
-                  }
-                  _load();
-                },
-                icon: Icon(n.read ? Icons.delete_outline : Icons.done))));
+  Future<void> change(AppNotification n, bool remove) async {
+    if (busy) return;
+    if (remove &&
+        await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                        title: const Text('Delete this notification?'),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(c),
+                              child: const Text('Cancel')),
+                          FilledButton(
+                              onPressed: () => Navigator.pop(c, true),
+                              child: const Text('Delete'))
+                        ])) !=
+            true) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => busy = true);
+    try {
+      final repo = ref.read(accountRepositoryProvider);
+      if (remove) {
+        await repo.deleteNotification(n.id);
+      } else {
+        await repo.markRead(n.id);
+      }
+      if (mounted) await _load();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Unable to update notification.')));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext c) {
     if (error != null) return StatePanel(message: error!, retry: _load);
     if (items == null) return const Center(child: CircularProgressIndicator());
-    if (items!.isEmpty) return const Center(child: Text('No notifications.'));
+    final unread = items!.where((n) => !n.read).toList();
+    final visible = unreadOnly ? unread : items!;
     return ListView(padding: const EdgeInsets.all(16), children: [
       Text('Notifications', style: Theme.of(c).textTheme.headlineSmall),
-      ...items!.map(_card)
+      SwitchListTile(
+          title: const Text('Unread only'),
+          subtitle: Text('${unread.length} unread'),
+          value: unreadOnly,
+          onChanged: (v) => setState(() => unreadOnly = v)),
+      if (busy) const LinearProgressIndicator(),
+      if (visible.isEmpty) const Center(child: Text('You are all caught up')),
+      for (final n in visible)
+        Card(
+            child: ListTile(
+                title: Text(n.message,
+                    style: TextStyle(
+                        fontWeight:
+                            n.read ? FontWeight.normal : FontWeight.bold)),
+                subtitle: Text(
+                    '${n.read ? "Read" : "New"} · ${DateTime.tryParse(n.createdAt)?.toLocal().toString().split(".").first ?? n.createdAt}'),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (!n.read)
+                    IconButton(
+                        tooltip: 'Mark read',
+                        onPressed: busy ? null : () => change(n, false),
+                        icon: const Icon(Icons.done)),
+                  IconButton(
+                      tooltip: 'Delete',
+                      onPressed: busy ? null : () => change(n, true),
+                      icon: const Icon(Icons.delete_outline))
+                ])))
     ]);
   }
 }
+
+final coverageProvider = FutureProvider.autoDispose.family<List<Warranty>, int>(
+    (ref, id) => ref.watch(accountRepositoryProvider).warranties(id));
+final contactsProvider = FutureProvider.autoDispose((ref) async => (await ref
+        .watch(authProvider)
+        .api
+        .get<Map<String, dynamic>>('/api/v1/identity/auth/contacts'))
+    .data);
 
 class AssetsScreen extends ConsumerWidget {
   const AssetsScreen({super.key});
@@ -92,10 +153,33 @@ class AssetsScreen extends ConsumerWidget {
                 return ListView(padding: const EdgeInsets.all(16), children: [
                   Text('My devices & warranties',
                       style: Theme.of(c).textTheme.headlineSmall),
-                  ...d.data!.map((x) => ListTile(
-                      title: Text(x.serial),
-                      subtitle: Text('Order item #${x.orderItemId}'),
-                      trailing: Text(x.status)))
+                  if (d.data!.isEmpty) const Text('No registered devices.'),
+                  ...d.data!.map((x) => ExpansionTile(
+                          title: Text(x.serial),
+                          subtitle: Text('Order item #${x.orderItemId}'),
+                          children: [
+                            Text(x.status),
+                            ref.watch(coverageProvider(s.data!.id)).when(
+                                loading: () => const LinearProgressIndicator(),
+                                error: (_, stack) => StatePanel(
+                                    message: 'Unable to load warranties',
+                                    retry: () => ref.invalidate(
+                                        coverageProvider(s.data!.id))),
+                                data: (items) {
+                                  final matches =
+                                      items.where((w) => w.unitId == x.id);
+                                  return Column(children: [
+                                    if (matches.isEmpty)
+                                      const Text('No warranty found'),
+                                    for (final w in matches)
+                                      ListTile(
+                                          title:
+                                              Text('${w.type} · ${w.status}'),
+                                          subtitle: Text(
+                                              "${w.startDate?.split('T').first ?? '—'} – ${w.endDate?.split('T').first ?? '—'}"))
+                                  ]);
+                                })
+                          ]))
                 ]);
               });
         });
@@ -114,6 +198,7 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
       phone = TextEditingController(),
       address = TextEditingController(),
       email = TextEditingController();
+  bool ready = false;
   String? error, message;
   bool saving = false;
   @override
@@ -128,7 +213,15 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
     try {
       final value =
           await ref.read(accountRepositoryProvider).customer(u.userId);
-      if (value == null) throw Exception('Customer profile not found.');
+      if (!mounted) return;
+      if (value == null) {
+        setState(() {
+          email.text = u.email;
+          ready = true;
+        });
+        return;
+      }
+      ready = true;
       customer = value;
       name.text = value.name;
       phone.text = value.phone;
@@ -148,20 +241,21 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
           () => error = 'Name and phone are required; email must be valid.');
       return;
     }
-    if (customer == null) return;
+    if (!ready) return;
     setState(() {
       saving = true;
       error = null;
       message = null;
     });
     try {
-      await ref.read(accountRepositoryProvider).updateCustomer(Customer(
-          id: customer!.id,
-          userId: customer!.userId,
-          name: name.text.trim(),
-          phone: phone.text.trim(),
-          address: address.text.trim(),
-          email: email.text.trim()));
+      customer = await ref.read(accountRepositoryProvider).saveCustomer(
+          Customer(
+              id: customer?.id ?? 0,
+              userId: ref.read(authProvider).session!.user.userId,
+              name: name.text.trim(),
+              phone: phone.text.trim(),
+              address: address.text.trim(),
+              email: email.text.trim()));
       if (mounted) setState(() => message = 'Profile updated.');
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
@@ -194,8 +288,16 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
               style: TextStyle(color: Theme.of(c).colorScheme.primary)),
         const SizedBox(height: 16),
         FilledButton(
-            onPressed: saving ? null : _save,
-            child: Text(saving ? 'Saving...' : 'Save changes')),
+            onPressed: saving || !ready ? null : _save,
+            child: Text(saving
+                ? 'Saving...'
+                : customer == null
+                    ? 'Create profile'
+                    : 'Save changes')),
+        ref.watch(contactsProvider).maybeWhen(
+            data: (v) => Text(
+                "Email: ${v?['emailVerified'] == true ? 'Verified' : 'Unverified'} · Phone: ${v?['verifiedPhone'] ?? 'Unverified'}"),
+            orElse: () => const SizedBox.shrink()),
         const Divider(),
         ListTile(
             title: const Text('My devices & warranties'),
@@ -240,7 +342,7 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
         repo.orderItems(id),
         repo.orderHistory(id),
         repo.orderPayments(id),
-        if (!isCustomer) repo.paymentCases(id)
+        repo.paymentCases(id)
       ]);
       if (mounted) {
         setState(() {
@@ -267,9 +369,12 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
     if (payment == null) return;
     final amount = TextEditingController(), reason = TextEditingController();
     String type = 'REFUND';
+    int? itemId;
+    int qty = 1;
     final result = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
+                scrollable: true,
                 title: const Text('Payment case'),
                 content: Column(mainAxisSize: MainAxisSize.min, children: [
                   DropdownButtonFormField<String>(
@@ -283,6 +388,22 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
                             value: 'DISPUTE', child: Text('Dispute'))
                       ],
                       onChanged: (v) => type = v ?? type),
+                  DropdownButtonFormField<int>(
+                      isExpanded: true,
+                      decoration:
+                          const InputDecoration(labelText: 'Item for returns'),
+                      items: items
+                          .map((x) => DropdownMenuItem<int>(
+                              value: x['orderItemId'] as int,
+                              child: Text('Variant #undefined')))
+                          .toList(),
+                      onChanged: (v) => itemId = v),
+                  TextFormField(
+                      initialValue: '1',
+                      decoration:
+                          const InputDecoration(labelText: 'Return quantity'),
+                      keyboardType: TextInputType.number,
+                      onChanged: (v) => qty = int.tryParse(v) ?? 0),
                   TextField(
                       controller: amount,
                       keyboardType: TextInputType.number,
@@ -311,7 +432,9 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
             paymentId: payment['paymentId'],
             type: type,
             amount: double.parse(amount.text),
-            reason: reason.text.trim());
+            reason: reason.text.trim(),
+            orderItemId: itemId,
+            quantity: qty);
         await _load();
       } catch (e) {
         if (mounted) setState(() => error = e.toString());
@@ -364,16 +487,20 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
         OutlinedButton(
             onPressed: cancelling ? null : _cancelOrder,
             child: const Text('Cancel order')),
-      if (!isCustomer && payments.isNotEmpty)
+      if (payments.isNotEmpty)
         OutlinedButton(
             onPressed: _caseForm, child: const Text('Create payment case')),
       Text('Status history', style: Theme.of(c).textTheme.titleLarge),
       ...history.map((x) => ListTile(
           title: Text('${x['fromStatus']} → ${x['toStatus']}'),
           subtitle: Text('${x['reason'] ?? ''} · ${x['createdAt'] ?? ''}'))),
-      if (!isCustomer)
-        Text('Payment cases', style: Theme.of(c).textTheme.titleLarge),
+      Text('Payment cases', style: Theme.of(c).textTheme.titleLarge),
       ...cases.map((x) => ListTile(
+          onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) =>
+                      WorkflowPage('Activity', caseId: x['caseId']))),
           title: Text('${x['type']} · ${x['status']}'),
           subtitle: Text(x['reason'] ?? '')))
     ]);

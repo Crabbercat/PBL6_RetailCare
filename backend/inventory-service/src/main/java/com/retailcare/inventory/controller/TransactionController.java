@@ -75,11 +75,11 @@ public class TransactionController {
 
     private ResponseStatusException invalidRequest() {
         return new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "Dữ liệu giao dịch không hợp lệ.");
+                HttpStatus.BAD_REQUEST, "Invalid stock transaction");
     }
 
     private ResponseStatusException notFound() {
         return new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch.");
+                HttpStatus.NOT_FOUND, "Transaction not found");
     }
 }

@@ -56,11 +56,11 @@ export type CheckoutResult = {
   totalAmount: number;
 };
 
-export function startCheckout(items: Pick<OrderItemRequest, 'variantId' | 'quantity'>[], paymentMethod: string, key: string) {
+export function startCheckout(items: Pick<OrderItemRequest, 'variantId' | 'quantity'>[], paymentMethod: string, key: string, coupon?:string, expectedTotal?:number) {
   return request<CheckoutResult>('/checkout', {
     method: 'POST',
     headers: { 'Idempotency-Key': key },
-    body: JSON.stringify({ items, paymentMethod }),
+    body: JSON.stringify({ items, paymentMethod, coupon, expectedTotal }),
   }, salesV1ApiUrl);
 }
 
@@ -73,6 +73,9 @@ export function cancelCheckout(orderId: number) {
 }
 
 export function listCustomers() { return request<Customer[]>('/customers?size=100'); }
+export function createCustomer(customer: Omit<Customer, 'customerId' | 'userId'>) {
+  return request<Customer>('/customers', { method: 'POST', body: JSON.stringify(customer) });
+}
 export function updateCustomer(customerId: number, customer: Omit<Customer, 'customerId' | 'userId'>) {
   return request<Customer>(`/customers/${customerId}`, { method: 'PUT', body: JSON.stringify(customer) });
 }
@@ -90,8 +93,8 @@ export function listOrderPayments(orderId: number) { return request<Payment[]>(`
 export function listPaymentCases(orderId: number, paymentId?: number) {
   return request<PaymentCase[]>(`/payment-cases/order/${orderId}${paymentId ? `?paymentId=${paymentId}` : ''}`);
 }
-export function createPaymentCase(paymentId: number, type: PaymentCase['type'], amount: number, reason: string) {
-  return request<PaymentCase>('/payment-cases', { method: 'POST', body: JSON.stringify({ paymentId, type, amount, reason }) });
+export function createPaymentCase(paymentId: number, type: PaymentCase['type'], amount: number, reason: string, orderItemId?: number, quantity?: number) {
+  return request<PaymentCase>('/payment-cases', { method: 'POST', body: JSON.stringify({ paymentId, type, amount, reason, orderItemId, quantity }) });
 }
 export function createPayment(orderId: number, amount: number, method: string, idempotencyKey?: string) {
   return request<Payment>('/payments', { method: 'POST', body: JSON.stringify({ orderId, amount, method, status: 'PENDING', idempotencyKey: idempotencyKey ?? crypto.randomUUID() }) });

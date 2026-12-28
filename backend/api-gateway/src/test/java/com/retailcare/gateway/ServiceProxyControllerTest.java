@@ -17,6 +17,24 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class ServiceProxyControllerTest {
+    @Test
+    void restoresTrustedCheckoutToken() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ServiceProxyController controller = new ServiceProxyController(builder.build(),
+                "http://catalog.test", "http://inventory.test", "http://sales.test",
+                "http://identity.test", "http://repair.test");
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "checkoutGatewayToken", "trusted-token");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/sales/checkout");
+        request.setAttribute("retailcare.userId", 42);
+        request.addHeader("X-RetailCare-Checkout-Token", "client-token");
+        server.expect(requestTo("http://sales.test/api/checkout"))
+                .andExpect(header("X-RetailCare-Checkout-Token", "trusted-token"))
+                .andRespond(withSuccess());
+        controller.proxy("sales", request, null);
+        server.verify();
+    }
+
     @ParameterizedTest
     @CsvSource({
             "POST, identity, /api/identity/auth/login, http://identity.test/auth/login",

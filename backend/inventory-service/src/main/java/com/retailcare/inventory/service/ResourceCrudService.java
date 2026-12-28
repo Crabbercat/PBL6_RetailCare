@@ -91,11 +91,11 @@ public class ResourceCrudService {
     private List<String> validate(Resource resource, Map<String, Object> values, long resourceId) {
         if (values == null || values.isEmpty()) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Request phải có ít nhất một trường dữ liệu.");
+                    HttpStatus.BAD_REQUEST, "Send at least one field");
         }
         if (!resource.writableColumns.containsAll(values.keySet())) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Request chứa trường dữ liệu không hợp lệ.");
+                    HttpStatus.BAD_REQUEST, "Request contains an unknown field");
         }
         validateValues(resource, values, resourceId);
         return new ArrayList<>(values.keySet());
@@ -174,12 +174,12 @@ public class ResourceCrudService {
 
     private ResponseStatusException notFound(Resource resource, long id) {
         return new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Không tìm thấy " + resource.table + " với id " + id + ".");
+                HttpStatus.NOT_FOUND, "Record not found: " + resource.table + " #" + id);
     }
 
     private ResponseStatusException conflict(Resource resource) {
         return new ResponseStatusException(
-                HttpStatus.CONFLICT, "Dữ liệu vi phạm ràng buộc của " + resource.table + ".");
+                HttpStatus.CONFLICT, "This record is still used by other data, or a value is not allowed: " + resource.table);
     }
 
     public enum Resource {

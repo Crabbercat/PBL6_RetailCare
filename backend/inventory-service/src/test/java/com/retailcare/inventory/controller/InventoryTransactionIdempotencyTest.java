@@ -53,6 +53,7 @@ class InventoryTransactionIdempotencyTest {
                     variant_id INT,
                     quantity INT,
                     type VARCHAR(50),
+                    created_by INT,
                     idempotency_key VARCHAR(150) UNIQUE
                 )
                 """);

@@ -63,7 +63,38 @@ class SalesCheckoutPersistenceTests {
 	}
 
 	@Test
-	void customerCheckoutReplaysAndCodCancellationRestocksCommittedItems() {
+	void couponIsPricedOnServerAndConsumedOnce() {
+		int customerId = customer();
+		int userId = 987655;
+		jdbcTemplate.update("UPDATE customers SET user_id = ? WHERE customer_id = ?", userId, customerId);
+		var request = new org.springframework.mock.web.MockHttpServletRequest();
+		request.addHeader("X-RetailCare-User-Id", userId);
+		request.addHeader("X-RetailCare-Role-Id", 4);
+		org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+				new org.springframework.web.context.request.ServletRequestAttributes(request));
+		try {
+			var key = UUID.randomUUID().toString();
+			jdbcTemplate.update("INSERT INTO directory(kind,name,code,active,mode,amount,minimum,quota,starts,ends) VALUES('offers','Test','SAVE10',true,'PERCENT',10,1,1,CURRENT_DATE,CURRENT_DATE)");
+            var command = new CheckoutRequest(List.of(new CheckoutRequest.Item(501, 2)), CheckoutRequest.Method.COD, " save10 ");
+            var quote = salesService.quote(command);
+			org.mockito.Mockito.when(inventoryClient.reserveCheckout(org.mockito.ArgumentMatchers.anyInt(),
+					org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.anyList()))
+					.thenReturn(java.time.LocalDateTime.now().plusMinutes(15));
+			var checkout = salesService.checkout(key, command);
+			int orderId = checkout.orderId();
+			assertThat(checkout.paymentId()).isNull();
+			assertThat(salesService.checkout(key, command).orderId()).isEqualTo(orderId);
+			assertThat(checkout.totalAmount()).isEqualByComparingTo(quote);
+            assertThat(quote).isEqualByComparingTo(inventoryClient.currentPrice(501).multiply(new BigDecimal("1.80")));
+            assertThatThrownBy(() -> salesService.checkout(UUID.randomUUID().toString(),command))
+                .isInstanceOf(com.example.test_db.exception.InvalidRequestException.class);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void customerCheckoutReplaysAndCodCancellationRestocksCommittedItems() {
 		int customerId = customer();
 		int userId = 987654;
 		jdbcTemplate.update("UPDATE customers SET user_id = ? WHERE customer_id = ?", userId, customerId);

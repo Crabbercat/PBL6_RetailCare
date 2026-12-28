@@ -154,7 +154,7 @@ Chạy với stack `retailcare` thật (`infrastructure/docker-compose.yml`, đ�
 | Ghi chẩn đoán phiếu 7002 khi phiếu giao cho kỹ thuật viên khác | Thẻ đúng; bấm Xác nhận thì API trả `403`, trợ lý báo không phải kỹ thuật viên được giao | 15 s + 15 s |
 | Ghi chẩn đoán phiếu 7002 sau khi giao cho `test.staff` | Thẻ đúng; bấm Xác nhận thì phiếu chuyển sang `WAITING_FOR_CUSTOMER_APPROVAL`, lịch sử ghi `updated_by` là người đăng nhập | 14 s + 19 s |
 
-Lưu ý: seed của Identity chỉ có hash mật khẩu giả, tài khoản trong `TEST_ACCOUNTS.md` không có sẵn. Khi thử đã tạo bằng `POST /api/v1/identity/auth/register` rồi đổi `role_id` của `test.staff` thành 3 trong DB local.
+Seed Identity hiện tạo các tài khoản trong `docs/final/TEST_ACCOUNTS.md` với mật khẩu development `RetailCare123!`, gồm `test.staff`, `test.technician`, `test.technician2` và `test.customer`. Seed chỉ tự chạy khi khởi tạo volume Identity mới; bộ dữ liệu chatbot liên kết khách hàng và thiết bị bằng `uv run seed.py` trong `test-data/chatbot`.
 
 Dùng `qwen3:8b` (5,2 GB, cần khoảng 5,7 GB RAM/VRAM khi chạy) nếu muốn bật Goal. Lần đo này có trước khi Gateway tự nạp model lúc mở khung chat và trước khi `firstByteTimeoutMs` lên 90 giây.
 

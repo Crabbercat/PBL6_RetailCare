@@ -1,7 +1,7 @@
 /**
  * The page has no sign-in form: it is a test page, and signs in with the test accounts seeded by
  * test-data/chatbot/seed.py (repo root). vite.config.ts reads them from the file named by testAccountsFile (config.json) with
- * this function, so the accounts and their password live in one place, seed-data.json.
+ * this function, so the accounts and their password live in one place, docs/final/repair-seed-data.json.
  */
 export interface TestAccount {
   label: string;

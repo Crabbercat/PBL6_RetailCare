@@ -8,7 +8,7 @@ import { parseTestAccounts, type TestAccount } from './src/app/testAccounts';
  * Settings of the page come from config.json (an env var overrides a key when set: apiGatewayUrl -> API_GATEWAY_URL).
  * Nothing has a default in code: dev server and build refuse to start without every key. The page reads them as
  * the compile-time constant __APP_CONFIG__. testAccountsFile names the seed file whose test accounts the page signs in
- * with (local test data, see test-data/chatbot/ at the repo root); there is no other secret, so no .env.
+ * with (local test data, see docs/final/repair-seed-data.json); there is no other secret, so no .env.
  */
 const URL_KEYS = ['apiGatewayUrl', 'assistantUrl', 'mainWebUrl'] as const;
 const KEYS = [...URL_KEYS, 'timeZone', 'imageHosts', 'testAccountsFile'] as const;
@@ -60,7 +60,7 @@ function loadAppConfig(): AppConfig {
   }
   const accountsFile = process.env[envName('testAccountsFile')] ?? file.testAccountsFile;
   if (typeof accountsFile !== 'string' || !accountsFile.trim()) {
-    problems.push('config.json: thiếu "testAccountsFile" (đường dẫn tới seed-data.json)');
+    problems.push('config.json: thiếu "testAccountsFile" (đường dẫn tới file Repair seed JSON)');
   } else if (!existsSync(accountsFile)) {
     problems.push(`không tìm thấy ${accountsFile} (testAccountsFile trong config.json)`);
   } else {

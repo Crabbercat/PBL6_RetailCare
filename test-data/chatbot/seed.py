@@ -1,10 +1,10 @@
-"""Reset and seed the local retailcare stack with the Repair Assistant test data (seed-data.json).
+"""Reset and seed the local retailcare stack with the Repair Assistant test data (docs/final/repair-seed-data.json).
 
     uv run seed.py
 
 Every run first deletes what an earlier run seeded (test accounts, their customers, the test catalog, and every
 service request of those customers or made by those accounts, including the ones created while testing), resets the
-id counters to the largest id left, then seeds again. So the data, and the ids, always match seed-data.json and
+id counters to the largest id left, then seeds again. So the data, and the ids, always match the Repair seed data and
 manual-test-cases.md.
 
 Seeding goes through the API Gateway, so the services validate it as usual. SQL (docker compose exec + psql) is used
@@ -26,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 CONFIG_FILE = HERE / "config.json"
-SEED_FILE = HERE / "seed-data.json"
+SEED_FILE = REPO / "docs" / "final" / "repair-seed-data.json"
 TEXT_KEYS = ["apiGatewayUrl", "composeFile", "envFile", "identityDb", "salesDb", "inventoryDb", "repairDb"]
 ROLE_IDS = [1, 2, 3, 4]
 CUSTOMER_ROLE = 4
@@ -72,7 +72,7 @@ def text(value):
 
 
 def load_seed():
-    """seed-data.json, with every problem named at once."""
+    """Repair seed data, with every problem named at once."""
     data = json.loads(SEED_FILE.read_text(encoding="utf-8"))
     problems = []
 

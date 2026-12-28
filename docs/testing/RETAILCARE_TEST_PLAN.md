@@ -243,7 +243,7 @@ Mỗi kết quả lưu: build/commit, environment, account/role, dữ liệu, ex
 
 Defect dùng mã `DEF-<area>-<number>` và phải có title, severity/priority, environment, precondition, steps, expected, actual, evidence, frequency, regression status và owner.
 
-Nguồn tham chiếu: `docs/requirements/`, `PROJECT_FEATURES.md`, `frontend/web/src/App.tsx`, `docs/api/openapi/`, `TEST_ACCOUNTS.md`, `backend/service-repair/scripts/run-tests.ps1` hoặc `run-tests.sh`.
+Nguồn tham chiếu: `docs/requirements/`, `PROJECT_FEATURES.md`, `frontend/web/src/App.tsx`, `docs/api/openapi/`, `docs/final/TEST_ACCOUNTS.md`, `backend/service-repair/scripts/run-tests.ps1` hoặc `run-tests.sh`.
 
 ## 13. Thứ tự thực thi đề xuất
 

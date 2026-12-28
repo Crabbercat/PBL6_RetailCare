@@ -6,7 +6,8 @@
 
 - Login URL: `http://localhost:5173/auth/login`
 - Password của tất cả tài khoản: `RetailCare123!`
-- Identity API: `http://localhost:8083/api/identity`
+- Identity service login API: `http://localhost:8101/auth/login`
+- Login through API Gateway: `http://localhost:8100/api/identity/auth/login`
 
 ## Tài khoản theo role
 
@@ -15,6 +16,8 @@
 | ADMIN | `test.admin` | `test.admin@retailcare.local` | `RetailCare123!` |
 | MANAGER | `test.manager` | `test.manager@retailcare.local` | `RetailCare123!` |
 | STAFF | `test.staff` | `test.staff@retailcare.local` | `RetailCare123!` |
+| STAFF (Repair technician) | `test.technician` | `test.technician@retailcare.local` | `RetailCare123!` |
+| STAFF (Repair technician) | `test.technician2` | `test.technician2@retailcare.local` | `RetailCare123!` |
 | CUSTOMER | `test.customer` | `test.customer@retailcare.local` | `RetailCare123!` |
 
 ## Tài khoản theo permission
@@ -43,6 +46,7 @@ Mỗi tài khoản bên dưới được gán một role kiểm thử riêng có
 
 ## Lưu ý
 
-- `test.customer` đã được liên kết với customer record để kiểm thử profile, order, device và warranty.
+- `test.technician` và `test.technician2` dùng role STAFF để kiểm thử Repair.
+- Bộ dữ liệu chatbot liên kết `test.customer` với customer/device records khi chạy `uv run seed.py` trong `test-data/chatbot`.
 - Các tài khoản `perm.*` dùng để kiểm tra mapping role-permission.
 - Không sử dụng các thông tin này trong production.

@@ -4,8 +4,8 @@ import { parseTestAccounts } from './testAccounts';
 
 describe('parseTestAccounts', () => {
   it('reads the accounts the seed script creates', () => {
-    const seed = JSON.parse(readFileSync('../../test-data/chatbot/seed-data.json', 'utf8'));
-    const { accounts, problems } = parseTestAccounts(seed, 'seed-data.json');
+    const seed = JSON.parse(readFileSync('../../docs/final/repair-seed-data.json', 'utf8'));
+    const { accounts, problems } = parseTestAccounts(seed, 'repair-seed-data.json');
     expect(problems).toEqual([]);
     expect(accounts.map((account) => account.username)).toEqual(['test.technician', 'test.technician2', 'test.customer']);
     expect(accounts[0]).toEqual({ label: 'Kỹ thuật viên test', username: 'test.technician', password: 'RetailCare123!' });

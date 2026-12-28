@@ -34,5 +34,5 @@ Quyết định: ADR-027 (cùng `compose.yaml` đã chốt; container riêng là
 
 - [x] (xong 2026-11-25) `docs/chatbot/detailed-spec.md`: mục 3.3 còn mô tả chế độ mock (đã bỏ, ADR-011); mục 10 quy định "nhãn – MÃ" cho KTV (ADR-018).
 - [x] (xong 2026-11-25) `docs/chatbot/manual-test-checklist.md` trùng với `manual-test-cases.md`: đã xoá; test case và seed nay ở `test-data/chatbot/`.
-- [ ] `TEST_ACCOUNTS.md` (gốc repo) trùng với seed: quyết định xoá hay gộp.
+- [x] Gộp danh sách tài khoản kiểm thử vào `docs/final/TEST_ACCOUNTS.md` và đồng bộ với seed Identity.
 - [ ] Script seed (`test-data/chatbot/seed.py`) chỉ chạy với stack local (ADR-010). Để seed một server, chạy script trên chính server đó, cần repo, uv và Docker.

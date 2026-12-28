@@ -74,9 +74,9 @@ docker compose -f infrastructure\docker-compose.yml logs -f api-gateway
 
 Compose hiện tự khởi tạo schema và seed cho các database riêng khi volume PostgreSQL được tạo lần đầu:
 
-- `identity-db`: `docs/database/Identity & notification/identity-service-schema.sql` và seed.
+- `identity-db`: `docs/database/Identity & notification/identity-service-schema.sql` và `docs/final/identity-service-seed.sql`.
 - `inventory-db`: `docs/database/inventory/inventory-schema.sql` và seed.
-- `sales-db`: `docs/database/sales-and-warranty/sales-schema.sql` được chạy tự động. File `sales-seed.sql` chỉ được mount vào container tại `/seed/sales-seed.sql`, không tự động chạy.
+- `sales-db`: `docs/database/sales-and-warranty/sales-schema.sql` được chạy tự động. File `docs/final/sales-seed.sql` chỉ được mount vào container tại `/seed/sales-seed.sql`, không tự động chạy.
 - `postgres`: database dùng chung cho Service Repair; Flyway của Service Repair tạo migration repair khi service khởi động.
 
 Không cần chạy `docker cp`, `psql` hoặc `npm run db:init` khi dùng toàn bộ stack Docker.

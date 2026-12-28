@@ -4,5 +4,5 @@
   "mainWebUrl": "http://localhost:5173",
   "timeZone": "Asia/Ho_Chi_Minh",
   "imageHosts": [],
-  "testAccountsFile": "../../test-data/chatbot/seed-data.json"
+  "testAccountsFile": "../../docs/final/repair-seed-data.json"
 }

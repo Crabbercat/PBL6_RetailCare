@@ -21,7 +21,7 @@ npm run dev                  # http://localhost:5174
 
 Cấu hình nằm trong `config.json` (`apiGatewayUrl`, `assistantUrl`, `mainWebUrl`, `testAccountsFile`); biến môi trường cùng tên viết `UPPER_SNAKE_CASE` (`API_GATEWAY_URL`…) ghi đè khi được đặt. Thiếu hay sai khóa thì `npm run dev` / `npm run build` dừng ngay và in khung lỗi đỏ; code không có giá trị mặc định.
 
-Đây là trang test nên **không có form đăng nhập và không có chế độ dữ liệu giả**: màn đầu là các nút tài khoản test, bấm là đăng nhập thật qua Identity. Danh sách tài khoản (tên, mật khẩu) đọc từ file mà `testAccountsFile` trỏ tới (`test-data/chatbot/seed-data.json` ở gốc repo), nên chỉ nằm một chỗ. Mật khẩu test được đưa vào bundle của trang: chỉ dùng trang này với stack local.
+Đây là trang test nên **không có form đăng nhập và không có chế độ dữ liệu giả**: màn đầu là các nút tài khoản test, bấm là đăng nhập thật qua Identity. Danh sách tài khoản (tên, mật khẩu) đọc từ file mà `testAccountsFile` trỏ tới (`docs/final/repair-seed-data.json`), nên chỉ nằm một chỗ. Mật khẩu test được đưa vào bundle của trang: chỉ dùng trang này với stack local.
 
 Cần stack `retailcare` (API Gateway cổng 8100), `backend/assistant-gateway` (cổng 8090) đã trỏ tới một API model chat (xem README của Gateway), và dữ liệu test đã seed: `test-data/chatbot/README.md` ở gốc repo. Test case: `test-data/chatbot/manual-test-cases.md`.
 

@@ -4,7 +4,7 @@ Dữ liệu để test tay Repair Assistant: 3 tài khoản, 2 khách hàng, 3 s
 
 | File | Nội dung |
 |---|---|
-| `seed-data.json` | Dữ liệu seed. Trang test (`frontend/test-assistant-web`) cũng đọc danh sách tài khoản từ file này. |
+| `docs/final/repair-seed-data.json` | Dữ liệu seed Repair và danh sách tài khoản để trang test (`frontend/test-assistant-web`) đăng nhập. |
 | `seed.py` | Script reset rồi seed. |
 | `config.json` | Địa chỉ stack: API Gateway, file compose, tên các container database. |
 | `manual-test-cases.md` | Các test case, dùng đúng dữ liệu này. |
@@ -37,7 +37,7 @@ Trên stack chỉ có dữ liệu mẫu (phiếu 7001–7003), các phiếu test
 ## Lưu ý
 
 - Script chỉ chạy khi `apiGatewayUrl` là localhost. Các bước xoá và các việc không có API (đổi role kỹ thuật viên, gắn khách hàng với tài khoản) chạy SQL qua `docker compose exec`, vào đúng database của stack.
-- Script không xoá gì ngoài dữ liệu test (tìm theo tên tài khoản, SĐT khách, SKU và tên danh mục trong `seed-data.json`).
+- Script không xoá gì ngoài dữ liệu test (tìm theo tên tài khoản, SĐT khách, SKU và tên danh mục trong `docs/final/repair-seed-data.json`).
 - Muốn đổi địa chỉ stack mà không sửa `config.json`, đặt biến môi trường `SEED_` + tên khoá viết hoa, ví dụ `SEED_API_GATEWAY_URL`.
 - Lỗi thì script in khung đỏ nêu lý do rồi dừng. Hay gặp nhất: stack chưa chạy, hoặc sai tên container trong `config.json`.
 - Quyết định và tradeoff: `docs/chatbot/ADR.md`, ADR-010 và ADR-037.

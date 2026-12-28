@@ -167,7 +167,7 @@ Mỗi mục trong các file đó ghi "Quyết định: ADR-NNN"; tradeoff chỉ 
 
 **Bối cảnh:** Chế độ "Dữ liệu giả" phát lại câu soạn sẵn khiến người test tưởng là bot thật.
 
-**Quyết định:** bỏ chế độ dữ liệu giả và form đăng nhập; màn đầu là các nút tài khoản test, đăng nhập thật qua Identity; danh sách tài khoản đọc từ `test-data/chatbot/seed-data.json` (khóa `testAccountsFile`) để mật khẩu chỉ nằm một chỗ.
+**Quyết định:** bỏ chế độ dữ liệu giả và form đăng nhập; màn đầu là các nút tài khoản test, đăng nhập thật qua Identity; danh sách tài khoản đọc từ `docs/final/repair-seed-data.json` (khóa `testAccountsFile`) để mật khẩu chỉ nằm một chỗ.
 
 **Tradeoff:** được: không thể nhầm với bot thật; một bước là vào test. Mất: không thử được giao diện khi không có backend; mật khẩu test nằm trong bundle (chỉ dùng với stack local); spec mục 3.3 còn mô tả mock, cần cập nhật.
 
@@ -474,7 +474,7 @@ Bỏ hẳn suy nghĩ không đạt tiêu chí đã chốt với người dùng (
 
 **Phương án:** (1) giữ nguyên, dùng `--new`; (2) `docker compose down -v` rồi seed (xoá cả dữ liệu không phải test); (3) script tự xoá đúng dữ liệu nó đã seed bằng SQL rồi seed lại qua API.
 
-**Quyết định:** (3). `test-data/chatbot/` ở gốc repo gồm `seed.py` (Python thư viện chuẩn, uv quản lý), `seed-data.json`, `config.json` (stack), `manual-test-cases.md`, README. Mỗi lần chạy: xoá các yêu cầu của khách test, do tài khoản test tạo hoặc cho thiết bị test (kể cả yêu cầu tạo lúc test), khách test, catalog test, tài khoản test (token và thông báo xoá theo); đặt bộ đếm mã về số lớn nhất còn lại + 1; rồi seed lại qua API (ADR-010). Nhờ vậy phiếu luôn là 7004–7010 trên stack chỉ có dữ liệu mẫu, và test case ghi được mã cụ thể. Không có file test riêng: kiểm chứng bằng chạy thật trên stack local (người dùng chọn).
+**Quyết định:** (3). `test-data/chatbot/` ở gốc repo gồm `seed.py` (Python thư viện chuẩn, uv quản lý), `config.json` (stack), `manual-test-cases.md`, README; bộ dữ liệu chuẩn `docs/final/repair-seed-data.json`. Mỗi lần chạy: xoá các yêu cầu của khách test, do tài khoản test tạo hoặc cho thiết bị test (kể cả yêu cầu tạo lúc test), khách test, catalog test, tài khoản test (token và thông báo xoá theo); đặt bộ đếm mã về số lớn nhất còn lại + 1; rồi seed lại qua API (ADR-010). Nhờ vậy phiếu luôn là 7004–7010 trên stack chỉ có dữ liệu mẫu, và test case ghi được mã cụ thể. Không có file test riêng: kiểm chứng bằng chạy thật trên stack local (người dùng chọn).
 
 **Tradeoff:** được: dữ liệu và mã luôn khớp test case; không đụng dữ liệu không phải test; seed không phụ thuộc trang test. Mất: lệnh xoá phụ thuộc tên bảng và cột của 4 service (đổi schema thì phải sửa script); đặt lại bộ đếm chỉ cho mã cũ nếu không ai tạo dữ liệu sau dữ liệu test; người test khác cần uv; không có test tự động cho script.
 

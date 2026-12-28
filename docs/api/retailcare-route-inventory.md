@@ -1,4 +1,4 @@
-# RetailCare — Danh mục API theo mã nguồn (23/12/2026)
+# RetailCare — Danh mục API theo mã nguồn (28/12/2026)
 
 Đường dẫn nội bộ, không phải URL client. Gateway chuyển tiếp `/api/{service}/**` và `/api/v1/{service}/**`. Nguồn là mapping controller hoặc hợp đồng interface (Identity ngoài auth, Repair ngoài payment). InventoryApi có hai thao tác đọc tồn và tạo giao dịch theo interface. Không tính actuator, máy chủ mock riêng, wildcard gateway hoặc từng giá trị tham số. Có tính webhook mock và sự kiện thử nghiệm. Không phải kết quả chạy thử. Xem [phân tích chức năng](../requirements/retailcare-gap-audit.md).
 
@@ -39,10 +39,14 @@
 | POST | `/auth/revoke` | [AuthController.java](../../backend/identity-service/src/main/java/com/retailcare/identity/auth/AuthController.java) |
 | POST | `/auth/verify-email` | [AuthController.java](../../backend/identity-service/src/main/java/com/retailcare/identity/auth/AuthController.java) |
 
-## inventory-service (65)
+## inventory-service (69)
 
 | HTTP | Route | Nguồn |
 |---|---|---|
+| POST | `/api/admin/receiving/{id}` | [ReceivingController.java](../../backend/inventory-service/src/main/java/com/retailcare/inventory/controller/ReceivingController.java) |
+| GET | `/api/admin/receiving/{id}` | [ReceivingController.java](../../backend/inventory-service/src/main/java/com/retailcare/inventory/controller/ReceivingController.java) |
+| GET | `/api/product_variants/lookup` | [CatalogProductController.java](../../backend/inventory-service/src/main/java/com/retailcare/inventory/controller/CatalogProductController.java) |
+| POST | `/api/admin/products/with-variants` | [CatalogProductController.java](../../backend/inventory-service/src/main/java/com/retailcare/inventory/controller/CatalogProductController.java) |
 | GET | `/api/admin/{table}` | [DatabaseTableController.java](../../backend/inventory-service/src/main/java/com/retailcare/inventory/controller/DatabaseTableController.java) |
 | POST | `/api/admin/{table}` | [DatabaseTableController.java](../../backend/inventory-service/src/main/java/com/retailcare/inventory/controller/DatabaseTableController.java) |
 | GET | `/api/admin/{table}/{id}` | [DatabaseTableController.java](../../backend/inventory-service/src/main/java/com/retailcare/inventory/controller/DatabaseTableController.java) |
@@ -109,10 +113,16 @@
 | PUT | `/api/v1/warehouses/{id}` | [InventoryResourceController.java](../../backend/inventory-service/src/main/java/com/retailcare/inventory/controller/InventoryResourceController.java) |
 | DELETE | `/api/v1/warehouses/{id}` | [InventoryResourceController.java](../../backend/inventory-service/src/main/java/com/retailcare/inventory/controller/InventoryResourceController.java) |
 
-## sales-service (43)
+## sales-service (49)
 
 | HTTP | Route | Nguồn |
 |---|---|---|
+| POST | `/api/payment-cases/{caseId}/activity` | [PaymentCaseController.java](../../backend/sales-service/src/main/java/com/example/test_db/controller/PaymentCaseController.java) |
+| GET | `/api/payment-cases/{caseId}/activity` | [PaymentCaseController.java](../../backend/sales-service/src/main/java/com/example/test_db/controller/PaymentCaseController.java) |
+| POST | `/api/directory/manage/{kind}` | [DirectoryController.java](../../backend/sales-service/src/main/java/com/example/test_db/controller/DirectoryController.java) |
+| GET | `/api/directory/manage/{kind}` | [DirectoryController.java](../../backend/sales-service/src/main/java/com/example/test_db/controller/DirectoryController.java) |
+| GET | `/api/directory/{kind}` | [DirectoryController.java](../../backend/sales-service/src/main/java/com/example/test_db/controller/DirectoryController.java) |
+| POST | `/api/directory/quote` | [DirectoryController.java](../../backend/sales-service/src/main/java/com/example/test_db/controller/DirectoryController.java) |
 | POST | `/api/checkout` | [CheckoutController.java](../../backend/sales-service/src/main/java/com/example/test_db/controller/CheckoutController.java) |
 | GET | `/api/checkout/{orderId}` | [CheckoutController.java](../../backend/sales-service/src/main/java/com/example/test_db/controller/CheckoutController.java) |
 | GET | `/api/customers` | [CustomerController.java](../../backend/sales-service/src/main/java/com/example/test_db/controller/CustomerController.java) |
@@ -172,3 +182,18 @@
 | POST | `/api/repair-service/v1/service-requests` | [openapi-v1.yaml](../../backend/service-repair/src/main/resources/openapi/v1/openapi-v1.yaml) |
 | GET | `/api/repair-service/v1/service-requests` | [openapi-v1.yaml](../../backend/service-repair/src/main/resources/openapi/v1/openapi-v1.yaml) |
 | GET | `/api/repair-service/v1/service-requests/{request_id}` | [openapi-v1.yaml](../../backend/service-repair/src/main/resources/openapi/v1/openapi-v1.yaml) |
+
+## assistant-gateway (8)
+
+Máy chủ riêng, không qua Java Gateway. [Router Go](../../backend/assistant-gateway/internal/gateway/app.go) yêu cầu Bearer JWT cho các route sau. Health check riêng: `GET /healthz`.
+
+| HTTP | Route | Quyền |
+|---|---|---|
+| GET | `/api/assistant/v1/config` | Đăng nhập |
+| GET | `/api/assistant/v1/queue/status` | Đăng nhập |
+| PUT | `/api/assistant/v1/consent` | Đăng nhập |
+| POST | `/api/assistant/v1/events` | Đăng nhập |
+| POST | `/api/assistant/v1/chat` | Đăng nhập |
+| GET | `/api/assistant/v1/admin/llm-target` | Admin |
+| POST | `/api/assistant/v1/admin/llm-target/check` | Admin |
+| PUT | `/api/assistant/v1/admin/llm-target` | Admin |

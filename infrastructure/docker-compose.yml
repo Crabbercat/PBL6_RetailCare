@@ -146,6 +146,7 @@ services:
       DB_URL: ${INVENTORY_DB_URL:?Set INVENTORY_DB_URL in .env}
       DB_USERNAME: ${INVENTORY_DB_USERNAME:?Set INVENTORY_DB_USERNAME in .env}
       DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-retailcare}
@@ -330,13 +331,13 @@ services:
 
 volumes:
   postgres_data:
-    name: retailcare_postgres_data
+    name: ${REPAIR_DB_VOLUME:-retailcare_postgres_data}
   identity_postgres_data:
-    name: retailcare_identity_postgres_data
+    name: ${IDENTITY_DB_VOLUME:-retailcare_identity_postgres_data}
   inventory_postgres_data:
-    name: retailcare_inventory_postgres_data
+    name: ${INVENTORY_DB_VOLUME:-retailcare_inventory_postgres_data}
   sales_postgres_data:
-    name: retailcare_sales_postgres_data
+    name: ${SALES_DB_VOLUME:-retailcare_sales_postgres_data}
   prometheus_data:
   grafana_data:
   loki_data:

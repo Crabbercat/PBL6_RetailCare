@@ -22,7 +22,11 @@ public class SalesDeviceClient {
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(2)).build());
         factory.setReadTimeout(Duration.ofSeconds(5));
-        client = builder.baseUrl(url).requestFactory(factory).build();
+        client = builder.baseUrl(url).requestFactory(factory).defaultRequest(spec -> {
+            if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+                spec.headers(headers -> copyIdentityHeaders(attributes.getRequest(), headers));
+            }
+        }).build();
     }
 
     public VerifiedDevice verify(Long unitId, String serialNumber, Long customerId, Long variantId) {
@@ -41,6 +45,8 @@ public class SalesDeviceClient {
                             .retrieve().body(Device.class)
                     : client.get().uri("/api/product-units/by-id/{id}", unitId)
                             .retrieve().body(Device.class);
+        } catch (HttpClientErrorException.Forbidden denied) {
+            throw ApiException.forbidden("Device access denied");
         } catch (HttpClientErrorException.NotFound missing) {
             throw ApiException.notFound("Sold device does not exist");
         }
@@ -89,7 +95,6 @@ public class SalesDeviceClient {
         if (userId == null || roleId == null || !"4".equals(roleId)) return;
         try {
             client.get().uri("/api/customers/{customerId}", customerId)
-                    .headers(headers -> copyIdentityHeaders(request, headers))
                     .retrieve().toBodilessEntity();
         } catch (HttpClientErrorException.Forbidden denied) {
             throw ApiException.forbidden("Không có quyền truy cập dữ liệu của khách hàng khác");

@@ -34,6 +34,29 @@ class ReceivingAuthorizationTest {
         assertThat(status(3, tables)).isEqualTo(403);
     }
 
+    @Test
+    void procurementListsAreForEmployeesOnly() throws Exception {
+        var controller = new com.retailcare.inventory.procurement.ProcurementController(null);
+        for (String name : java.util.List.of("purchaseOrders", "suppliers")) {
+            var handler = new HandlerMethod(controller, name);
+            for (int role : new int[]{1, 2, 3}) assertThat(status(role, handler)).isEqualTo(200);
+            assertThat(status(4, handler)).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void dealManagementIsAdminOnly() throws Exception {
+        var controller = new com.retailcare.inventory.controller.ProductDealController(mock(JdbcTemplate.class));
+        for (var method : controller.getClass().getDeclaredMethods()) {
+            var handler = new HandlerMethod(controller, method);
+            assertThat(status(1, handler)).isEqualTo(200);
+            for (int role : new int[]{2,3,4}) assertThat(status(role, handler)).isEqualTo(403);
+            var response = new MockHttpServletResponse();
+            assertThat(interceptor.preHandle(new MockHttpServletRequest(), response, handler)).isFalse();
+            assertThat(response.getStatus()).isEqualTo(401);
+        }
+    }
+
     private int status(int roleId, HandlerMethod handler) throws Exception {
         when(verifier.verifyAccessToken("token")).thenReturn(Map.of("sub", 42, "role_id", roleId));
         var request = new MockHttpServletRequest("GET", "/api/admin/receiving/1");

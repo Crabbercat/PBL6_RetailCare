@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Star } from 'lucide-react';
-import { useCart } from '../cart/CartContext';
+import { swatches } from './swatches';
 import type { CatalogProduct } from '../api/catalog';
-import { canAddProduct } from './storefrontRules';
 import './ProductCard.css';
 
 export type Product = {
@@ -18,58 +16,39 @@ export type Product = {
 };
 
 type ProductCardProps = {
-  product: CatalogProduct;
-  onAddToCart?: (product: CatalogProduct) => void;
+  product: CatalogProduct & { variants: CatalogProduct[] };
 };
 
 const money = (n: number) => new Intl.NumberFormat('vi-VN', {
   style: 'currency', currency: 'VND', maximumFractionDigits: 0,
 }).format(n);
 
-export default function ProductCard({ product, onAddToCart }: ProductCardProps) {
-  const { add } = useCart();
-  const { name, price, oldPrice, rating, reviews, image, badge } = product;
-  const [imageFailed, setImageFailed] = useState(false);
-  const discount = oldPrice && price !== null ? Math.round((1 - price / oldPrice) * 100) : 0;
-  const label = discount > 0 ? `-${discount}%` : badge;
-
+export default function ProductCard({ product }: ProductCardProps) {
+  const [failed, setFailed] = useState(false);
+  const colors = swatches(product.variants);
   return (
     <article className="product-card">
-      <Link to={`/products/${product.id}`} className="product-card__media" aria-label={name}>
-        {image && !imageFailed ? <img src={image} alt={name} loading="lazy" decoding="async" onError={() => setImageFailed(true)} /> : <span className="product-card__placeholder" aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>}
-        {label && (
-          <span className={`product-card__badge${discount > 0 ? ' product-card__badge--sale' : ''}`}>
-            {label}
-          </span>
-        )}
-      </Link>
-
-      <div className="product-card__body">
-        <h3 className="product-card__name"><Link to={`/products/${product.id}`}>{name}</Link></h3>
-        {rating !== undefined && reviews !== undefined && (
-          <p className="product-card__rating" aria-label={`Rated ${rating} out of 5, ${reviews} reviews`}>
-            <Star size={14} fill="currentColor" aria-hidden="true" />
-            <span>{rating.toFixed(1)}</span>
-            <span className="product-card__reviews">({reviews})</span>
+      <Link className="product-card__link" to={`/products/p-${product.product_id}`}>
+        <div className="product-card__media">
+          {product.image && !failed
+            ? <img src={product.image} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+            : <span className="product-card__placeholder">{product.name.slice(0, 2)}</span>}
+          {product.quantity <= 0 && <span className="product-card__badge">Out of stock</span>}
+          {product.quantity > 0 && product.oldPrice && product.price !== null &&
+            <span className="product-card__badge product-card__badge--sale">−{Math.round(100 * (1 - product.price / product.oldPrice))}%</span>}
+        </div>
+        <div className="product-card__body">
+          <span className="product-card__brand">{product.brand}</span>
+          <h3 className="product-card__name">{product.name}</h3>
+          <div className="product-card__colors">
+            {colors.map(([name, background]) => <span key={name} role="img" aria-label={name} title={name} style={{ background }} />)}
+          </div>
+          <p className="product-card__price">
+            {product.oldPrice && <del>{money(product.oldPrice)}</del>}
+            <span>{product.price === null ? 'Price not set' : money(product.price)}</span>
           </p>
-        )}
-        <p className="product-card__prices">
-          <span className="product-card__price">{price === null ? 'Price not set' : money(price)}</span>
-          {oldPrice && <s className="product-card__old">{money(oldPrice)}</s>}
-        </p>
-        {product.quantity > 0 && product.quantity <= 5 && <p className="product-card__availability">Only {product.quantity} left</p>}
-        <button
-          type="button"
-          className="btn btn--primary btn--sm btn--block"
-          disabled={!canAddProduct(product)}
-          onClick={(event) => {
-            event.stopPropagation();
-            if (onAddToCart) onAddToCart(product); else add(product);
-          }}
-        >
-          {product.variant_id === null ? 'Variant unavailable' : product.quantity <= 0 ? 'Out of stock' : product.price === null ? 'Price unavailable' : 'Add to cart'}
-        </button>
-      </div>
+        </div>
+      </Link>
     </article>
   );
 }

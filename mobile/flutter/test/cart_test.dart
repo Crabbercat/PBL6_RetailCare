@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:retailcare_mobile/features/cart/cart.dart';
 import 'package:retailcare_mobile/shared/models/models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   test('cart rejects unavailable products and caps quantity at stock', () {
     final cart = CartController();
     const product =

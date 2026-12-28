@@ -125,6 +125,17 @@ public class SalesManagementService {
 
 	public List<CustomerResponse> getCustomers(String keyword, int page, int size) {
 		var pageable = PageRequest.of(page - 1, size, Sort.by("customerId").ascending());
+		var owner = ownership.currentCustomerUserId();
+		if (owner != null) {
+			// A newly registered user has no profile yet. Never search the shared directory.
+			var term = keyword == null ? "" : keyword.strip().toLowerCase(java.util.Locale.ROOT);
+			return customerRepository.findByUserId(owner, pageable).stream()
+					.map(this::toCustomerResponse)
+					.filter(c -> term.isEmpty() || java.util.stream.Stream.of(c.fullname(), c.phone(), c.email())
+							.filter(java.util.Objects::nonNull)
+							.anyMatch(value -> value.toLowerCase(java.util.Locale.ROOT).contains(term)))
+					.toList();
+		}
 		var customers = keyword == null || keyword.isBlank()
 				? customerRepository.findAll(pageable)
 				: customerRepository
@@ -316,18 +327,22 @@ public class SalesManagementService {
 		jdbcTemplate.update("UPDATE payments SET status = 'CANCELLED', updated_at = CURRENT_TIMESTAMP "
 				+ "WHERE order_id = ? AND status = 'PENDING'", orderId);
 		if (checkoutInventoryCommitted(orderId)) {
-			var order = findOrder(orderId);
-			inventoryOperationOutbox.enqueueCheckoutRestock(orderId, order.getWarehouseId(),
-					jdbcTemplate.query("SELECT variant_id, quantity, unit_price FROM order_items WHERE order_id = ?",
-							(rs, row) -> new OrderItemRequest(rs.getInt(1), rs.getInt(2), rs.getBigDecimal(3)), orderId));
-			order.setStatus("CANCELLING");
-			recordOrderStatus(orderId, checkout.orderStatus(), "CANCELLING", "Checkout stock compensation requested");
-			orderRepository.saveAndFlush(order);
+			restockCheckout(orderId);
 		} else {
 			updateOrderStatusInTransaction(orderId, "CANCELLED");
 			orderRepository.flush();
 		}
 		return checkoutStatus(orderId);
+	}
+
+	private void restockCheckout(Integer orderId) {
+		var order = findOrder(orderId);
+		inventoryOperationOutbox.enqueueCheckoutRestock(orderId, order.getWarehouseId(),
+				jdbcTemplate.query("SELECT variant_id, quantity, unit_price FROM order_items WHERE order_id = ?",
+						(rs, row) -> new OrderItemRequest(rs.getInt(1), rs.getInt(2), rs.getBigDecimal(3)), orderId));
+		recordOrderStatus(orderId, order.getStatus(), "CANCELLING", "Checkout stock compensation requested");
+		order.setStatus("CANCELLING");
+		orderRepository.saveAndFlush(order);
 	}
 
 	private boolean checkoutInventoryCommitted(Integer orderId) {
@@ -630,6 +645,12 @@ public class SalesManagementService {
 				recordOrderStatus(orderId, order.getStatus(), "CANCELLING", "Checkout payment did not complete");
 				order.setStatus("CANCELLING");
 				operationId = inventoryOperationOutbox.enqueue(orderId, "PAYMENT_RELEASE", "CANCELLED");
+			} else if ("COD".equals(payment.getMethod())
+					&& Set.of("CONFIRMED", "PROCESSING").contains(payment.getOrder().getStatus())) {
+				ownership.requireAuthenticatedStaff();
+				restockCheckout(orderId);
+			} else {
+				throw new ResourceConflictException("Committed checkout cannot be cancelled in its current state");
 			}
 		}
 		payment.setUpdatedAt(LocalDateTime.now());

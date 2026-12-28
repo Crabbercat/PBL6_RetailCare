@@ -66,7 +66,8 @@ class Product {
       this.image,
       this.sku,
       this.variantName,
-      this.specifications});
+      this.specifications,
+      this.active = true});
   final int id;
   final int? productId;
   final int? categoryId;
@@ -75,6 +76,7 @@ class Product {
   final int quantity;
   final int? variantId;
   final String? brand, description, image, sku, variantName, specifications;
+  final bool active;
   factory Product.fromJson(Map<String, dynamic> j) => Product(
       id: j['id'] ?? j['variant_id'] ?? j['product_id'] ?? 0,
       productId: j['product_id'],
@@ -88,7 +90,8 @@ class Product {
       image: j['image'] ?? j['image_url'],
       sku: j['sku'],
       variantName: j['variant_name'],
-      specifications: j['specifications']);
+      specifications: j['specifications'],
+      active: j['active'] ?? true);
 }
 
 double? _asDouble(Object? value) {

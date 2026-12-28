@@ -13,7 +13,7 @@ info:
   version: 1.0.0
 
 servers:
-  - url: http://localhost:8084
+  - url: http://localhost:8103
     description: Local server
 
 tags:
@@ -171,7 +171,11 @@ paths:
     get:
       tags:
         - Customers
-      summary: Get all customers
+      summary: List customer profiles visible to the signed-in user
+      description: >-
+        ADMIN, MANAGER and STAFF can search the directory. CUSTOMER sees only
+        profiles linked to their own Identity user ID, or an empty list before
+        profile creation. Ownership is applied before pagination.
       operationId: getCustomers
       parameters:
         - name: page
@@ -535,6 +539,41 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/PaymentCase' }
 
+  /api/payment-cases/{caseId}/activity:
+    parameters:
+      - name: caseId
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Payments]
+      summary: Read payment case activity
+      responses:
+        '200':
+          description: Case activity
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+    post:
+      tags: [Payments]
+      summary: Add a payment case note
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, body]
+              properties:
+                action: { type: string, minLength: 1 }
+                body: { type: string, minLength: 1, maxLength: 1500 }
+      responses:
+        '200':
+          description: Case note result
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { description: Invalid note }
   /api/payment-cases/{caseId}/approval:
     patch:
       tags: [Payments]

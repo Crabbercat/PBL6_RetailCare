@@ -55,6 +55,11 @@ class SalesCheckoutPersistenceTests {
 
 	@org.junit.jupiter.api.BeforeEach
 	void configureCatalogPrices() {
+		var staff = new org.springframework.mock.web.MockHttpServletRequest();
+		staff.addHeader("X-RetailCare-User-Id", 1);
+		staff.addHeader("X-RetailCare-Role-Id", 1);
+		org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+				new org.springframework.web.context.request.ServletRequestAttributes(staff));
 		org.mockito.Mockito.when(inventoryClient.currentPrice(501)).thenReturn(new BigDecimal("99.00"));
 		org.mockito.Mockito.when(inventoryClient.currentPrice(502)).thenReturn(new BigDecimal("10.00"));
 		org.mockito.Mockito.when(inventoryClient.currentPrice(503)).thenReturn(new BigDecimal("12.00"));
@@ -126,6 +131,43 @@ class SalesCheckoutPersistenceTests {
 			dispatch(orderId, "CHECKOUT_RESTOCK");
 			assertThat(salesService.cancelCheckout(orderId).orderStatus()).isEqualTo("CANCELLED");
 			verify(inventoryClient).restock("checkout-restock:" + orderId + ":501", 1, 501, 2);
+		} finally {
+			org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+		}
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"SUCCESS", "FAILED", "CANCELLED"})
+	void staffHandlesCodDelivery(String outcome) {
+		int customerId = customer();
+		int userId = 990000 + customerId;
+		jdbcTemplate.update("UPDATE customers SET user_id = ? WHERE customer_id = ?", userId, customerId);
+		var request = new org.springframework.mock.web.MockHttpServletRequest();
+		request.addHeader("X-RetailCare-User-Id", userId);
+		request.addHeader("X-RetailCare-Role-Id", 4);
+		org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+				new org.springframework.web.context.request.ServletRequestAttributes(request));
+		try {
+			org.mockito.Mockito.when(inventoryClient.reserveCheckout(org.mockito.ArgumentMatchers.anyInt(),
+					org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.anyList()))
+					.thenReturn(java.time.LocalDateTime.now().plusMinutes(15));
+			int id = salesService.checkout(UUID.randomUUID().toString(),
+					new CheckoutRequest(List.of(new CheckoutRequest.Item(501, 2)), CheckoutRequest.Method.COD)).orderId();
+			dispatch(id, "ORDER_RESERVE");
+			dispatch(id, "PAYMENT_COMMIT");
+			int payment = salesService.checkoutStatus(id).paymentId();
+			request.removeHeader("X-RetailCare-Role-Id");
+			request.addHeader("X-RetailCare-Role-Id", 3);
+			assertThatThrownBy(() -> salesService.updatePaymentStatus(payment, new PaymentStatusRequest("SUCCESS", false)))
+					.isInstanceOf(ResourceConflictException.class);
+			if (!outcome.equals("CANCELLED")) salesService.updateOrderStatus(id, "PROCESSING");
+			assertThat(salesService.updatePaymentStatus(payment, new PaymentStatusRequest(outcome, false)).status()).isEqualTo(outcome);
+			if (outcome.equals("SUCCESS")) {
+				assertThat(salesService.updateOrderStatus(id, "COMPLETED").status()).isEqualTo("COMPLETED");
+			} else {
+				dispatch(id, "CHECKOUT_RESTOCK");
+				assertThat(salesService.getOrder(id).status()).isEqualTo("CANCELLED");
+			}
 		} finally {
 			org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
 		}

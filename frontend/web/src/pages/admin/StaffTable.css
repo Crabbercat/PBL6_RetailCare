@@ -1,0 +1,53 @@
+.staff-scroll { max-width:100%; overflow-x:auto; border:1px solid var(--line); border-radius:14px; background:var(--color-surface); }
+.staff-table { width:100%; border-collapse:collapse; font-size:.9rem; line-height:1.45; font-variant-numeric:tabular-nums; }
+.staff-table th, .staff-table td { text-align:left; padding:15px 14px; vertical-align:middle; }
+.staff-table th { background:var(--color-surface-secondary); color:var(--muted); font-size:.8rem; font-weight:600; white-space:nowrap; }
+.staff-table td { border-top:1px solid var(--line); overflow-wrap:break-word; }
+.staff-table tr:hover > td { background:color-mix(in srgb,var(--color-primary) 3%,transparent); }
+.staff-table tr > :last-child:not(.staff-expanded) { text-align:right; }
+.staff-table small { display:block; margin-top:4px; }
+.staff-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px; }
+.account-area .staff-table .btn { min-height:36px; padding:8px 12px; font-size:.82rem; white-space:nowrap; }
+.account-area .staff-expanded { padding:20px; background:var(--color-surface-secondary); }
+.account-area .staff-expanded .inline-form { justify-content:flex-end; }
+.account-area .staff-expanded > .btn { display:flex; margin:10px 0 10px auto; }
+.account-area .staff-expanded .profile-form .btn { justify-self:end; }
+.account-area .staff-table td:not(.staff-expanded) { max-width:320px; overflow-wrap:anywhere; }
+.account-area .staff-table td:first-child, .account-area .staff-table td:last-child { overflow-wrap:normal; }
+@media(max-width:900px) {
+  .staff-table { min-width:680px; }
+  .staff-table th, .staff-table td { padding:12px 10px; }
+  .staff-table .staff-table { min-width:0; }
+}
+
+.account-area [data-tone="positive"], .account-area form:has(option[value="Approve"]:checked) > .btn { --ink:#116440; --tint:#dcfce9; --solid:#13734b; }
+.account-area [data-tone="progress"] { --ink:#174ea6; --tint:#e4efff; --solid:#205aba; }
+.account-area [data-tone="warning"] { --ink:#854600; --tint:#fff1c7; --solid:#965000; }
+.account-area [data-tone="danger"], .account-area form:has(option[value="Reject"]:checked) > .btn { --ink:#ac2230; --tint:#ffe7e9; --solid:#bb2536; }
+.account-area [data-tone="refund"] { --ink:#6831a6; --tint:#f0e7ff; }
+.account-area [data-tone="neutral"] { --ink:#465367; --tint:#edf0f5; }
+.account-area .staff-badge {
+  display:inline-flex; align-items:center; gap:6px; padding:5px 10px;
+  color:var(--ink); background:var(--tint); border-radius:16px;
+  font-size:.8rem; font-weight:650; line-height:1.3; overflow-wrap:normal;
+}
+.account-area .staff-badge::before { content:""; flex:none; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.account-area .staff-table .btn--ghost:not([data-tone]) { background:#edf4ff; border-color:#c8dcfa; color:#194fa4; }
+.account-area .staff-table .btn[aria-expanded="true"] { background:#edf0f5; color:#465367; border-color:#d5dce5; }
+.account-area .staff-table .btn[data-tone], .account-area form:has(select[name="decision"] option:checked:not([value=""])) > .btn {
+  background:var(--solid); border-color:var(--solid); color:white;
+}
+.account-area .staff-table .btn[data-tone="danger"] { background:var(--tint); border-color:#f5bcc2; color:var(--ink); }
+.account-area .staff-table .btn:not(:disabled):hover { filter:brightness(.93); }
+.account-area .staff-table .btn:focus-visible { outline:3px solid #619bed; outline-offset:3px; }
+.account-area .staff-table .btn:disabled { opacity:.55; cursor:not-allowed; }
+.account-area .po-remove { color:#ac2230; background:#ffe7e9; }
+.staff-grid { min-width:0; max-width:100%; }
+.staff-grid > .staff-scroll { scroll-margin-top:96px; }
+.staff-pages { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; padding:14px 0; font-size:.875rem; }
+.staff-pages span { margin-right:auto; color:var(--muted); font-variant-numeric:tabular-nums; }
+.staff-pages button, .staff-pages select { padding:8px 12px; font:inherit; border-radius:9px; border:1px solid var(--line); background:var(--color-surface); color:inherit; cursor:pointer; }
+.staff-pages button:enabled { color:#194fa4; background:#edf4ff; border-color:#c8dcfa; }
+.staff-pages button:enabled:hover { background:#dceaff; }
+.staff-pages button:disabled { opacity:.5; cursor:not-allowed; }
+@media(max-width:540px) { .staff-pages span { width:100%; } }

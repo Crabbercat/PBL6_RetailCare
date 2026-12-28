@@ -1,0 +1,4 @@
+.option-field { display: grid; gap: 6px; margin: 16px 0; font-weight: 600; min-width: 0; }
+.option-field select { width: 100%; min-width: 0; padding: 12px; border: 1px solid #aab6c6; border-radius: 10px; background: white; color: inherit; font: inherit; font-weight: 400; }
+.option-field select:disabled { background: #f1f4f8; color: #758095; cursor: not-allowed; }
+.product-detail__grid > div { min-width: 0; }

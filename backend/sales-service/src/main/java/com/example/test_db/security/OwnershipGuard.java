@@ -77,7 +77,7 @@ public class OwnershipGuard {
     }
 
     public void requireWarrantyBySerial(String serialNumber) {
-        requireOwner("SELECT c.user_id FROM warranties w JOIN product_units u ON u.unit_id = w.unit_id "
+        requireOwner("SELECT c.user_id FROM product_units u "
                 + "JOIN customers c ON c.customer_id = u.customer_id WHERE u.serial_number = ?",
                 serialNumber, "Không có quyền truy cập bảo hành này");
     }
@@ -118,7 +118,7 @@ public class OwnershipGuard {
 
     private Integer first(String sql, Object id) {
         return jdbc.query(sql, (rs, rowNum) -> rs.getObject(1, Integer.class), id)
-                .stream().findFirst().orElse(null);
+                .stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
     }
 
     private Actor actor() {
@@ -128,8 +128,11 @@ public class OwnershipGuard {
         try {
             String user = request.getHeader("X-RetailCare-User-Id");
             String role = request.getHeader("X-RetailCare-Role-Id");
-            if (user == null || role == null) return null;
-            return new Actor(Integer.valueOf(user), Integer.valueOf(role));
+            if (user == null || role == null) throw forbidden("Authentication required");
+            Actor actor = new Actor(Integer.valueOf(user), Integer.valueOf(role));
+            if (actor.userId() <= 0 || actor.roleId() < 1 || actor.roleId() > 4)
+                throw forbidden("Invalid Sales role or user");
+            return actor;
         } catch (NumberFormatException ignored) {
             throw forbidden("Identity headers không hợp lệ");
         }

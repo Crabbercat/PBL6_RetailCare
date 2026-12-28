@@ -1,3 +1,4 @@
+import { accountTime } from './accountTime';
 import { useState } from 'react';
 import { call } from '../../api/workflows';
 
@@ -16,7 +17,7 @@ export default function Sessions() {
     <summary>Active sessions</summary>
     <p role="status">{message}</p>
     {items.map(s=><div className="data-row" key={s.jti}>
-      <div>Session {s.jti.slice(0,8)}<small>Expires {new Date(s.expires_at).toLocaleString()}</small></div>
+      <div>Session {s.jti.slice(0,8)}<small>Expires {accountTime(s.expires_at)}</small></div>
       <button className="btn btn--ghost" onClick={()=>void refresh(s.jti)}>Revoke</button>
     </div>)}
   </details>;

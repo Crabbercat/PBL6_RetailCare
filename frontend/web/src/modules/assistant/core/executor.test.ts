@@ -20,7 +20,7 @@ describe('executeTool', () => {
     });
     expect(calls[0].headers['idempotency-key']).toBe('key-1');
     expect(outcome.content).toContain('<tool_data>');
-    expect(outcome.content).toContain('Chờ khách hàng xác nhận');
+    expect(outcome.content).toContain('Awaiting customer approval');
   });
 
   it('refuses to run a write tool without an Idempotency-Key', async () => {
@@ -50,7 +50,7 @@ describe('executeTool', () => {
     expect(calls).toHaveLength(1);
     expect(outcome).toMatchObject({ ok: false, status: 404, errorCode: 'NOT_FOUND' });
     // Work terms for the model, no HTTP or error codes it could repeat (ADR-019).
-    expect(outcome.content).toContain('Không tìm thấy');
+    expect(outcome.content).toContain('not found');
     expect(outcome.content).not.toMatch(/404|NOT_FOUND/);
   });
 
@@ -60,11 +60,11 @@ describe('executeTool', () => {
   });
 
   it('explains 403 without suggesting a workaround', async () => {
-    const { host } = fakeHost(() => json({ code: 'FORBIDDEN', message: 'Không phải kỹ thuật viên được giao phiếu sửa chữa này' }, 403));
+    const { host } = fakeHost(() => json({ code: 'FORBIDDEN', message: 'Không phải là kỹ thuật viên được giao phiếu sửa chữa này' }, 403));
     const outcome = await executeTool(host, diagnosis, args, ctx, { idempotencyKey: 'k' });
     expect(outcome).toMatchObject({ ok: false, status: 403 });
-    expect(outcome.content).toContain('không có quyền');
-    expect(outcome.content).toContain('Không thử lại');
+    expect(outcome.content).toContain('do not have permission');
+    expect(outcome.content).toContain('Do not retry');
     expect(outcome.content).not.toMatch(/403|FORBIDDEN/);
   });
 
@@ -74,8 +74,8 @@ describe('executeTool', () => {
       : json({ ...record, status: 'RECEIVED' })));
     const outcome = await executeTool(host, diagnosis, args, ctx, { idempotencyKey: 'k' });
     expect(calls.map((call) => call.method)).toEqual(['PUT', 'GET']);
-    expect(outcome.content).toContain('Đã tiếp nhận');
-    expect(outcome.content).toContain('Đang chẩn đoán');
+    expect(outcome.content).toContain('Received');
+    expect(outcome.content).toContain('Diagnosing');
     expect(outcome.content).not.toMatch(/409|INVALID_TRANSITION|RECEIVED|DIAGNOSING/);
   });
 
@@ -123,7 +123,7 @@ describe('executeTool', () => {
       ]);
       expect(outcome.content).toContain('"customer_name":"Nguyễn Văn Thử"');
       expect(outcome.content).toContain('"device":"TestPhone 5 256GB"');
-      expect(outcome.substeps).toEqual([{ label: 'Tra tên khách hàng', ok: true }, { label: 'Tra tên máy', ok: true }]);
+      expect(outcome.substeps).toEqual([{ label: 'Look up customer name', ok: true }, { label: 'Look up device name', ok: true }]);
     });
 
     it('looks up each id once for a list', async () => {
@@ -148,14 +148,14 @@ describe('executeTool', () => {
       expect(outcome.ok).toBe(true);
       expect(outcome.content).not.toContain('customer_name');
       expect(outcome.content).toContain('"customer_id":2');
-      expect(outcome.substeps).toEqual([{ label: 'Tra tên khách hàng (đọc được 0)', ok: false }, { label: 'Tra tên máy', ok: true }]);
+      expect(outcome.substeps).toEqual([{ label: 'Look up customer name (found 0)', ok: false }, { label: 'Look up device name', ok: true }]);
     });
 
     it('counts several ids in the step label', () => {
       const names = { customers: new Map([[2, 'A'], [3, 'B']]), variants: new Map([[5, 'X']]) };
       expect(lookupSteps({ customers: [2, 3, 2], variants: [5, 6] }, names)).toEqual([
-        { label: 'Tra tên 2 khách hàng', ok: true },
-        { label: 'Tra tên 2 máy (đọc được 1)', ok: false },
+        { label: 'Look up 2 customer names', ok: true },
+        { label: 'Look up 2 device names (found 1)', ok: false },
       ]);
       expect(lookupSteps({ customers: [], variants: [] }, names)).toEqual([]);
     });

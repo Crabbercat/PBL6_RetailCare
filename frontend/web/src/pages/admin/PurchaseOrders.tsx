@@ -1,3 +1,5 @@
+import { Fragment } from 'react';
+import { StatusBadge, StaffTable } from './StaffTable';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getProducts } from '../../api/catalog';
 import { listStockLevels, listWarehouseOptions } from '../../api/inventory';
@@ -157,15 +159,15 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
     <div className="po-total"><span>Order total</span><strong>{money(order.total_amount)}</strong></div>
     {['DRAFT', 'SUBMITTED'].includes(current.status) && (canApprove
       ? <div className="po-actions">
-        <button type="button" disabled={busy} className="btn btn--primary" onClick={() => decide(current.purchase_order_id, current.status, 'APPROVE')}>Approve</button>
-        <button type="button" disabled={busy} className="btn btn--ghost" onClick={() => decide(current.purchase_order_id, current.status, 'REJECT')}>Reject</button>
+        <button type="button" disabled={busy} className="btn" data-tone="positive" onClick={() => decide(current.purchase_order_id, current.status, 'APPROVE')}>Approve</button>
+        <button type="button" disabled={busy} className="btn" data-tone="danger" onClick={() => decide(current.purchase_order_id, current.status, 'REJECT')}>Reject</button>
       </div>
       : <p>Waiting for a manager to approve.</p>)}
     {['APPROVED', 'PARTIAL'].includes(current.status) && <form className="po-actions" onSubmit={(event) => receive(event, { order: current, items, history })}>
       {current.warehouse_id === null && <select name="warehouse" aria-label="Receiving warehouse" required defaultValue="">
         <option value="" disabled>Choose receiving warehouse</option>{warehouseOptions}
       </select>}
-      <button disabled={busy} className="btn btn--primary">{current.warehouse_id === null ? 'Receive order' : 'Receive into ' + warehouseName(current.warehouse_id)}</button>
+      <button disabled={busy} className="btn" data-tone="positive">{current.warehouse_id === null ? 'Receive order' : 'Receive into ' + warehouseName(current.warehouse_id)}</button>
     </form>}
     {history.length > 0 && <details className="po-history"><summary>History</summary>
       {history.map((entry) => <p key={entry.id}><small>{new Date(entry.created_at).toLocaleString('en-US')} · User #{entry.actor_id} · {entry.action}{entry.variant_id && ` ${entry.quantity} × ${variantOf(entry.variant_id)?.label ?? 'Variant #' + entry.variant_id}`}</small></p>)}
@@ -218,17 +220,20 @@ export default function PurchaseOrders({ canApprove }: { canApprove: boolean }) 
       </div>
       {lowStock.length > LOW_STOCK_PREVIEW && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowAllLow(!showAllLow)}>{showAllLow ? 'Show less' : `Show all ${lowStock.length}`}</button>}</>}
     </section>}
-    <div className="data-list">{orders.map((order) => {
-      const open = detail?.order.purchase_order_id === order.purchase_order_id;
-      return <div key={order.purchase_order_id}>
-        <button type="button" className="data-row" style={{ width: '100%' }} disabled={busy} aria-expanded={open}
-          onClick={() => open ? setDetail(undefined) : void run(() => loadDetail(order.purchase_order_id))}>
-          <span><strong>#{order.purchase_order_id} · {supplierName(order.supplier_id)}</strong><small>{money(order.total_amount)}</small></span>
-          <span className="status-pill">{order.status}</span>
-        </button>
-        {open && detail && renderDetail(order, detail)}
-      </div>;
-    })}</div>
+    <StaffTable columns={['Purchase order','Supplier','Total','Status','Actions']}>
+      {orders.map(order=>{
+        const id=order.purchase_order_id;
+        const open=detail?.order.purchase_order_id===id;
+        return <Fragment key={id}>
+          <tr><td>#{id}</td><td>{supplierName(order.supplier_id)}</td><td>{money(order.total_amount)}</td>
+            <td><StatusBadge value={order.status}/></td>
+            <td><button type="button" className="btn btn--ghost" disabled={busy} aria-expanded={open}
+              onClick={()=>open?setDetail(undefined):void run(()=>loadDetail(id))}>{open?'Close':'View order'}</button></td>
+          </tr>
+          {open && detail && <tr><td className="staff-expanded" colSpan={5}>{renderDetail(order,detail)}</td></tr>}
+        </Fragment>;
+      })}
+    </StaffTable>
     {!busy && !orders.length && <p>No purchase orders yet.</p>}
   </section>;
 }

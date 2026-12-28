@@ -50,38 +50,38 @@ function check(value: unknown, schema: JsonSchema, path: PropertyKey[], issues: 
   const fail = (message: string) => { issues.push({ path, message }); return value; };
   let out = value;
   if (schema.type === 'object' || schema.properties) {
-    if (!isObject(value)) return fail('phải là object');
+    if (!isObject(value)) return fail('must be an object');
     const cleaned: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(schema.properties ?? {})) {
       if (value[key] !== undefined) cleaned[key] = check(value[key], child, [...path, key], issues);
     }
     out = cleaned;
   } else if (schema.type === 'array') {
-    if (!Array.isArray(value)) return fail('phải là danh sách');
-    if (schema.minItems !== undefined && value.length < schema.minItems) fail(`cần ít nhất ${schema.minItems} phần tử`);
-    if (schema.maxItems !== undefined && value.length > schema.maxItems) fail(`tối đa ${schema.maxItems} phần tử`);
+    if (!Array.isArray(value)) return fail('must be a list');
+    if (schema.minItems !== undefined && value.length < schema.minItems) fail(`requires at least ${schema.minItems} item${schema.minItems === 1 ? '' : 's'}`);
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) fail(`maximum ${schema.maxItems} items`);
     out = schema.items ? value.map((item, i) => check(item, schema.items!, [...path, i], issues)) : value;
   } else if (schema.type === 'string') {
-    if (typeof value !== 'string') return fail('phải là chuỗi');
+    if (typeof value !== 'string') return fail('must be a string');
     const text = value.trim();
-    if (schema.minLength !== undefined && text.length < schema.minLength) fail(schema.minLength === 1 ? 'không được để trống' : `cần ít nhất ${schema.minLength} ký tự`);
-    if (schema.maxLength !== undefined && text.length > schema.maxLength) fail(`tối đa ${schema.maxLength} ký tự`);
-    if (schema.pattern !== undefined && !new RegExp(schema.pattern, 'u').test(text)) fail('không đúng định dạng');
+    if (schema.minLength !== undefined && text.length < schema.minLength) fail(schema.minLength === 1 ? 'cannot be blank' : `requires at least ${schema.minLength} characters`);
+    if (schema.maxLength !== undefined && text.length > schema.maxLength) fail(`maximum ${schema.maxLength} characters`);
+    if (schema.pattern !== undefined && !new RegExp(schema.pattern, 'u').test(text)) fail('invalid format');
     out = text;
   } else if (schema.type === 'integer' || schema.type === 'number') {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return fail('phải là số');
-    if (schema.type === 'integer' && !Number.isInteger(value)) fail('phải là số nguyên');
-    if (schema.minimum !== undefined && value < schema.minimum) fail(`phải ≥ ${schema.minimum}`);
-    if (schema.maximum !== undefined && value > schema.maximum) fail(`phải ≤ ${schema.maximum}`);
-    if (schema.exclusiveMinimum !== undefined && value <= schema.exclusiveMinimum) fail(`phải > ${schema.exclusiveMinimum}`);
-    if (schema.exclusiveMaximum !== undefined && value >= schema.exclusiveMaximum) fail(`phải < ${schema.exclusiveMaximum}`);
+    if (typeof value !== 'number' || !Number.isFinite(value)) return fail('must be a number');
+    if (schema.type === 'integer' && !Number.isInteger(value)) fail('must be an integer');
+    if (schema.minimum !== undefined && value < schema.minimum) fail(`must be ≥ ${schema.minimum}`);
+    if (schema.maximum !== undefined && value > schema.maximum) fail(`must be ≤ ${schema.maximum}`);
+    if (schema.exclusiveMinimum !== undefined && value <= schema.exclusiveMinimum) fail(`must be > ${schema.exclusiveMinimum}`);
+    if (schema.exclusiveMaximum !== undefined && value >= schema.exclusiveMaximum) fail(`must be < ${schema.exclusiveMaximum}`);
   } else if (schema.type === 'boolean') {
-    if (typeof value !== 'boolean') return fail('phải là true hoặc false');
+    if (typeof value !== 'boolean') return fail('must be true or false');
   }
-  if (schema.enum && !schema.enum.includes(out)) fail(`phải là một trong: ${schema.enum.join(', ')}`);
-  if ('const' in schema && out !== schema.const) fail(`phải là ${String(schema.const)}`);
+  if (schema.enum && !schema.enum.includes(out)) fail(`must be one of: ${schema.enum.join(', ')}`);
+  if ('const' in schema && out !== schema.const) fail(`must be ${String(schema.const)}`);
   if (isObject(out)) {
-    for (const key of schema.required ?? []) if (out[key] === undefined) issues.push({ path: [...path, key], message: 'bắt buộc' });
+    for (const key of schema.required ?? []) if (out[key] === undefined) issues.push({ path: [...path, key], message: 'required' });
   }
   if (schema.if) {
     // The branch only adds checks (e.g. a required note); the value keeps the shape cleaned above.
@@ -108,7 +108,7 @@ export function argsSchema(parameters: JsonSchema): ArgsSchema {
     safeParse,
     parse(value) {
       const result = safeParse(value);
-      if (!result.success) throw new Error(result.error.issues.map((issue) => `${issue.path.map(String).join('.') || '(gốc)'}: ${issue.message}`).join('; '));
+      if (!result.success) throw new Error(result.error.issues.map((issue) => `${issue.path.map(String).join('.') || '(root)'}: ${issue.message}`).join('; '));
       return result.data;
     },
   };

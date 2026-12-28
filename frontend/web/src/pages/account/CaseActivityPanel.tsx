@@ -1,3 +1,4 @@
+import { accountTime } from './accountTime';
 import { useState } from 'react';
 import { call, type CaseActivity } from '../../api/workflows';
 
@@ -21,7 +22,7 @@ export default function CaseActivityPanel({id, open, staff}: {id:number; open:bo
     <summary>Case #{id} · Activity & evidence</summary>
     {error && <p role="alert">{error}</p>}
     {line && <p>Item #{line.order_item_id} × {line.quantity} · {line.disposition}</p>}
-    {data?.notes.map((n,index)=><p key={index}><strong>{n.action} · #{n.author_id}</strong> {n.body} <small>{new Date(n.created_at).toLocaleString()}</small></p>)}
+    {data?.notes.map((n,index)=><p key={index}><strong>{n.action} · #{n.author_id}</strong> {n.body} <small>{accountTime(n.created_at)}</small></p>)}
     {open && <form className="profile-form" onSubmit={e=>{e.preventDefault();void load(e.currentTarget);}}>
       <label>Action<select name="action">
         <option value="MESSAGE">Message</option><option value="EVIDENCE">Evidence (reference or URL)</option>

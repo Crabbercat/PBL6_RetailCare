@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: Internal mock payment endpoints for repair quotes. Shipping is intentionally not part of this flow.
 servers:
-  - url: http://localhost:8085/api/repair-service/v1
+  - url: http://localhost:8104/api/repair-service/v1
 paths:
   /repair-records/{repairId}/payments:
     post:

@@ -1,3 +1,5 @@
+import { categoriesEnglish, englishName } from '../pages/catalog/english';
+﻿import { readApi } from './errorMessages';
 import type { Product } from '../components/ProductCard';
 import { catalogApiUrl, inventoryApiUrl } from './baseUrls';
 import { authFetch } from './authFetch';
@@ -57,6 +59,7 @@ type InventoryRow = {
 
 const hiddenCategoryNames = new Set(['phones and tablets', 'retailcare demo products', 'television', 'televisions']);
 const categoryAliases: Record<string, string> = {
+ ...categoriesEnglish,
 	'mobile phones': 'Phones',
 	'computer accessories': 'Accessories',
 };
@@ -76,10 +79,7 @@ function normalizeCategories(categories: Category[]) {
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 	const response = await authFetch(catalogApiUrl(path), { signal });
-	if (!response.ok) {
-		throw new Error(`Catalog API ${path} failed with status ${response.status}`);
-	}
-	return response.json() as Promise<T>;
+	return readApi<T>(response, path);
 }
 
 export function getCategories(signal?: AbortSignal) {
@@ -96,8 +96,7 @@ export async function getProducts(
 		getJson<VariantRow[]>('/product_variants', signal),
 		getJson<PriceRow[]>('/product_prices', signal),
 		authFetch(inventoryApiUrl(''), { signal }).then(async (response) => {
-			if (!response.ok) throw new Error(`Inventory API failed with status ${response.status}`);
-			return response.json() as Promise<InventoryRow[]>;
+			return readApi<InventoryRow[]>(response, 'inventory');
 		}),
 	]);
 	const categoryNames = new Map(normalizeCategories(categories).map((category) => [category.category_id, category.name]));
@@ -118,7 +117,7 @@ export async function getProducts(
 	const brand = filters.brand?.trim().toLocaleLowerCase();
 	return products
 		.filter((product) => (categoryId === undefined || product.category_id === categoryId)
-			&& (!brand || product.brand?.toLocaleLowerCase() === brand)
+			&& (!brand || product.brand?.trim().toLocaleLowerCase() === brand)
 			&& (filters.includeInactive || product.status !== 'INACTIVE'))
 		.flatMap<CatalogProduct>((product) => {
 			const productVariants = variants.filter((variant) => variant.product_id === product.product_id);
@@ -129,7 +128,7 @@ export async function getProducts(
 					variant_id: null,
 					category_id: product.category_id,
 					category_name: product.category_id === null ? null : categoryNames.get(product.category_id) ?? null,
-					name: product.name,
+					name: filters.includeInactive ? product.name : englishName(product.name),
 					brand: product.brand,
 					description: product.description,
 					status: product.status,
@@ -144,6 +143,9 @@ export async function getProducts(
 			// Customers only see variants that are still sold; admin screens ask for all of them.
 			return productVariants.filter((variant) => filters.includeInactive || variant.status !== 'INACTIVE').map((variant) => {
 				const activePrice = eligiblePrices.find((price) => price.variant_id === variant.variant_id);
+				const regular = activePrice?.end_at
+					? eligiblePrices.find(row => row.variant_id === variant.variant_id && !row.end_at)
+					: undefined;
 				const quantity = inventory
 					.filter((row) => row.variant_id === variant.variant_id)
 					.reduce((total, row) => total + row.quantity, 0);
@@ -153,7 +155,7 @@ export async function getProducts(
 					variant_id: variant.variant_id,
 					category_id: product.category_id,
 					category_name: product.category_id === null ? null : categoryNames.get(product.category_id) ?? null,
-					name: product.name,
+					name: filters.includeInactive ? product.name : englishName(product.name),
 					brand: product.brand,
 					description: product.description,
 					status: product.status === 'INACTIVE' ? product.status : variant.status ?? product.status,
@@ -162,6 +164,8 @@ export async function getProducts(
 					specifications: variant.specifications,
 					image: variant.image_url ?? undefined,
 					price: activePrice ? Number(activePrice.price) : null,
+					oldPrice: regular && activePrice && Number(regular.price) > Number(activePrice.price)
+						? Number(regular.price) : undefined,
 					quantity,
 				};
 			});

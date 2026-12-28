@@ -1,12 +1,12 @@
+import { StaffTable as AccountTable, StatusBadge } from '../admin/StaffTable';
+import { Bell } from 'lucide-react';
+import { accountTime } from './accountTime';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { deleteNotification, listNotifications, markNotificationRead, type Notification as UserNotification } from '../../api/notifications';
 import { useAuth } from '../../auth/AuthContext';
 
-const formatTime = (value: string) => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-US');
-};
+const formatTime = accountTime;
 
 export default function Notifications() {
   const { user } = useAuth();
@@ -50,9 +50,21 @@ export default function Notifications() {
   const unread = items.filter((item) => !item.isRead).length;
   const visible = onlyUnread ? items.filter(item => !item.isRead) : items;
   return <div className="container page">
-    <h1 className="page__title">Notifications{!loading && <span className="status-pill">{unread} unread</span>}</h1>
-    <label><input type="checkbox" checked={onlyUnread} onChange={e => setOnlyUnread(e.target.checked)} /> Unread only</label>
+    <h1 className="page__title">Notifications</h1>
+    <div className="inbox-filter" role="group" aria-label="Filter notifications">
+      <button aria-pressed={!onlyUnread} onClick={() => setOnlyUnread(false)}>All</button>
+      <button aria-pressed={onlyUnread} onClick={() => setOnlyUnread(true)}>Unread ({unread})</button>
+    </div>
     {error && <p className="form-error" role="alert">{error}</p>}
-    {loading ? <p role="status">Loading notifications…</p> : visible.length ? <div className="notification-list">{visible.map((item) => <article className={`notification${item.isRead ? '' : ' notification--unread'}`} key={item.notificationId}><div><strong>{item.isRead ? 'Read' : 'New'}</strong><p>{item.message}</p><small>{formatTime(item.createdAt)}</small></div><div>{!item.isRead && <button className="btn btn--ghost btn--sm" disabled={actionId != null} onClick={() => void markRead(item)}>Mark read</button>}<button className="btn btn--ghost btn--sm" disabled={actionId != null} onClick={() => void remove(item)}>Delete</button></div></article>)}</div> : <section className="account-section"><h2>You are all caught up</h2><p>Order updates and repair messages will appear here.</p></section>}
+    {loading ? <p role="status">Loading notifications…</p> : visible.length ? <AccountTable key={String(onlyUnread)} columns={['Status','Message','Received','Actions']}>
+      {visible.map(item=><tr key={item.notificationId}>
+        <td><StatusBadge value={item.isRead?'Read':'New'}/></td>
+        <td>{item.isRead?item.message:<strong>{item.message}</strong>}</td>
+        <td>{formatTime(item.createdAt)}</td>
+        <td><div className="staff-actions">{!item.isRead && <button className="btn btn--ghost btn--sm" disabled={actionId != null} onClick={() => void markRead(item)}>Mark read</button>}<button className="btn btn--ghost btn--sm" disabled={actionId != null} data-tone="danger" onClick={() => void remove(item)}>Delete</button></div></td></tr>)}</AccountTable> : <section className="inbox-empty">
+      <Bell size={32} strokeWidth={1.4} aria-hidden />
+      <h2>{onlyUnread ? 'No unread notifications' : 'No notifications yet'}</h2>
+      <p>{onlyUnread ? 'Switch to All to see earlier messages.' : 'Order updates and repair messages will appear here.'}</p>
+    </section>}
   </div>;
 }

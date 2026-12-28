@@ -37,6 +37,11 @@ class AccountRepository {
         .toList();
   }
 
+  Future<Warranty> warranty(String serial) async => Warranty.fromJson(Map<
+      String, dynamic>.from((await api.get(
+          '/api/sales/product-units/${Uri.encodeComponent(serial)}/warranty'))
+      .data));
+
   Future<List<AppNotification>> notifications(int id) async {
     final r = await api.get('/api/identity/v1/users/$id/notifications');
     return (r.data as List)

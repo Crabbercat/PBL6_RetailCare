@@ -18,20 +18,20 @@ describe('argsSchema', () => {
     expect(result.success).toBe(false);
     if (result.success) return;
     expect(result.error.issues).toEqual([
-      { path: ['customer_id'], message: 'phải > 0' },
-      { path: ['description'], message: 'không được để trống' },
-      { path: ['items'], message: 'cần ít nhất 1 phần tử' },
+      { path: ['customer_id'], message: 'must be > 0' },
+      { path: ['description'], message: 'cannot be blank' },
+      { path: ['items'], message: 'requires at least 1 item' },
     ]);
     expect(create.safeParse({ customer_id: 1.5, description: 'x', items: [{ variant_id: '7', condition: 'c' }] }).success).toBe(false);
     expect(create.safeParse({ description: 'x', items: [{ variant_id: 7, condition: 'c' }] })).toMatchObject({
-      success: false, error: { issues: [{ path: ['customer_id'], message: 'bắt buộc' }] },
+      success: false, error: { issues: [{ path: ['customer_id'], message: 'required' }] },
     });
   });
 
   it('checks enums, and if/then rules only when they apply', () => {
     const status = toolDef('update_repair_status').schema;
     expect(status.safeParse({ repair_id: 1, status: 'DONE' })).toMatchObject({ success: false, error: { issues: [{ path: ['status'] }] } });
-    expect(status.safeParse({ repair_id: 1, status: 'UNREPAIRABLE' })).toMatchObject({ success: false, error: { issues: [{ path: ['note'], message: 'bắt buộc' }] } });
+    expect(status.safeParse({ repair_id: 1, status: 'UNREPAIRABLE' })).toMatchObject({ success: false, error: { issues: [{ path: ['note'], message: 'required' }] } });
     expect(status.safeParse({ repair_id: 1, status: 'DIAGNOSING' }).success).toBe(true);
     expect(status.safeParse({ repair_id: 1, status: 'RETURNED' }).success).toBe(true);
   });
@@ -42,7 +42,7 @@ describe('argsSchema', () => {
 
   it('throws a readable error from parse', () => {
     const schema = argsSchema({ type: 'object', properties: { n: { type: 'number', minimum: 0 }, ok: { type: 'boolean' } }, required: ['n'] });
-    expect(() => schema.parse({ n: -1, ok: 'yes' })).toThrow('n: phải ≥ 0; ok: phải là true hoặc false');
+    expect(() => schema.parse({ n: -1, ok: 'yes' })).toThrow('n: must be ≥ 0; ok: must be true or false');
     expect(schema.parse({ n: 2 })).toEqual({ n: 2 });
   });
 });

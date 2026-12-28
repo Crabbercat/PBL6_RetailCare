@@ -89,24 +89,24 @@ type RepairRecordResult = { repair_id: number; item_id: number; technician_id: n
   diagnosis: string | null; type: string | null; cost: number | null; repair_result: string | null; completed_at: string | null; handed_over_at?: string | null };
 
 // What the model gets back (docs/chatbot/ADR.md): status labels only, no codes (ADR-018); who did something as
-// "bạn" / "kỹ thuật viên khác" / "khách hàng", never a user id, since no API gives staff names (ADR-021); times in
+// "bạn" / "Another technician" / "khách hàng", never a user id, since no API gives staff names (ADR-021); times in
 // the page's time zone (ADR-034).
 
 /** Who holds a repair record, as the technician asking sees it. */
 function technicianLabel(technicianId: number | null, ctx: ToolContext): string {
-  if (technicianId === null) return 'chưa có kỹ thuật viên nhận';
-  return technicianId === ctx.userId ? 'bạn' : 'kỹ thuật viên khác';
+  if (technicianId === null) return 'Unassigned';
+  return technicianId === ctx.userId ? 'You' : 'Another technician';
 }
 
 /** Who made a status change. Only the customer approves or rejects, so those rows are the customer's. */
 function changedByLabel(status: RepairStatus, updatedBy: number, ctx: ToolContext): string {
   if (status === 'RETURNED') {
-    if (updatedBy === 0) return 'hệ thống';
-    return ctx.role === 'CUSTOMER' ? 'bạn' : 'khách hàng';
+    if (updatedBy === 0) return 'System';
+    return ctx.role === 'CUSTOMER' ? 'You' : 'Customer';
   }
-  if (status === 'REPAIRING' || status === 'CANCELLED') return ctx.role === 'CUSTOMER' ? 'bạn' : 'khách hàng';
-  if (ctx.role === 'TECHNICIAN' && updatedBy === ctx.userId) return 'bạn';
-  return ctx.role === 'CUSTOMER' ? 'kỹ thuật viên' : 'kỹ thuật viên khác';
+  if (status === 'REPAIRING' || status === 'CANCELLED') return ctx.role === 'CUSTOMER' ? 'You' : 'Customer';
+  if (ctx.role === 'TECHNICIAN' && updatedBy === ctx.userId) return 'You';
+  return ctx.role === 'CUSTOMER' ? 'Technician' : 'Another technician';
 }
 
 type HistoryRow = { status: RepairStatus; updated_by: number; note: string | null; created_at: string };
@@ -121,7 +121,7 @@ function historySteps(data: unknown, ctx: ToolContext): ToolDisplay['steps'] {
 /**
  * Repair only gives ids: the executor looks up the customer's name (Sales, technicians only, since a customer only
  * sees their own requests) and the device name (catalog), so the model can say them without another tool call
- * (ADR-038). Staff names have no API, so technicians stay "bạn" / "kỹ thuật viên khác" (ADR-021).
+ * (ADR-038). Staff names have no API, so technicians stay "bạn" / "Another technician" (ADR-021).
  */
 function requestLookups(requests: ServiceRequestResult[], ctx: ToolContext): Lookups {
   return {
@@ -162,7 +162,7 @@ function summarizeRecord(record: RepairRecordResult, ctx: ToolContext) {
 const customerQuery = (ctx: ToolContext) =>
   (ctx.role === 'CUSTOMER' && ctx.customerId !== null ? { customer_id: ctx.customerId } : undefined);
 
-const label = (status: RepairStatus | null) => (status ? STATUS_LABELS[status] : 'Không rõ');
+const label = (status: RepairStatus | null) => (status ? STATUS_LABELS[status] : 'Unknown');
 
 const recordChanged = <A extends { repair_id: number }>(args: A) => ({ kind: 'repair_record' as const, id: args.repair_id });
 
@@ -175,14 +175,14 @@ type CompleteArgs = { repair_id: number; repair_result: string };
 type DecisionArgs = { repair_id: number; decision: 'APPROVE' | 'REJECT'; note?: string };
 type SearchArgs = { keyword: string };
 
-const TYPE_OPTIONS = [{ value: 'WARRANTY', label: 'Bảo hành' }, { value: 'REPAIR', label: 'Sửa chữa (không bảo hành)' }];
+const TYPE_OPTIONS = [{ value: 'WARRANTY', label: 'Warranty' }, { value: 'REPAIR', label: 'Out-of-warranty repair' }];
 const STATUS_OPTIONS = [
   { value: 'DIAGNOSING', label: STATUS_LABELS.DIAGNOSING },
   { value: 'UNREPAIRABLE', label: STATUS_LABELS.UNREPAIRABLE },
   { value: 'RETURNED', label: STATUS_LABELS.RETURNED },
 ];
-const DECISION_OPTIONS = [{ value: 'APPROVE', label: 'Đồng ý sửa' }, { value: 'REJECT', label: 'Từ chối' }];
-const repairIdField = (value: number): ActionField => ({ key: 'repair_id', label: 'Mã phiếu', value, type: 'number', editable: false, required: true });
+const DECISION_OPTIONS = [{ value: 'APPROVE', label: 'Approve repair' }, { value: 'REJECT', label: 'Reject' }];
+const repairIdField = (value: number): ActionField => ({ key: 'repair_id', label: 'Repair ID', value, type: 'number', editable: false, required: true });
 
 /** Lower case, no Vietnamese diacritics: "Điện thoại" matches "dien thoai". */
 export function fold(value: string): string {
@@ -225,7 +225,7 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     operationId: 'createServiceRequest',
     autofill: ['created_by'],
     request: (args, ctx) => ({ method: 'POST', path: '/service-requests', body: { ...args, created_by: ctx.userId } }),
-    activity: () => 'Tạo yêu cầu sửa chữa',
+    activity: () => 'Create repair request',
     summarize: (data, ctx) => summarizeRequest(data as ServiceRequestResult, ctx),
     cardLookups: (args) => ({ customers: [args.customer_id], variants: args.items.map((item) => item.variant_id) }),
     card: (args, _ctx, _current, names = NO_NAMES) => {
@@ -238,16 +238,16 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
         })
         .join('\n');
       return {
-        title: 'Tạo yêu cầu sửa chữa',
-        target: customerName ? `${customerName} (#${args.customer_id})` : `Khách hàng #${args.customer_id}`,
+        title: 'Create repair request',
+        target: customerName ? `${customerName} (#${args.customer_id})` : `Customer #${args.customer_id}`,
         fields: [
-          ...(customerName ? [{ key: 'customer_name', label: 'Tên khách hàng', value: customerName, type: 'text' as const, editable: false, required: false }] : []),
-          { key: 'customer_id', label: 'Mã khách hàng', value: args.customer_id, type: 'number', editable: true, required: true },
-          { key: 'description', label: 'Mô tả vấn đề', value: args.description, type: 'longtext', editable: true, required: true },
-          ...(hasDeviceNames ? [{ key: 'device_names', label: 'Tên thiết bị', value: deviceSummary, type: 'longtext' as const, editable: false, required: false }] : []),
-          { key: 'items', label: 'Thiết bị (mã biến thể | tình trạng)', value: args.items, type: 'list', editable: true, required: true },
+          ...(customerName ? [{ key: 'customer_name', label: 'Customer name', value: customerName, type: 'text' as const, editable: false, required: false }] : []),
+          { key: 'customer_id', label: 'Customer ID', value: args.customer_id, type: 'number', editable: true, required: true },
+          { key: 'description', label: 'Issue description', value: args.description, type: 'longtext', editable: true, required: true },
+          ...(hasDeviceNames ? [{ key: 'device_names', label: 'Device name', value: deviceSummary, type: 'longtext' as const, editable: false, required: false }] : []),
+          { key: 'items', label: 'Devices (variant ID | condition)', value: args.items, type: 'list', editable: true, required: true },
         ],
-        statusChange: { from: 'Chưa có', to: STATUS_LABELS.RECEIVED },
+        statusChange: { from: 'Not created', to: STATUS_LABELS.RECEIVED },
         irreversible: false,
       };
     },
@@ -257,7 +257,7 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     operationId: 'getServiceRequests',
     autofill: ['customer_id'],
     request: (_args, ctx) => ({ method: 'GET', path: '/service-requests', query: customerQuery(ctx) }),
-    activity: () => 'Xem danh sách yêu cầu sửa chữa',
+    activity: () => 'List repair requests',
     lookups: (data, ctx) => requestLookups((data as ServiceRequestResult[]).slice(0, LIST_LIMIT), ctx),
     summarize: (data, ctx, _args, names) => (data as ServiceRequestResult[]).slice(0, LIST_LIMIT).map((request) => summarizeRequest(request, ctx, names)),
   }),
@@ -265,7 +265,7 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     operationId: 'getServiceRequestById',
     autofill: ['customer_id'],
     request: (args, ctx) => ({ method: 'GET', path: `/service-requests/${args.request_id}`, query: customerQuery(ctx) }),
-    activity: (args) => `Xem yêu cầu #${args.request_id}`,
+    activity: (args) => `View request #${args.request_id}`,
     lookups: (data, ctx) => requestLookups([data as ServiceRequestResult], ctx),
     summarize: (data, ctx, _args, names) => summarizeRequest(data as ServiceRequestResult, ctx, names),
   }),
@@ -273,21 +273,21 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     operationId: 'getRepairRecordById',
     autofill: ['customer_id'],
     request: (args, ctx) => ({ method: 'GET', path: `/repair-records/${args.repair_id}`, query: customerQuery(ctx) }),
-    activity: (args) => `Xem phiếu sửa chữa #${args.repair_id}`,
+    activity: (args) => `View repair #${args.repair_id}`,
     summarize: (data, ctx) => summarizeRecord(data as RepairRecordResult, ctx),
   }),
   get_repair_history: executor<RepairIdArgs>({
     operationId: 'getRepairHistory',
     autofill: [],
     request: (args) => ({ method: 'GET', path: `/repair-records/${args.repair_id}/history` }),
-    activity: (args) => `Xem lịch sử phiếu #${args.repair_id}`,
+    activity: (args) => `View history for repair #${args.repair_id}`,
     summarize: (data, ctx) => historySteps(data, ctx).map((step) => ({ status_label: step.label, changed_by: step.by, note: step.note, at: step.at })),
     display: (data, ctx) => ({ kind: 'timeline', steps: historySteps(data, ctx) }),
   }),
   search_customers: executor<SearchArgs>({
     autofill: [],
     request: (args) => ({ method: 'GET', service: 'sales', path: '/customers', query: { keyword: args.keyword, size: SEARCH_LIMIT } }),
-    activity: (args) => `Tìm khách hàng "${args.keyword}"`,
+    activity: (args) => `Find customer "${args.keyword}"`,
     summarize: (data) => (data as SalesCustomer[]).slice(0, SEARCH_LIMIT).map((customer) => ({
       customer_id: customer.customerId, fullname: customer.fullname, phone: customer.phone, email: customer.email,
     })),
@@ -298,7 +298,7 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
       { method: 'GET', service: 'catalog', path: '/products' },
       { method: 'GET', service: 'catalog', path: '/product_variants' },
     ],
-    activity: (args) => `Tìm sản phẩm "${args.keyword}"`,
+    activity: (args) => `Find product "${args.keyword}"`,
     summarize: (data, _ctx, args) => {
       const [products, variants] = data as [CatalogProduct[], CatalogVariant[]];
       return matchVariants(products, variants, args.keyword);
@@ -308,17 +308,17 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     operationId: 'recordDiagnosis',
     autofill: ['updated_by'],
     request: (args, ctx) => ({ method: 'PUT', path: `/repair-records/${args.repair_id}/diagnosis`, body: { ...args, updated_by: ctx.userId } }),
-    activity: (args) => `Ghi chẩn đoán phiếu #${args.repair_id}`,
+    activity: (args) => `Record diagnosis for repair #${args.repair_id}`,
     summarize: (data, ctx) => summarizeRecord(data as RepairRecordResult, ctx),
     recordId: (args) => args.repair_id,
     card: (args, _ctx, current) => ({
-      title: 'Ghi chẩn đoán & báo giá',
-      target: `Phiếu sửa chữa #${args.repair_id}`,
+      title: 'Record diagnosis and quote',
+      target: `Repair #${args.repair_id}`,
       fields: [
         repairIdField(args.repair_id),
-        { key: 'diagnosis', label: 'Chẩn đoán', value: args.diagnosis, type: 'longtext', editable: true, required: true },
-        { key: 'type', label: 'Loại', value: args.type, type: 'enum', editable: true, required: true, options: TYPE_OPTIONS },
-        { key: 'cost', label: 'Chi phí', value: args.cost, type: 'money', editable: true, required: true },
+        { key: 'diagnosis', label: 'Diagnosis', value: args.diagnosis, type: 'longtext', editable: true, required: true },
+        { key: 'type', label: 'Type', value: args.type, type: 'enum', editable: true, required: true, options: TYPE_OPTIONS },
+        { key: 'cost', label: 'Cost', value: args.cost, type: 'money', editable: true, required: true },
       ],
       statusChange: { from: label(current ?? 'DIAGNOSING'), to: STATUS_LABELS.WAITING_FOR_CUSTOMER_APPROVAL },
       irreversible: false,
@@ -329,20 +329,20 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     operationId: 'updateRepairStatus',
     autofill: ['updated_by'],
     request: (args, ctx) => ({ method: 'PATCH', path: `/repair-records/${args.repair_id}/status`, body: { ...args, updated_by: ctx.userId } }),
-    activity: (args) => `Cập nhật trạng thái phiếu #${args.repair_id}`,
+    activity: (args) => `Update status for repair #${args.repair_id}`,
     summarize: (data, ctx) => summarizeRecord(data as RepairRecordResult, ctx),
     recordId: (args) => args.repair_id,
     card: (args, _ctx, current) => ({
-      title: args.status === 'RETURNED' ? 'Xác nhận bàn giao máy (chờ khách xác nhận)' : 'Cập nhật trạng thái sửa chữa',
-      target: `Phiếu sửa chữa #${args.repair_id}`,
+      title: args.status === 'RETURNED' ? 'Confirm device handover (pending customer confirmation)' : 'Update repair status',
+      target: `Repair #${args.repair_id}`,
       fields: [
         repairIdField(args.repair_id),
-        { key: 'status', label: 'Trạng thái mới', value: args.status, type: 'enum', editable: true, required: true, options: STATUS_OPTIONS },
-        { key: 'note', label: 'Ghi chú', value: args.note ?? '', type: 'longtext', editable: true, required: args.status === 'UNREPAIRABLE' },
+        { key: 'status', label: 'New status', value: args.status, type: 'enum', editable: true, required: true, options: STATUS_OPTIONS },
+        { key: 'note', label: 'Note', value: args.note ?? '', type: 'longtext', editable: true, required: args.status === 'UNREPAIRABLE' },
       ],
       statusChange: {
         from: label(current),
-        to: args.status === 'RETURNED' ? 'Chờ khách hàng xác nhận đã nhận máy' : STATUS_LABELS[args.status],
+        to: args.status === 'RETURNED' ? 'Awaiting confirmation of receipt' : STATUS_LABELS[args.status],
       },
       irreversible: args.status === 'UNREPAIRABLE',
     }),
@@ -352,15 +352,15 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     operationId: 'completeRepair',
     autofill: ['updated_by'],
     request: (args, ctx) => ({ method: 'PUT', path: `/repair-records/${args.repair_id}/completion`, body: { ...args, updated_by: ctx.userId } }),
-    activity: (args) => `Hoàn tất phiếu #${args.repair_id}`,
+    activity: (args) => `Complete repair #${args.repair_id}`,
     summarize: (data, ctx) => summarizeRecord(data as RepairRecordResult, ctx),
     recordId: (args) => args.repair_id,
     card: (args, _ctx, current) => ({
-      title: 'Hoàn tất sửa chữa',
-      target: `Phiếu sửa chữa #${args.repair_id}`,
+      title: 'Complete repair',
+      target: `Repair #${args.repair_id}`,
       fields: [
         repairIdField(args.repair_id),
-        { key: 'repair_result', label: 'Kết quả sửa chữa', value: args.repair_result, type: 'longtext', editable: true, required: true },
+        { key: 'repair_result', label: 'Repair result', value: args.repair_result, type: 'longtext', editable: true, required: true },
       ],
       statusChange: { from: label(current ?? 'REPAIRING'), to: STATUS_LABELS.COMPLETED },
       irreversible: false,
@@ -371,16 +371,16 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     operationId: 'submitCustomerDecision',
     autofill: ['customer_id'],
     request: (args, ctx) => ({ method: 'POST', path: `/repair-records/${args.repair_id}/decision`, body: { ...args, customer_id: ctx.customerId } }),
-    activity: (args) => `Gửi quyết định cho phiếu #${args.repair_id}`,
+    activity: (args) => `Submit decision for repair #${args.repair_id}`,
     summarize: (data, ctx) => summarizeRecord(data as RepairRecordResult, ctx),
     recordId: (args) => args.repair_id,
     card: (args, _ctx, current) => ({
-      title: args.decision === 'APPROVE' ? 'Đồng ý sửa chữa' : 'Từ chối sửa chữa',
-      target: `Phiếu sửa chữa #${args.repair_id}`,
+      title: args.decision === 'APPROVE' ? 'Approve repair' : 'Decline repair',
+      target: `Repair #${args.repair_id}`,
       fields: [
         repairIdField(args.repair_id),
-        { key: 'decision', label: 'Quyết định', value: args.decision, type: 'enum', editable: true, required: true, options: DECISION_OPTIONS },
-        { key: 'note', label: 'Ghi chú', value: args.note ?? '', type: 'longtext', editable: true, required: false },
+        { key: 'decision', label: 'Decision', value: args.decision, type: 'enum', editable: true, required: true, options: DECISION_OPTIONS },
+        { key: 'note', label: 'Note', value: args.note ?? '', type: 'longtext', editable: true, required: false },
       ],
       statusChange: { from: label(current ?? 'WAITING_FOR_CUSTOMER_APPROVAL'), to: STATUS_LABELS[args.decision === 'APPROVE' ? 'REPAIRING' : 'CANCELLED'] },
       irreversible: true,
@@ -391,15 +391,15 @@ export const EXECUTORS: Readonly<Record<string, ToolExecutor>> = {
     operationId: 'updateRepairStatus',
     autofill: ['updated_by', 'status'],
     request: (args, ctx) => ({ method: 'PATCH', path: `/repair-records/${args.repair_id}/status`, body: { ...args, status: 'RETURNED', updated_by: ctx.userId } }),
-    activity: (args) => `Xác nhận đã nhận máy phiếu #${args.repair_id}`,
+    activity: (args) => `Confirm receipt for repair #${args.repair_id}`,
     summarize: (data, ctx) => summarizeRecord(data as RepairRecordResult, ctx),
     recordId: (args) => args.repair_id,
     card: (args, _ctx, current) => ({
-      title: 'Xác nhận đã nhận máy',
-      target: `Phiếu sửa chữa #${args.repair_id}`,
+      title: 'Confirm device receipt',
+      target: `Repair #${args.repair_id}`,
       fields: [
         repairIdField(args.repair_id),
-        { key: 'note', label: 'Ghi chú', value: args.note ?? '', type: 'longtext', editable: true, required: false },
+        { key: 'note', label: 'Note', value: args.note ?? '', type: 'longtext', editable: true, required: false },
       ],
       statusChange: { from: label(current ?? 'COMPLETED'), to: STATUS_LABELS.RETURNED },
       irreversible: true,

@@ -1,6 +1,10 @@
+import { StatusBadge, StaffTable } from '../admin/StaffTable';
+import { accountTime } from '../account/accountTime';
 import { Link } from 'react-router-dom';
 import { useEffect, useState, type FormEvent } from 'react';
 import { call } from '../../api/workflows';
+import ProductDeals from './ProductDeals';
+import { useAuth } from '../../auth/AuthContext';
 
 type Kind = 'offers' | 'brands' | 'stores';
 type Entry = {
@@ -11,7 +15,7 @@ type Entry = {
 const titles = {offers:'Deals', brands:'Brands', stores:'Retail locations'};
 const money = (n:number) => Number(n).toLocaleString('vi-VN')+' ₫';
 
-export default function Directory({kind,manage=false}:{kind:Kind;manage?:boolean}) {
+export default function Directory({kind,manage=false,account=false,children}:{kind:Kind;account?:boolean;manage?:boolean;children?:React.ReactNode}) {
   const [rows,setRows]=useState<Entry[]>([]);
   const [edit,setEdit]=useState<Entry>();
   const [error,setError]=useState('');
@@ -39,6 +43,8 @@ export default function Directory({kind,manage=false}:{kind:Kind;manage?:boolean
   }
   return <div className={manage?'':'container page'}>
     <h1 className="page__title">{titles[kind]}</h1>
+    {children}
+    {children && rows.length > 0 && <h2>Coupons</h2>}
     {error && <p role="alert" className="form-error">{error}</p>}
     {manage && <form key={edit?.id??'new'} className="profile-form" onSubmit={submit}>
       <label>Name<input required name="name" maxLength={120} defaultValue={edit?.name}/></label>
@@ -57,8 +63,19 @@ export default function Directory({kind,manage=false}:{kind:Kind;manage?:boolean
       <button className="btn btn--primary" disabled={busy}>{edit?'Save changes':'Create'}</button>
       {edit && <button type="button" className="btn btn--ghost" onClick={()=>setEdit(undefined)}>Cancel</button>}
     </form>}
-    {busy ? <p role="status">Loading…</p> : !rows.length && !error && <p>No listings available.</p>}
-    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,290px),1fr))',gap:20,marginTop:24}}>
+    {busy ? <p role="status">Loading…</p> : !children && !rows.length && !error && <p>No listings available.</p>}
+    {account ? <StaffTable columns={['Offer','Code','Discount','Minimum','Valid dates']}>
+      {rows.map(r=><tr key={r.id}><td>{r.name}<small>{r.description}</small></td><td>{r.code}</td>
+        <td>{r.mode==='PERCENT'?r.amount+'%':money(r.amount)}</td><td>{money(r.minimum)}</td><td>{r.starts} – {r.ends}</td></tr>)}
+    </StaffTable> : manage ? <StaffTable columns={['Name','Description',...(kind==='offers'?['Discount','Minimum','Period','Usage']:kind==='stores'?['Opening hours']:[]),'Status','Actions']}>
+      {rows.map(r=><tr key={r.id}><td>{r.name}</td><td>{r.description}</td>
+        {kind==='stores' && <td>{r.hours}</td>}
+        {kind==='offers' && <><td>{r.mode==='PERCENT'?r.amount+'%':money(r.amount)}<small>{r.code}</small></td>
+          <td>{money(r.minimum)}</td><td>{r.starts} – {r.ends}</td><td>{r.used} / {r.quota}</td></>}
+        <td><StatusBadge value={r.active?'Published':'Hidden'}/></td>
+        <td><button className="btn btn--ghost" disabled={busy} onClick={()=>{setEdit(r);window.scrollTo(0,0)}}>Edit</button></td>
+      </tr>)}
+    </StaffTable> : <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,290px),1fr))',gap:20,marginTop:24}}>
       {rows.map(r=><article key={r.id} style={{background:'var(--surface, #f5f5f7)',borderRadius:20,padding:24,overflowWrap:'anywhere'}}>
         <h2>{r.name}</h2>
         {kind==='brands' && !manage && <Link to={'/shop?brand='+encodeURIComponent(r.name)}>View products</Link>}<p>{r.description}</p>
@@ -66,17 +83,23 @@ export default function Directory({kind,manage=false}:{kind:Kind;manage?:boolean
         {kind==='offers' && <>
           <strong>{r.mode==='PERCENT'?r.amount+'%':money(r.amount)} off · {r.code}</strong>
           <p>Minimum order: {money(r.minimum)}</p><p>{r.starts} – {r.ends}</p>
-          {manage && <p>{r.used} / {r.quota} used</p>}
         </>}
-        {manage && <button className="btn btn--ghost" disabled={busy} onClick={()=>{setEdit(r);window.scrollTo(0,0)}}>Edit · {r.active?'Published':'Hidden'}</button>}
       </article>)}
-    </div>
+    </div>}
   </div>
 }
 
 export function DirectoryAdmin() {
   const [kind,setKind]=useState<Kind>('offers');
+  const [discount,setDiscount]=useState(true);
+  const {user}=useAuth();
+  if(user?.roleId!==1) return null;
   return <><label>Manage <select value={kind} onChange={e=>setKind(e.target.value as Kind)}>
-    <option value="offers">Promotions</option><option value="brands">Brands</option><option value="stores">Stores</option>
-  </select></label><Directory key={kind} kind={kind} manage/></>
+    <option value="offers">Deals</option><option value="brands">Brands</option><option value="stores">Stores</option>
+  </select></label>
+  {kind==='offers' && <nav className="ops-tabs" aria-label="Deal type">
+    <button aria-current={discount?'page':undefined} onClick={()=>setDiscount(true)}>Product Discount</button>
+    <button aria-current={!discount?'page':undefined} onClick={()=>setDiscount(false)}>Coupon / Voucher</button>
+  </nav>}
+  {kind==='offers' && discount ? <ProductDeals/> : <Directory key={kind} kind={kind} manage/>}</>
 }

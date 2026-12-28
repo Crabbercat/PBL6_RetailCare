@@ -70,6 +70,15 @@ class CartController extends ChangeNotifier {
     _persist();
   }
 
+  void setQuantity(Product p, int quantity) {
+    final i =
+        items.where((x) => x.product.variantId == p.variantId).firstOrNull;
+    if (i == null || p.quantity < 1) return;
+    i.quantity = quantity.clamp(1, p.quantity).toInt();
+    notifyListeners();
+    _persist();
+  }
+
   void remove(Product p) {
     items.removeWhere((x) => x.product.variantId == p.variantId);
     notifyListeners();

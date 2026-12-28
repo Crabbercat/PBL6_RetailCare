@@ -28,20 +28,40 @@ class AppTheme {
               letterSpacing: -1.1,
               fontWeight: FontWeight.w800,
               color: text),
+          headlineSmall: TextStyle(
+              fontSize: 22,
+              height: 1.2,
+              letterSpacing: -.5,
+              fontWeight: FontWeight.w800,
+              color: text),
+          titleMedium: TextStyle(
+              fontSize: 16,
+              letterSpacing: 0,
+              fontWeight: FontWeight.w700,
+              color: text),
           titleLarge: TextStyle(
               fontSize: 20,
               letterSpacing: -.4,
               fontWeight: FontWeight.w700,
               color: text),
-          bodyLarge: TextStyle(fontSize: 16, height: 1.5, color: text),
-          bodyMedium:
-              TextStyle(fontSize: 14, height: 1.45, color: textSecondary)),
+          bodyLarge: TextStyle(
+              fontSize: 16, height: 1.5, letterSpacing: 0, color: text),
+          bodyMedium: TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              letterSpacing: 0,
+              color: textSecondary)),
       colorScheme: const ColorScheme.light(
           primary: primary,
           onPrimary: Colors.white,
           primaryContainer: surfaceSecondary,
           onPrimaryContainer: text,
           secondary: textSecondary,
+          secondaryContainer: surfaceSecondary,
+          onSecondaryContainer: text,
+          onErrorContainer: Color(0xffb91c1c),
+          outline: Color(0xff9ca3af),
+          outlineVariant: border,
           surface: background,
           onSurface: text,
           error: Color(0xffdc2626)),
@@ -53,6 +73,17 @@ class AppTheme {
           scrolledUnderElevation: 0,
           centerTitle: false,
           surfaceTintColor: Colors.transparent),
+      dividerTheme: const DividerThemeData(color: border),
+      snackBarTheme: const SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: text,
+          actionTextColor: surfaceSecondary),
+      chipTheme: const ChipThemeData(
+          backgroundColor: Colors.white,
+          selectedColor: surfaceSecondary,
+          side: BorderSide(color: border),
+          labelStyle: TextStyle(
+              color: text, fontWeight: FontWeight.w600, letterSpacing: 0)),
       cardTheme: CardThemeData(
           color: Colors.white,
           elevation: 0,
@@ -90,12 +121,7 @@ class AppTheme {
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)))),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-              foregroundColor: text,
-              minimumSize: const Size(0, 44),
-              side: const BorderSide(color: border),
-              shape:
-                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)))),
+      outlinedButtonTheme:
+          OutlinedButtonThemeData(style: OutlinedButton.styleFrom(foregroundColor: text, minimumSize: const Size(0, 44), side: const BorderSide(color: border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)))),
       navigationBarTheme: const NavigationBarThemeData(backgroundColor: background, indicatorColor: surfaceSecondary, height: 72, labelBehavior: NavigationDestinationLabelBehavior.alwaysShow, labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textSecondary))));
 }

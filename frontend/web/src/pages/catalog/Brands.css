@@ -1,0 +1,12 @@
+.brands-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:24px; }
+.brands-heading h1 { margin:0; }
+.brands-heading small { font-size: .6em; color:#64748b; }
+.brands-heading input { padding:12px 16px; border:1px solid #cbd5e1; border-radius:12px; font:inherit; width:min(100%, 320px); }
+.brands-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:14px; }
+.brands-grid a { display:flex; align-items:center; gap:16px; padding:20px; background:white; border:1px solid #e2e8f0; border-radius:16px; color:#172337; text-decoration:none; }
+.brands-grid a:is(:hover,:focus-visible) { border-color:var(--color-primary); color:var(--color-primary); box-shadow:0 4px 16px #1628490d; }
+.brands-grid img { object-fit:contain; }
+.brands-grid span { width:36px; text-align:center; font-weight:700; }
+.brands-grid small { display:block; margin-top:4px; color:#64748b; }
+.brands-grid svg { margin-left:auto; color:#64748b; }
+.brands-grid p { margin:6px 0 10px; font-size:0.875rem; line-height:1.45; color:#475569; } .brands-grid a { align-items:flex-start; } .brands-grid img, .brands-grid svg { flex-shrink:0; }

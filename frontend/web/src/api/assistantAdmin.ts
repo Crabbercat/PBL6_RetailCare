@@ -1,3 +1,4 @@
+import { readApi } from './errorMessages';
 import { authFetch } from './authFetch';
 
 const BASE_PATH = '/api/assistant/v1/admin';
@@ -35,11 +36,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 			...init?.headers,
 		},
 	});
-	const body = await response.json().catch(() => null) as { message?: string; code?: string } | null;
-	if (!response.ok) {
-		throw new Error(body?.message ?? `Assistant Gateway trả mã ${response.status}`);
-	}
-	return body as T;
+	return readApi<T>(response, path);
 }
 
 export function getSteveLlmTarget(): Promise<SteveLlmTarget> {

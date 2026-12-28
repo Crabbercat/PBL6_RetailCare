@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: API nội bộ để giữ, commit và giải phóng tồn kho theo order.
 servers:
-  - url: http://localhost:8083
+  - url: http://localhost:8102
 paths:
   /api/inventory/reservations/batch:
     post:

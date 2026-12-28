@@ -1,3 +1,4 @@
+import { readApi } from './errorMessages';
 import { salesApiUrl, salesV1ApiUrl } from './baseUrls';
 import { authFetch } from './authFetch';
 
@@ -39,12 +40,7 @@ async function request<T>(path: string, init?: RequestInit, url = salesApiUrl): 
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
   });
-  if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || `Sales API failed with status ${response.status}`);
-  }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  return readApi<T>(response, path);
 }
 
 export type CheckoutResult = {
@@ -79,11 +75,22 @@ export function createCustomer(customer: Omit<Customer, 'customerId' | 'userId'>
 export function updateCustomer(customerId: number, customer: Omit<Customer, 'customerId' | 'userId'>) {
   return request<Customer>(`/customers/${customerId}`, { method: 'PUT', body: JSON.stringify(customer) });
 }
-export function listOrders(customerId: number) { return request<Order[]>(`/orders?customerId=${customerId}&size=100`); }
+async function customerPages<T>(path: string) {
+  const rows: T[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await request<T[]>(path + (path.includes('?') ? '&' : '?') + 'size=100&page=' + page);
+    rows.push(...batch);
+    if (batch.length < 100) return rows;
+  }
+}
+
+export function listOrders(customerId: number) { return customerPages<Order>(`/orders?customerId=${customerId}`); }
 export function createOrder(customerId: number, items: OrderItemRequest[], idempotencyKey?: string) {
   return request<Order>('/orders', { method: 'POST', body: JSON.stringify({ customerId, items, idempotencyKey }) });
 }
-export function updateOrderStatus(orderId: number, status: 'CONFIRMED' | 'CANCELLED') {
+export function listStaffOrders() { return customerPages<Order>('/orders'); }
+export function listStaffPayments() { return customerPages<Payment>('/payments'); }
+export function updateOrderStatus(orderId: number, status: 'CONFIRMED' | 'CANCELLED' | 'PROCESSING' | 'COMPLETED') {
   return request<Order>(`/orders/${orderId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
 }
 export function getOrder(orderId: number) { return request<Order>(`/orders/${orderId}`); }
@@ -102,6 +109,6 @@ export function createPayment(orderId: number, amount: number, method: string, i
 export function updatePaymentStatus(paymentId: number, status: 'SUCCESS' | 'FAILED' | 'CANCELLED') {
   return request<Payment>(`/payments/${paymentId}/status`, { method: 'PATCH', body: JSON.stringify({ status, refundConfirmed: false }) });
 }
-export function listProductUnits(customerId: number) { return request<ProductUnit[]>(`/product-units?customerId=${customerId}&size=100`); }
-export function listWarranties(customerId: number) { return request<Warranty[]>(`/warranties?customerId=${customerId}&size=100`); }
+export function listProductUnits(customerId: number) { return customerPages<ProductUnit>(`/product-units?customerId=${customerId}`); }
+export function listWarranties(customerId: number) { return customerPages<Warranty>(`/warranties?customerId=${customerId}`); }
 export function getWarrantyBySerial(serialNumber: string) { return request<Warranty>(`/product-units/${encodeURIComponent(serialNumber)}/warranty`); }

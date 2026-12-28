@@ -1,3 +1,4 @@
+import { errorMessage, connectionError } from '../../api/errorMessages';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { identityApiUrl } from '../../api/baseUrls';
@@ -34,9 +35,7 @@ export default function Verification({ mode }: { mode: Mode }) {
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
       });
       if (!response.ok) {
-        setMessage(response.status === 429 ? 'Wait one minute before requesting another code.'
-          : response.status >= 500 ? 'Delivery unavailable. Please try again later.'
-          : sent ? 'Invalid or expired code. Try again or request a new code.' : 'Check your details and sign in again if needed.');
+        setMessage(errorMessage(response.status, sent ? 'verify' : 'request'));
         return;
       }
       const result = await response.json();
@@ -47,7 +46,7 @@ export default function Verification({ mode }: { mode: Mode }) {
         setSent(true);
         setMessage(result.devToken ? 'Sandbox code: ' + result.devToken : phone ? 'Check your SMS. Code valid for 5 minutes.' : 'If the account exists, check your email for the code.');
       }
-    } catch { setMessage('Connection error. Please try again.'); }
+    } catch (error) { setMessage(error instanceof Error && !(error instanceof SyntaxError) ? error.message : connectionError); }
     finally { setBusy(false); }
   }
 

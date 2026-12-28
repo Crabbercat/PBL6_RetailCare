@@ -10,8 +10,8 @@ import { defaultOpenForViewport, resolveSplitState } from './splitLayout';
 import './RepairAssistantSplit.css';
 
 const QUICK_REPLIES: Record<UserRole, string[]> = {
-  TECHNICIAN: ['Các trạng thái của phiếu sửa chữa?', 'Vì sao tôi không ghi được chẩn đoán?', 'Danh sách yêu cầu sửa chữa'],
-  CUSTOMER: ['Máy của tôi sửa tới đâu rồi?', 'Bảo hành và sửa chữa khác gì nhau?', 'Khi nào tôi cần xác nhận?'],
+  TECHNICIAN: ['What are the repair statuses?', 'Why can’t I save a diagnosis?', 'List repair requests'],
+  CUSTOMER: ['What is my repair status?', 'How do warranty and paid repairs differ?', 'When do I need to confirm?'],
 };
 
 const STORAGE_KEY = 'retailcare.session';
@@ -92,7 +92,7 @@ export function RepairAssistantSplit({ title, onDataChanged, pendingReturnRepair
     (async () => {
       const [module, ui] = await Promise.all([import('./index'), import('./ui')]);
       const role = module.roleFromRoleId(user.roleId);
-      if (!role) throw new Error('Vai trò của tài khoản này chưa hỗ trợ Steve.');
+      if (!role) throw new Error('Steve is not available for your account role.');
       let customerId: number | null = null;
       if (role === 'CUSTOMER') {
         const customers = await listCustomers();
@@ -124,7 +124,7 @@ export function RepairAssistantSplit({ title, onDataChanged, pendingReturnRepair
       }
       setLoaded({ controller, Page: ui.AssistantPage, role });
     })().catch((reason: unknown) => {
-      if (!cancelled) setLoadError(reason instanceof Error ? reason.message : 'Không thể khởi tạo Steve.');
+      if (!cancelled) setLoadError(reason instanceof Error ? reason.message : 'Could not start Steve.');
     });
 
     return () => {
@@ -147,35 +147,35 @@ export function RepairAssistantSplit({ title, onDataChanged, pendingReturnRepair
               type="button"
               className="ra-dock__btn"
               onClick={() => setPreferFull((prev) => !prev)}
-              aria-label={mode === 'full' ? 'Hiển thị chia đôi màn hình' : 'Hiển thị Steve toàn màn hình'}
+              aria-label={mode === 'full' ? 'Show split view' : 'Show Steve in full screen'}
             >
               {mode === 'full' ? <Columns2 size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}
-              <span>{mode === 'full' ? 'Chia đôi' : 'Toàn màn hình'}</span>
+              <span>{mode === 'full' ? 'Split view' : 'Full screen'}</span>
             </button>
           )}
           <button
             type="button"
             className="ra-dock__btn"
             onClick={() => setOpen(false)}
-            aria-label="Ẩn Steve"
+            aria-label="Hide Steve"
           >
             <X size={15} aria-hidden />
-            <span>Đóng</span>
+            <span>Close</span>
           </button>
         </div>
       </header>
 
       <div className="ra-dock__body">
         {loadError && <p className="ra-dock__notice ra-dock__notice--error" role="alert">{loadError}</p>}
-        {!loadError && !loaded && <p className="ra-dock__notice" role="status">Đang tải Steve…</p>}
+        {!loadError && !loaded && <p className="ra-dock__notice" role="status">Loading Steve…</p>}
         {loaded && (() => {
           const hasPendingReturn = loaded.role === 'CUSTOMER' && pendingReturnRepairIds.length > 0;
           const idList = pendingReturnRepairIds.map((id) => `#${id}`).join(', ');
           const proactiveMessage = hasPendingReturn
-            ? `Phiếu sửa chữa **${idList}** đã được kỹ thuật viên xác nhận bàn giao máy. Bạn đã nhận lại máy chưa? Vui lòng xác nhận đã nhận máy (nếu quá 24 giờ hệ thống sẽ tự động xác nhận).`
+            ? `Repair **${idList}** has been marked as handed over by the technician. Have you received your device? Please confirm receipt within 24 hours or it will be confirmed automatically.`
             : undefined;
           const quickReplies = hasPendingReturn
-            ? [...pendingReturnRepairIds.map((id) => `Xác nhận đã nhận máy phiếu #${id}`), ...QUICK_REPLIES.CUSTOMER]
+            ? [...pendingReturnRepairIds.map((id) => `Confirm receipt for repair #${id}`), ...QUICK_REPLIES.CUSTOMER]
             : QUICK_REPLIES[loaded.role];
           return (
             <loaded.Page

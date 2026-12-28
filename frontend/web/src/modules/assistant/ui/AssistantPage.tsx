@@ -27,10 +27,10 @@ export function useAssistantSnapshot(controller: AssistantController): Assistant
 }
 
 const STATUS_TEXT: Partial<Record<AssistantSnapshot['status'], string>> = {
-  thinking: 'Đang suy nghĩ…',
-  streaming: 'Đang trả lời…',
-  calling_tool: 'Đang tra cứu…',
-  awaiting_confirmation: 'Chờ bạn xác nhận thao tác',
+  thinking: 'Thinking…',
+  streaming: 'Responding…',
+  calling_tool: 'Looking up information…',
+  awaiting_confirmation: 'Waiting for your confirmation',
 };
 
 const allowedImage = (src: string | undefined, hosts: readonly string[]) => {
@@ -90,8 +90,8 @@ function MessageView({ message, controller, options }: { message: ChatMessage; c
           <SafeMarkdown text={message.text} onNavigate={options.onNavigate} imageHosts={options.imageHosts} />
           {message.streaming ? <span className="ra-caret" aria-hidden /> : (
             <div className="ra-rate">
-              <button type="button" aria-label="Hữu ích" aria-pressed={message.rating === 'up'} className={message.rating === 'up' ? 'ra-on' : ''} onClick={() => controller.rate(message.id, 'up')}><ThumbsUp size={14} /></button>
-              <button type="button" aria-label="Không hữu ích" aria-pressed={message.rating === 'down'} className={message.rating === 'down' ? 'ra-on' : ''} onClick={() => controller.rate(message.id, 'down')}><ThumbsDown size={14} /></button>
+              <button type="button" aria-label="Helpful" aria-pressed={message.rating === 'up'} className={message.rating === 'up' ? 'ra-on' : ''} onClick={() => controller.rate(message.id, 'up')}><ThumbsUp size={14} /></button>
+              <button type="button" aria-label="Not helpful" aria-pressed={message.rating === 'down'} className={message.rating === 'down' ? 'ra-on' : ''} onClick={() => controller.rate(message.id, 'down')}><ThumbsDown size={14} /></button>
             </div>
           )}
           {options.showMetrics && message.metrics && !message.streaming && <MetricsLine metrics={message.metrics} />}
@@ -131,14 +131,14 @@ function ConsentNotice({ controller }: { controller: AssistantController }) {
     controller.setConsent(granted).catch(() => setBusy(false));
   };
   return (
-    <div className="ra-consent" role="region" aria-label="Thu thập dữ liệu">
+    <div className="ra-consent" role="region" aria-label="Data collection">
       <p>
-        Để cải thiện Steve, nội dung trò chuyện có thể được lưu (đã ẩn danh mã người dùng, lưu tối đa 180 ngày) để huấn luyện mô hình.
-        Bạn vẫn dùng Steve bình thường nếu từ chối.
+        To improve Steve, conversations may be stored for up to 180 days with anonymized user IDs and used for model training.
+        You can still use Steve if you decline.
       </p>
       <div>
-        <button type="button" className="ra-btn ra-btn--primary" disabled={busy} onClick={() => choose(true)}>Đồng ý</button>
-        <button type="button" className="ra-btn" disabled={busy} onClick={() => choose(false)}>Từ chối</button>
+        <button type="button" className="ra-btn ra-btn--primary" disabled={busy} onClick={() => choose(true)}>Accept</button>
+        <button type="button" className="ra-btn" disabled={busy} onClick={() => choose(false)}>Decline</button>
       </div>
     </div>
   );
@@ -181,7 +181,7 @@ export function AssistantPage({ controller, quickReplies = [], onNavigate, image
           ) : (
             <div className="ra-empty">
               <Bot size={32} />
-              <p>Tôi là Steve, một AI hỗ trợ thông tin sửa chữa cho hệ thống RetailCare.</p>
+              <p>I’m Steve, your AI assistant for RetailCare repairs.</p>
             </div>
           )
         )}
@@ -204,14 +204,14 @@ export function AssistantPage({ controller, quickReplies = [], onNavigate, image
           <CircleAlert size={16} />
           <span>{snapshot.error.message}</span>
           {snapshot.error.retryable && snapshot.retryText && controller.retryLast && canSend && (
-            <button type="button" className="ra-btn" onClick={() => void controller.retryLast?.()}>Thử lại</button>
+            <button type="button" className="ra-btn" onClick={() => void controller.retryLast?.()}>Try again</button>
           )}
         </div>
       )}
 
       {!snapshot.error && snapshot.retryText && controller.retryLast && canSend && (
         <div className="ra-quick">
-          <button type="button" onClick={() => void controller.retryLast?.()}>Thử lại câu vừa rồi</button>
+          <button type="button" onClick={() => void controller.retryLast?.()}>Retry last message</button>
         </div>
       )}
 
@@ -222,18 +222,18 @@ export function AssistantPage({ controller, quickReplies = [], onNavigate, image
       )}
 
       <form className="ra-composer" onSubmit={submit}>
-        <button type="button" className="ra-icon" aria-label="Cuộc trò chuyện mới" onClick={() => controller.reset()} disabled={busy}><RotateCcw size={18} /></button>
+        <button type="button" className="ra-icon" aria-label="New conversation" onClick={() => controller.reset()} disabled={busy}><RotateCcw size={18} /></button>
         <input
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder={snapshot.status === 'unavailable' ? 'Steve tạm thời không khả dụng' : 'Ask Steve…'}
+          placeholder={snapshot.status === 'unavailable' ? 'Steve is temporarily unavailable' : 'Ask Steve…'}
           maxLength={4000}
-          aria-label="Tin nhắn"
+          aria-label="Message"
         />
         {busy ? (
-          <button type="button" className="ra-icon" aria-label="Dừng" onClick={() => controller.stop()}><Square size={18} /></button>
+          <button type="button" className="ra-icon" aria-label="Stop" onClick={() => controller.stop()}><Square size={18} /></button>
         ) : (
-          <button type="submit" className="ra-icon ra-icon--primary" aria-label="Gửi" disabled={!canSend || !text.trim()}><Send size={18} /></button>
+          <button type="submit" className="ra-icon ra-icon--primary" aria-label="Send" disabled={!canSend || !text.trim()}><Send size={18} /></button>
         )}
       </form>
     </div>

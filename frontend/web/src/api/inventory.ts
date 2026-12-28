@@ -1,9 +1,10 @@
+import { readApi } from './errorMessages';
 import { catalogApiUrl, inventoryApiUrl } from './baseUrls';
 import { authFetch } from './authFetch';
 export type InventoryRow = { inventoryId: number; warehouseId: number; variantId: number; quantity: number };
 export type InventoryTransaction = { warehouseId: number; variantId: number; quantity: number; type: 'IN' | 'OUT'; idempotencyKey: string };
 export type InventoryTable = 'categories' | 'products' | 'product_variants' | 'product_prices' | 'warehouses' | 'inventory' | 'inventory_transactions' | 'suppliers' | 'purchase_orders' | 'purchase_order_items';
-async function request<T>(url: string, init?: RequestInit): Promise<T> { const response = await authFetch(url, { headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) }, ...init }); if (!response.ok) throw new Error((await response.text()) || `Inventory API failed (${response.status})`); const body = await response.text(); return (body ? JSON.parse(body) : undefined) as T; }
+async function request<T>(url: string, init?: RequestInit): Promise<T> { const response = await authFetch(url, { headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) }, ...init }); return readApi<T>(response, url, 'void'); }
 export function listInventory() { return request<InventoryRow[]>(inventoryApiUrl('')); }
 export function createInventoryTransaction(transaction: InventoryTransaction) { return request<void>(inventoryApiUrl('/transactions'), { method: 'POST', body: JSON.stringify({ warehouse_id: transaction.warehouseId, variant_id: transaction.variantId, quantity: transaction.quantity, type: transaction.type, idempotency_key: transaction.idempotencyKey }) }); }
 

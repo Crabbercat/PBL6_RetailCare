@@ -1,3 +1,4 @@
+import { connectionError, errorMessage } from './errorMessages';
 const DEFAULT_TIMEOUT_MS = 15000;
 
 function requestId() {
@@ -21,9 +22,10 @@ export async function apiRequest(input: RequestInfo | URL, init: RequestInit = {
 		return await fetch(input, { ...init, headers, signal: controller.signal });
 	} catch (error) {
 		if (!init.signal?.aborted && controller.signal.aborted) {
-			throw new Error(`Request timed out after ${timeoutMs}ms`);
+			throw new Error(errorMessage(408));
 		}
-		throw error;
+		if (init.signal?.aborted) throw error;
+		throw new Error(connectionError);
 	} finally {
 		clearTimeout(timer);
 		init.signal?.removeEventListener('abort', forwardAbort);

@@ -7,7 +7,7 @@ describe('turn metrics (ADR-025)', () => {
       eval_duration: 1_500_000_000, prompt_eval_count: 5795, eval_count: 58 }, 1000, 2200, 4500, 'abc');
     expect(metrics).toEqual({ model: 'qwen3.5:9b', correlationId: 'abc', firstTextMs: 1200, totalMs: 3500, loadMs: 2000, promptEvalMs: 800,
       evalMs: 1500, promptTokens: 5795, outputTokens: 58, doneReason: 'stop' });
-    expect(metricsLine(metrics)).toBe('qwen3.5:9b · chữ đầu 1,2 s · tổng 3,5 s · nạp model 2 s · prompt 5.795 token / 0,8 s · trả lời 58 token / 1,5 s · kết thúc: stop · id abc');
+    expect(metricsLine(metrics)).toBe('qwen3.5:9b · first text 1,2 s · total 3,5 s · model load 2 s · prompt 5.795 token / 0,8 s · output 58 token / 1,5 s · finish: stop · id abc');
   });
 
   it('keeps what is missing undefined', () => {

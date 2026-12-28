@@ -82,7 +82,11 @@ export default function Admin() {
 		const refresh = () => {
 			getOutboxMonitoring()
 				.then((snapshot) => { if (mounted) { setOutbox(snapshot); setOutboxError(null); } })
-				.catch((error: unknown) => { if (mounted) setOutboxError(error instanceof Error ? error.message : 'Monitoring unavailable'); });
+				.catch((error: unknown) => {
+					if (!mounted) return;
+					setOutbox(null);
+					setOutboxError(error instanceof Error ? error.message : 'Unable to load data.');
+				});
 		};
 		refresh();
 		const timer = window.setInterval(refresh, 60_000);

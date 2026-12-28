@@ -30,7 +30,9 @@ num remainingCost(Map record, List payments) {
 
 /// Customers see their own repairs; staff see and handle all of them.
 class RepairScreen extends ConsumerStatefulWidget {
-  const RepairScreen({super.key});
+  const RepairScreen({super.key, this.repairId, this.unitId, this.historyUnit});
+  final int? repairId, unitId, historyUnit;
+  bool get targeted => repairId != null || unitId != null;
   @override
   ConsumerState<RepairScreen> createState() => _RepairState();
 }
@@ -39,7 +41,7 @@ class _RepairState extends ConsumerState<RepairScreen> with PageLoader {
   Customer? customer;
   List<Choice> customers = [];
   List<Map<String, dynamic>> repairs = [];
-  bool openOnly = false;
+  bool openOnly = false, opened = false;
   bool get isStaff => ref.read(authProvider).session!.user.roleId != 4;
 
   @override
@@ -66,7 +68,9 @@ class _RepairState extends ConsumerState<RepairScreen> with PageLoader {
     repairs = [
       for (final request in response.data as List)
         for (final item in request['items'] as List)
-          {...camelKeys(request), ...camelKeys(item)}
+          if (widget.historyUnit == null ||
+              camelKeys(item)['unitId'] == widget.historyUnit)
+            {...camelKeys(request), ...camelKeys(item)}
     ]..sort((a, b) => (b['repairId'] as int).compareTo(a['repairId'] as int));
   }
 
@@ -77,11 +81,32 @@ class _RepairState extends ConsumerState<RepairScreen> with PageLoader {
 
   @override
   Widget build(BuildContext c) => page(() {
+        if (!isStaff && !opened && widget.targeted) {
+          opened = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final match =
+                repairs.where((r) => r['repairId'] == widget.repairId);
+            if (widget.unitId != null) {
+              _open(NewRepairPage(const [],
+                  owner: customer!.id, selected: widget.unitId));
+            } else if (match.isNotEmpty) {
+              _open(RepairDetailPage(match.first));
+            } else {
+              showMessage(context, 'Repair not found.');
+            }
+          });
+        }
         final shown = openOnly
             ? repairs.where((r) => r['status'] != 'RETURNED').toList()
             : repairs;
         return [
-          Text(isStaff ? 'Repairs' : 'Repair & warranty support',
+          Text(
+              widget.historyUnit != null
+                  ? 'Device repairs #${widget.historyUnit}'
+                  : isStaff
+                      ? 'Repairs'
+                      : 'Repair & warranty support',
               style: Theme.of(c).textTheme.headlineSmall),
           const SizedBox(height: 12),
           if (isStaff)
@@ -90,14 +115,11 @@ class _RepairState extends ConsumerState<RepairScreen> with PageLoader {
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('New repair request'))
           else
-            const Card(
-                child: ListTile(
-                    leading: Icon(Icons.storefront_outlined,
-                        color: AppTheme.primary),
-                    title: Text('Need a repair?'),
-                    subtitle: Text(
-                        'Bring the device to a RetailCare store. Staff create '
-                        'the request, then you follow it here.'))),
+            FilledButton.icon(
+                onPressed: () => _open(NewRepairPage(const [],
+                    owner: customer!.id, selected: widget.historyUnit)),
+                icon: const Icon(Icons.add),
+                label: const Text('New repair request')),
           SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Hide returned devices'),
@@ -139,7 +161,8 @@ class _RepairState extends ConsumerState<RepairScreen> with PageLoader {
 }
 
 class NewRepairPage extends ConsumerStatefulWidget {
-  const NewRepairPage(this.customers, {super.key});
+  const NewRepairPage(this.customers, {super.key, this.owner, this.selected});
+  final int? owner, selected;
   final List<Choice> customers;
   @override
   ConsumerState<NewRepairPage> createState() => _NewRepairState();
@@ -156,6 +179,22 @@ class _NewRepairState extends ConsumerState<NewRepairPage> {
   bool saving = false;
   String? error;
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.owner != null) {
+      condition.clear();
+      _customer(widget.owner);
+    }
+  }
+
+  @override
+  void dispose() {
+    condition.dispose();
+    description.dispose();
+    super.dispose();
+  }
+
   Future<void> _customer(int? id) async {
     setState(() {
       customerId = id;
@@ -167,8 +206,11 @@ class _NewRepairState extends ConsumerState<NewRepairPage> {
     try {
       final found = await ref.read(accountRepositoryProvider).units(id);
       if (mounted && customerId == id) {
-        setState(
-            () => units = found.where((u) => u.variantId != null).toList());
+        setState(() {
+          units = found.where((u) => u.variantId != null).toList();
+          if (units!.any((u) => u.id == widget.selected))
+            unitId = widget.selected;
+        });
       }
     } catch (e) {
       if (mounted) setState(() => error = errorText(e));
@@ -215,11 +257,12 @@ class _NewRepairState extends ConsumerState<NewRepairPage> {
       body: Form(
           key: form,
           child: ListView(padding: const EdgeInsets.all(16), children: [
-            ChoiceField(
-                label: 'Customer',
-                choices: widget.customers,
-                value: customerId,
-                onChanged: _customer),
+            if (widget.owner == null)
+              ChoiceField(
+                  label: 'Customer',
+                  choices: widget.customers,
+                  value: customerId,
+                  onChanged: _customer),
             const SizedBox(height: 14),
             if (customerId != null && units == null && error == null)
               const LinearProgressIndicator(),
@@ -404,6 +447,23 @@ class _RepairDetailState extends ConsumerState<RepairDetailPage>
 
     if (isCustomer) {
       return [
+        if (status == 'RECEIVED' && record['technicianId'] == null)
+          other('Cancel request', () async {
+            if (await confirm(context, 'Cancel repair #$id?',
+                    action: 'Cancel request') &&
+                mounted) {
+              await _send(
+                  'POST',
+                  'decision',
+                  {
+                    'repair_id': id,
+                    'customer_id': customerId,
+                    'decision': 'CANCEL',
+                    'note': 'Cancelled before technician assignment'
+                  },
+                  'Repair cancelled.');
+            }
+          }),
         if (status == 'WAITING_FOR_CUSTOMER_APPROVAL') ...[
           main('Approve quote', () => _decide(true)),
           other('Reject quote', () => _decide(false))

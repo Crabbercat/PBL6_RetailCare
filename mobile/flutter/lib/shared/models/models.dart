@@ -65,6 +65,7 @@ class Product {
       this.description,
       this.image,
       this.sku,
+      this.oldPrice,
       this.variantName,
       this.specifications,
       this.active = true});
@@ -72,7 +73,7 @@ class Product {
   final int? productId;
   final int? categoryId;
   final String name;
-  final double? price;
+  final double? price, oldPrice;
   final int quantity;
   final int? variantId;
   final String? brand, description, image, sku, variantName, specifications;
@@ -83,6 +84,7 @@ class Product {
       categoryId: j['category_id'],
       name: j['name'] ?? '',
       price: _asDouble(j['price']),
+      oldPrice: _asDouble(j['oldPrice']),
       quantity: _asInt(j['quantity']),
       variantId: j['variant_id'],
       brand: j['brand'],

@@ -10,6 +10,19 @@ class AppTheme {
   static const border = Color(0xffe5e7eb);
   static const success = Color(0xff248a3d);
 
+  static final ThemeData dark = ThemeData(
+      useMaterial3: true,
+      fontFamily: 'Inter',
+      fontFamilyFallback: const ['Be Vietnam Pro', 'system-ui', 'Arial'],
+      colorScheme:
+          ColorScheme.fromSeed(seedColor: primary, brightness: Brightness.dark),
+      scaffoldBackgroundColor: const Color(0xff111827),
+      appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xff111827),
+          foregroundColor: Colors.white,
+          scrolledUnderElevation: 0,
+          surfaceTintColor: Colors.transparent));
+
   static ThemeData light = ThemeData(
       useMaterial3: true,
       fontFamily: 'Inter',

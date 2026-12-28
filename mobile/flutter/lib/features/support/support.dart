@@ -32,7 +32,7 @@ class SupportScreen extends StatelessWidget {
     ),
     (
       Icons.storefront_outlined,
-      'Talk to the team',
+      'Need to talk to the team?',
       'Find a RetailCare store near you.',
       '/retail'
     )
@@ -41,9 +41,16 @@ class SupportScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+        const Text('RETAILCARE HELP CENTER',
+            style: TextStyle(
+                color: AppTheme.primary, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
         Text('How can we help?',
             style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 14),
+        const Text(
+            'Choose the path that matches your question. Account-specific requests require sign-in so we can show the right orders, devices and warranty records.'),
+        const SizedBox(height: 20),
         for (final (icon, title, text, path) in _topics)
           Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -52,8 +59,21 @@ class SupportScreen extends StatelessWidget {
                   child: ListTile(
                       leading: Icon(icon, color: AppTheme.primary),
                       title: Text(title),
-                      subtitle: Text(text),
-                      trailing: const Icon(Icons.chevron_right),
+                      subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(text),
+                            TextButton(
+                                onPressed: () => context.push(path),
+                                child: Text(const {
+                                  '/orders': 'View orders',
+                                  '/assets': 'Open warranty center',
+                                  '/repair': 'Request repair',
+                                  '/shop': 'Browse products',
+                                  '/retail': 'Find a store'
+                                }[path]!))
+                          ]),
+                      trailing: const Icon(Icons.arrow_forward),
                       onTap: () => context.push(path))))
       ]);
 }

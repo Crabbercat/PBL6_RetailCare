@@ -1,7 +1,8 @@
 # RetailCare Mobile
 
-The app talks to the API Gateway, not directly to Sales or Inventory. The
-default `API_GATEWAY_URL` is `http://10.0.2.2:8081` for the Android emulator.
+The app talks to the API Gateway, not directly to Sales or Inventory. Flutter
+Web defaults to the Nginx proxy at `http://localhost:8080`; the Android
+emulator defaults to `http://10.0.2.2:8100`.
 For another device or environment, set `--dart-define=API_GATEWAY_URL=<gateway-url>`
 to a Gateway address the device can reach.
 

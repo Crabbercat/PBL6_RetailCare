@@ -16,6 +16,23 @@ import '../../../../shared/status_pill.dart';
 import '../../../catalog/catalog.dart' show catalogProvider;
 import '../widgets/state_panel.dart';
 
+String? notificationTarget(String message) {
+  final m = RegExp(
+          r'^(Order|\u0110\u01a1n h\u00e0ng|Repair|Phi\u1ebfu s\u1eeda ch\u1eefa)\s*#(\d+)\b',
+          caseSensitive: false)
+      .firstMatch(message.trim());
+  if (m == null) return null;
+  return ['r', 'p'].contains(m[1]![0].toLowerCase())
+      ? '/repair?repair=${m[2]}'
+      : '/orders/${m[2]}';
+}
+
+final unreadProvider =
+    FutureProvider.autoDispose.family<int, int>((ref, id) async {
+  final rows = await ref.watch(accountRepositoryProvider).notifications(id);
+  return rows.where((n) => !n.read).length;
+});
+
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
   @override
@@ -40,6 +57,7 @@ class _NotificationsState extends ConsumerState<NotificationsScreen> {
           await ref.read(accountRepositoryProvider).notifications(u.userId);
       if (mounted) {
         setState(() {
+          ref.invalidate(unreadProvider(u.userId));
           items = value;
           error = null;
         });
@@ -105,6 +123,13 @@ class _NotificationsState extends ConsumerState<NotificationsScreen> {
       for (final n in visible)
         Card(
             child: ListTile(
+                onTap: busy
+                    ? null
+                    : () async {
+                        final target = notificationTarget(n.message);
+                        if (!n.read) await change(n, false);
+                        if (c.mounted && target != null) c.push(target);
+                      },
                 title: Text(n.message,
                     style: TextStyle(
                         fontWeight:
@@ -148,6 +173,20 @@ class _AssetsState extends ConsumerState<AssetsScreen> {
   Warranty? found;
   String? error, lookupError;
   bool looking = false;
+  String filter = '';
+  String coverage(Warranty w) {
+    final today = DateTime.now()
+        .toUtc()
+        .add(const Duration(hours: 7))
+        .toIso8601String()
+        .split('T')
+        .first;
+    return w.status != 'VOIDED' &&
+            w.endDate != null &&
+            w.endDate!.split('T').first.compareTo(today) < 0
+        ? 'EXPIRED'
+        : w.status;
+  }
 
   @override
   void initState() {
@@ -199,6 +238,8 @@ class _AssetsState extends ConsumerState<AssetsScreen> {
 
   @override
   Widget build(BuildContext c) {
+    final customer = ref.watch(authProvider).session?.user.roleId == 4;
+    final catalog = ref.watch(catalogProvider).valueOrNull ?? const <Product>[];
     final title = Theme.of(c).textTheme.titleMedium;
     return ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -225,30 +266,71 @@ class _AssetsState extends ConsumerState<AssetsScreen> {
           if (found != null) _warranty(found!),
           const SizedBox(height: 22),
           Text('Registered devices', style: title),
+          if (customer)
+            Wrap(spacing: 8, children: [
+              for (final e in {
+                '': 'All',
+                'ACTIVE': 'Active',
+                'EXPIRED': 'Expired'
+              }.entries)
+                ChoiceChip(
+                    label: Text(e.value),
+                    selected: filter == e.key,
+                    onSelected: (_) => setState(() => filter = e.key))
+            ]),
           const SizedBox(height: 8),
           if (error != null)
             StatePanel(message: error!, retry: _load)
           else if (units == null)
             const LinearProgressIndicator()
+          else if (filter != '' &&
+              !warranties.any((w) => coverage(w) == filter))
+            const Text('No matching coverage.')
           else if (units!.isEmpty)
             const Text('No registered devices.')
           else
             for (final unit in units!)
-              Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Card(
-                      child: Column(children: [
-                    ListTile(
-                        leading: const Icon(Icons.devices_other_outlined,
-                            color: AppTheme.primary),
-                        title: Text(unit.serial),
-                        subtitle: Text('Order item #${unit.orderItemId}'),
-                        trailing: StatusPill.status(unit.status)),
-                    for (final w in warranties)
-                      if (w.unitId == unit.id) _warranty(w),
-                    if (!warranties.any((w) => w.unitId == unit.id))
-                      const ListTile(title: Text('No warranty found'))
-                  ])))
+              if (filter == '' ||
+                  warranties
+                      .any((w) => w.unitId == unit.id && coverage(w) == filter))
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Card(
+                        child: Column(children: [
+                      ListTile(
+                          leading: const Icon(Icons.devices_other_outlined,
+                              color: AppTheme.primary),
+                          title: Text(unit.serial),
+                          subtitle: customer
+                              ? Text(catalog
+                                      .where(
+                                          (p) => p.variantId == unit.variantId)
+                                      .firstOrNull
+                                      ?.name ??
+                                  'Device #${unit.id}')
+                              : Text('Order item #${unit.orderItemId}'),
+                          trailing: StatusPill.status(unit.status)),
+                      for (final w in warranties)
+                        if (w.unitId == unit.id &&
+                            (filter == '' || coverage(w) == filter))
+                          _warranty(w),
+                      if (customer)
+                        Wrap(children: [
+                          TextButton.icon(
+                              icon: const Icon(Icons.history),
+                              label: const Text('Repair history'),
+                              onPressed: () =>
+                                  c.push('/repair?history=${unit.id}')),
+                          if (unit.variantId != null)
+                            TextButton.icon(
+                                icon: const Icon(Icons.build_outlined),
+                                label: const Text('Request repair'),
+                                onPressed: () =>
+                                    c.push('/repair?unit=${unit.id}'))
+                        ]),
+                      if (!warranties.any((w) => w.unitId == unit.id))
+                        const ListTile(title: Text('No warranty found'))
+                    ])))
         ]);
   }
 
@@ -256,7 +338,7 @@ class _AssetsState extends ConsumerState<AssetsScreen> {
       leading: const Icon(Icons.verified_user_outlined),
       title: Text(w.type.isEmpty ? 'Standard warranty' : w.type),
       subtitle: Text(_dates(w)),
-      trailing: StatusPill.status(w.status));
+      trailing: StatusPill.status(coverage(w)));
 }
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -376,37 +458,68 @@ class _ProfileState extends ConsumerState<ProfileScreen> {
     return ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          Row(children: [
-            CircleAvatar(
-                radius: 28,
-                backgroundColor: AppTheme.primary,
-                child: Text(initial,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800))),
-            const SizedBox(width: 14),
-            Expanded(
+          if (user?.roleId == 4) ...[
+            Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                    color: AppTheme.primary,
+                    borderRadius: BorderRadius.circular(20)),
                 child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                  Text(user?.username ?? '',
-                      style: Theme.of(c).textTheme.titleLarge),
-                  Text(user?.email ?? '',
-                      maxLines: 1, overflow: TextOverflow.ellipsis)
-                ]))
-          ]),
+                      Text(user!.username,
+                          style: Theme.of(c).textTheme.headlineSmall?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold)),
+                      Text(user.email,
+                          style: const TextStyle(color: Colors.white)),
+                      const SizedBox(height: 16),
+                      Wrap(spacing: 8, runSpacing: 8, children: [
+                        for (final shortcut in [
+                          ('Orders', Icons.receipt_long, '/orders'),
+                          ('Devices', Icons.devices, '/assets'),
+                          ('Repairs', Icons.build_outlined, '/repair')
+                        ])
+                          FilledButton.tonalIcon(
+                              onPressed: () => c.push(shortcut.$3),
+                              icon: Icon(shortcut.$2, size: 17),
+                              label: Text(shortcut.$1))
+                      ])
+                    ])),
+          ] else
+            Row(children: [
+              CircleAvatar(
+                  radius: 28,
+                  backgroundColor: AppTheme.primary,
+                  child: Text(initial,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800))),
+              const SizedBox(width: 14),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text(user?.username ?? '',
+                        style: Theme.of(c).textTheme.titleLarge),
+                    Text(user?.email ?? '',
+                        maxLines: 1, overflow: TextOverflow.ellipsis)
+                  ]))
+            ]),
           const SizedBox(height: 16),
           Card(
               clipBehavior: Clip.antiAlias,
               child: Column(children: [
-                _menu(Icons.receipt_long_outlined, 'Order history', '/orders'),
-                const Divider(height: 1),
-                _menu(Icons.devices_other_outlined, 'My devices & warranties',
-                    '/assets'),
-                const Divider(height: 1),
-                if (user?.roleId == 4) ...[
-                  _menu(Icons.build_outlined, 'Repair support', '/repair'),
+                if (user?.roleId != 4) ...[
+                  _menu(
+                      Icons.receipt_long_outlined, 'Order history', '/orders'),
+                  const Divider(height: 1),
+                  _menu(Icons.devices_other_outlined, 'My devices & warranties',
+                      '/assets'),
+                  const Divider(height: 1),
+                ] else ...[
+                  _menu(Icons.local_offer_outlined, 'Deals', '/deals'),
                   const Divider(height: 1)
                 ],
                 _menu(Icons.notifications_none_rounded, 'Notifications',
@@ -500,6 +613,19 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
   String? error;
   bool loading = true;
   bool cancelling = false;
+  Map? checkout;
+  Future<Map?> _checkout(int id) async {
+    try {
+      return (await ref
+              .read(authProvider)
+              .api
+              .get('/api/v1/sales/checkout/$id'))
+          .data as Map;
+    } catch (_) {
+      return null;
+    }
+  }
+
   bool get isCustomer => ref.read(authProvider).session?.user.roleId == 4;
   @override
   void initState() {
@@ -516,10 +642,13 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
         repo.orderItems(id),
         repo.orderHistory(id),
         repo.orderPayments(id),
-        repo.paymentCases(id)
+        repo.paymentCases(id),
+        if (isCustomer) _checkout(id)
       ]);
       if (mounted) {
         setState(() {
+          error = null;
+          checkout = values.length > 5 ? values[5] as Map? : null;
           order = values[0] as Map<String, dynamic>;
           items = values[1] as List;
           history = values[2] as List;
@@ -542,19 +671,43 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
     final paid =
         payments.where((p) => ['SUCCESS', 'PAID'].contains(p['status']));
     final payment = (paid.isEmpty ? payments.first : paid.first) as Map;
+    Map<int, int>? used = {};
+    try {
+      for (final row in cases
+          .where((x) => x['type'] == 'RETURN' && x['status'] != 'REJECTED')) {
+        if (!mounted) return;
+        final result = await ref
+            .read(authProvider)
+            .api
+            .get('/api/sales/payment-cases/${row['caseId']}/activity');
+        for (final line in result.data['lines'] as List) {
+          final id = int.parse(line['order_item_id'].toString());
+          used.update(id, (v) => v + int.parse(line['quantity'].toString()),
+              ifAbsent: () => int.parse(line['quantity'].toString()));
+        }
+      }
+    } catch (_) {
+      used = null;
+    }
+    if (!mounted) return;
     final sent = await showDialog<bool>(
         context: context,
         builder: (_) => _CaseDialog(
-            amount: payment['amount'] as num? ?? 0,
+            payment: payment,
+            payments: payments,
+            cases: cases,
+            lines: items,
+            used: used,
+            order: order!,
             items: [
               for (final x in items)
                 Choice(x['orderItemId'], _itemName(x['variantId']),
                     note: 'Quantity: ${x['quantity']}')
             ],
-            submit: (type, amount, reason, itemId, quantity) => ref
+            submit: (paymentId, type, amount, reason, itemId, quantity) => ref
                 .read(accountRepositoryProvider)
                 .createPaymentCase(
-                    paymentId: payment['paymentId'],
+                    paymentId: paymentId,
                     type: type,
                     amount: amount,
                     reason: reason,
@@ -609,6 +762,17 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
               ]),
               const SizedBox(height: 4),
               Text(orderTime(o['createdAt'])),
+              if (checkout != null)
+                Card(
+                    child: ListTile(
+                        leading: const Icon(Icons.payments_outlined),
+                        title: Text('Checkout: ${checkout!['checkoutStatus']}'),
+                        subtitle: Text(
+                            "Payment: ${checkout!['paymentStatus'] ?? 'Not initialized'}"),
+                        trailing: IconButton(
+                            onPressed: _load,
+                            tooltip: 'Refresh',
+                            icon: const Icon(Icons.refresh)))),
               section('Items', [
                 for (final x in items)
                   ListTile(
@@ -699,25 +863,96 @@ class _OrderDetailState extends ConsumerState<OrderDetailScreen> {
   }
 }
 
+double returnAmount(List lines, int? id, num total, int used, int quantity) {
+  final subtotal = lines.fold<num>(0, (sum, l) => sum + (l['subtotal'] as num));
+  if (subtotal <= 0 || quantity < 1 || used < 0) return 0;
+  num before = 0;
+  for (final l in lines) {
+    final price = l['subtotal'] as num;
+    if (l['orderItemId'] == id) {
+      final count = l['quantity'] as int;
+      if (used + quantity > count) return 0;
+      int cumulative(int n) =>
+          ((total * 100).round() * ((before + price * n / count) / subtotal))
+              .round();
+      return (cumulative(used + quantity) - cumulative(used)) / 100;
+    }
+    before += price;
+  }
+  return 0;
+}
+
 class _CaseDialog extends StatefulWidget {
   const _CaseDialog(
-      {required this.amount, required this.items, required this.submit});
-  final num amount;
+      {required this.payment,
+      required this.payments,
+      required this.cases,
+      required this.lines,
+      required this.used,
+      required this.order,
+      required this.items,
+      required this.submit});
+  final Map payment, order;
+  final List payments, cases, lines;
+  final Map<int, int>? used;
   final List<Choice> items;
-  final Future<void> Function(
-          String type, double amount, String reason, int? itemId, int quantity)
-      submit;
+  final Future<void> Function(int paymentId, String type, double amount,
+      String reason, int? itemId, int quantity) submit;
   @override
   State<_CaseDialog> createState() => _CaseDialogState();
 }
 
 class _CaseDialogState extends State<_CaseDialog> {
   final form = GlobalKey<FormState>();
-  late final amount = TextEditingController(text: vnd(widget.amount));
+  late Map payment = widget.payment;
+  final amount = TextEditingController();
+  @override
+  void dispose() {
+    amount.dispose();
+    reason.dispose();
+    quantity.dispose();
+    super.dispose();
+  }
+
+  double get limit {
+    final reserved = widget.cases
+        .where((x) =>
+            x['paymentId'] == payment['paymentId'] &&
+            x['type'] == 'REFUND' &&
+            x['status'] != 'REJECTED')
+        .fold<int>(0, (sum, x) => sum + ((x['amount'] as num) * 100).round());
+    return (((payment['amount'] as num) * 100).round() -
+            (type == 'REFUND' ? reserved : 0)) /
+        100;
+  }
+
+  double get value => type == 'RETURN'
+      ? returnAmount(widget.lines, itemId, widget.order['totalAmount'],
+          widget.used?[itemId] ?? 0, int.tryParse(quantity.text) ?? 0)
+      : digitsOf(amount.text).toDouble();
+  String? get blocked {
+    if (type != 'DISPUTE' && !['SUCCESS', 'PAID'].contains(payment['status']))
+      return 'A successful payment is required.';
+    if (type == 'RETURN') {
+      if (widget.order['status'] != 'COMPLETED')
+        return 'Returns are available after delivery.';
+      if (widget.used == null)
+        return 'Unable to verify previous returns. Refresh and retry.';
+      if (value <= 0) return 'Select an item and a valid remaining quantity.';
+    }
+    if (limit <= 0) return 'No amount remaining.';
+    if (value > limit) return 'Amount exceeds payment balance.';
+    return null;
+  }
+
   final reason = TextEditingController();
   final quantity = TextEditingController(text: '1');
-  late int? itemId = widget.items.length == 1 ? widget.items.first.id : null;
-  String type = 'RETURN';
+  late int? itemId = widget.items.firstOrNull?.id;
+  late String type = !['SUCCESS', 'PAID'].contains(widget.payment['status'])
+      ? 'DISPUTE'
+      : widget.order['status'] == 'COMPLETED'
+          ? 'RETURN'
+          : 'REFUND';
   bool sending = false;
   String? error;
 
@@ -728,8 +963,8 @@ class _CaseDialogState extends State<_CaseDialog> {
       error = null;
     });
     try {
-      await widget.submit(type, digitsOf(amount.text).toDouble(),
-          reason.text.trim(), itemId, digitsOf(quantity.text));
+      await widget.submit(payment['paymentId'], type, value, reason.text.trim(),
+          itemId, digitsOf(quantity.text));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() => error = errorText(e));
@@ -745,6 +980,20 @@ class _CaseDialogState extends State<_CaseDialog> {
           content: Form(
               key: form,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                DropdownButtonFormField<int>(
+                    initialValue: payment['paymentId'],
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Payment'),
+                    items: [
+                      for (final p in widget.payments)
+                        DropdownMenuItem(
+                            value: p['paymentId'] as int,
+                            child: Text(
+                                '#${p['paymentId']} - ${p['status']} - ${money(p['amount'])}'))
+                    ],
+                    onChanged: (id) => setState(() => payment = widget.payments
+                        .firstWhere((p) => p['paymentId'] == id))),
+                const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
                     initialValue: type,
                     decoration: const InputDecoration(labelText: 'Type'),
@@ -760,23 +1009,28 @@ class _CaseDialogState extends State<_CaseDialog> {
                       label: 'Item to return',
                       choices: widget.items,
                       value: itemId,
-                      onChanged: (v) => itemId = v),
+                      onChanged: (v) => setState(() => itemId = v)),
                   const SizedBox(height: 14),
                   TextFormField(
                       controller: quantity,
+                      onChanged: (_) => setState(() {}),
                       keyboardType: TextInputType.number,
                       validator: (v) => digitsOf(v!) < 1 ? 'At least 1' : null,
                       decoration: const InputDecoration(labelText: 'Quantity'))
                 ],
                 const SizedBox(height: 14),
-                TextFormField(
-                    controller: amount,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [MoneyInput()],
-                    validator: (v) =>
-                        digitsOf(v!) < 1 ? 'Enter an amount above 0' : null,
-                    decoration:
-                        const InputDecoration(labelText: 'Amount (VND)')),
+                if (type == 'RETURN')
+                  Text('Return amount: ${money(value)}')
+                else
+                  TextFormField(
+                      onChanged: (_) => setState(() {}),
+                      controller: amount,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [MoneyInput()],
+                      validator: (v) =>
+                          digitsOf(v!) < 1 ? 'Enter an amount above 0' : null,
+                      decoration:
+                          const InputDecoration(labelText: 'Amount (VND)')),
                 const SizedBox(height: 14),
                 TextFormField(
                     controller: reason,
@@ -784,6 +1038,7 @@ class _CaseDialogState extends State<_CaseDialog> {
                     maxLength: 500,
                     validator: (v) => v!.trim().isEmpty ? 'Required' : null,
                     decoration: const InputDecoration(labelText: 'Reason')),
+                Text(blocked ?? 'Payment limit: ${money(limit)}'),
                 if (error != null)
                   Text(error!,
                       style:
@@ -794,7 +1049,8 @@ class _CaseDialogState extends State<_CaseDialog> {
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel')),
             FilledButton(
-                onPressed: sending ? null : _send, child: const Text('Submit'))
+                onPressed: sending || blocked != null ? null : _send,
+                child: const Text('Submit'))
           ]);
 }
 

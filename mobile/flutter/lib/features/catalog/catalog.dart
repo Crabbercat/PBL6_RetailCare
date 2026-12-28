@@ -1,3 +1,4 @@
+import 'english.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/storage/session_storage.dart';
@@ -14,7 +15,11 @@ class CatalogRepository {
   Future<List<Category>> categories() async {
     final r = await api.get('/api/catalog/categories');
     return (r.data as List)
-        .map((e) => Category.fromJson(Map<String, dynamic>.from(e)))
+        .map((e) => Category.fromJson({
+              ...Map<String, dynamic>.from(e),
+              'name': categoriesEnglish[e['name']?.toString().toLowerCase()] ??
+                  e['name']
+            }))
         .toList();
   }
 
@@ -68,6 +73,12 @@ class CatalogRepository {
                 (x) => x['variant_id'].toString() == v['variant_id'].toString())
             .cast<Map<String, dynamic>>()
             .firstOrNull;
+        final regular = price?['end_at'] == null
+            ? null
+            : activePrices
+                .where((x) =>
+                    x['variant_id'] == v['variant_id'] && x['end_at'] == null)
+                .firstOrNull;
         final q = stock
             .where(
                 (x) => x['variant_id'].toString() == v['variant_id'].toString())
@@ -83,6 +94,11 @@ class CatalogRepository {
           ...p,
           ...v,
           'price': price?['price'],
+          if (regular != null &&
+              (double.tryParse(regular['price'].toString()) ?? 0) >
+                  (double.tryParse((price?['price']).toString()) ??
+                      double.infinity))
+            'oldPrice': regular['price'],
           'quantity': q,
           'image': rawImage == null || rawImage.isEmpty
               ? null
@@ -91,7 +107,8 @@ class CatalogRepository {
                   : rawImage,
           'id': v['variant_id'],
           'active': active,
-          if (includeInactive) ...{'name': p['name'], 'variant_name': v['name']}
+          'name': includeInactive ? p['name'] : englishName(p['name'] ?? ''),
+          'variant_name': v['name']
         }));
       }
     }
